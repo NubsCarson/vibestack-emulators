@@ -1,0 +1,212 @@
+// spec/index.md, "Story: Enter a simulation"
+import { expect, it } from "@effect/vitest"
+import { assert, http, listen, readJson, readText } from "./journeys.vibe"
+import { all, enc, jwt, num, signal, str, sub, upgrade } from "./w4-realtime-voice-wave4.host.ts"
+import { binding, chrome, openClient, publish, readStun, udp, waitFor, webhookEvents, type LiveKitEvent } from "./w5-livekit-media-transport.host.ts"
+import { joinDual, resumeSignal, stateOf, waitForLog, wrapped } from "./w5-livekit-signalling.host.ts"
+import { startProvider } from "../emulators/providers.vibe"
+
+type Track = { sid:string, name:string, type?:string }
+type Listed = { identity:string, sid:string, state:string, tracks:Track[] }
+
+const provider = (id:Parameters<typeof startProvider>[0]) => acquireRelease(tryPromise(() => startProvider(id)), (started) => promise(() => started.stop()))
+const b64 = (text:string) => btoa(text)
+const map = (entries:Map<number, (bigint | Uint8Array)[]>[]) => Object.fromEntries(entries.map(e => [str(e,1),str(e,2)]))
+
+effect function livekitLab() {
+  const livekit = try provider("livekit")
+  const hooks = try listen(() => ({status:200}))
+  const post = effect (path:string, body:object, authorization?:string) => {
+    const reply = try http(livekit.origin + path,{ method:"POST", headers:{ "content-type":"application/json", ...(authorization ? { authorization } : {}) }, body:JSON.stringify(body) })
+    return { status:reply.status, body:(try readJson(reply)) as Record<string, unknown> }
+  }
+  const admin = "Bearer " + jwt({ video:{ roomCreate:true, roomList:true, roomAdmin:true } })
+  const rpc = (method:string, body:object) => post("/twirp/livekit.RoomService/" + method, body, admin)
+  const listed = effect (room:string) => ((try rpc("ListParticipants",{ room })).body.participants ?? []) as Listed[]
+  const events = effect (ready:(list:LiveKitEvent[]) => boolean) => {
+    const parsed = () => webhookEvents(hooks.hits)
+    try hooks.until(() => ready(parsed()))
+    return parsed()
+  }
+  try assert(try post("/__control/webhooks",{ urls:[hooks.url("/livekit")] }), (reply) => expect(reply.status).toBe(200))
+  const token = (identity:string, room:string, video:object = {}, claims:object = {}) => jwt({ sub:identity, ...claims, video:{ roomJoin:true, room, ...video } })
+  const host = effect (room:string) => {
+    const reply = try post("/__control/join",{ token:token("host",room), tracks:[{ type:"AUDIO", name:"mic" },{ type:"VIDEO", name:"cam" }] })
+    return ((reply.body.participant ?? {}) as { sid:string, tracks:Track[] })
+  }
+  const peer = effect (path:string) => {
+    const opened = try tryPromise(() => signal(livekit.origin.replace(/^http/,"ws") + path))
+    return {
+      response:(field:number) => tryPromise(() => opened.response(field)),
+      send:(bytes:Uint8Array<ArrayBuffer>) => Effect.try(() => opened.send(bytes)),
+      seen:(field:number) => opened.seen(field),
+      closing:tryPromise(() => opened.closing),
+    }
+  }
+  return { livekit, ws:livekit.origin.replace(/^http/,"ws"), post, rpc, listed, events, token, host, peer }
+}
+
+it.live("A subscriber-primary join gets the subscriber offer with data channels and existing tracks, and its answer and SUBSCRIBER trickle are accepted", () => effect {
+  const lab = try livekitLab()
+  const host = try lab.host("hall")
+  const ada = try lab.peer(`/rtc?access_token=${lab.token("ada","hall")}&protocol=16&auto_subscribe=1&sdk=js`)
+  const joined = try ada.response(1)
+  try assert(joined, (actual) => expect([str(sub(actual,2),2),num(actual,6)]).toEqual(["ada",1]))
+  const offer = try ada.response(3)
+  const sdp = str(offer,2)
+  const ice = try Effect.try(() => {
+    expect([str(offer,1),num(offer,3)]).toEqual(["offer",1])
+    const [mic,cam] = host.tracks
+    const port = /\r\na=candidate:1 1 udp 2130706431 127\.0\.0\.1 (\d+) typ host/.exec(sdp)?.[1] ?? ""
+    expect(sdp).toMatch(/^v=0\r\n[\s\S]*a=group:BUNDLE 0 1 2\r\na=ice-lite\r\n/)
+    expect(sdp).toContain(`\r\nm=audio ${port} UDP/TLS/RTP/SAVPF 111\r\n`)
+    expect(sdp).toContain(`\r\na=mid:0\r\na=sendonly\r\na=msid:${host.sid}|${mic?.sid ?? ""} ${mic?.sid ?? ""}\r\n`)
+    expect(sdp).toContain(`\r\nm=video ${port} UDP/TLS/RTP/SAVPF 96\r\n`)
+    expect(sdp).toContain(`\r\na=mid:1\r\na=sendonly\r\na=msid:${host.sid}|${cam?.sid ?? ""} ${cam?.sid ?? ""}\r\n`)
+    expect(sdp).toMatch(/\r\nm=application \d+ UDP\/DTLS\/SCTP webrtc-datachannel\r\n[\s\S]*a=setup:actpass\r\na=mid:2\r\na=sctp-port:5000\r\n/)
+    expect(sdp.match(/\r\na=setup:actpass\r\n/g)).toHaveLength(3)
+    return { port:Number(port), ufrag:/a=ice-ufrag:(\S+)/.exec(sdp)?.[1] ?? "", pwd:/a=ice-pwd:(\S+)/.exec(sdp)?.[1] ?? "" }
+  })
+  const answer = ["v=0","o=- 9 2 IN IP4 127.0.0.1","s=-","t=0 0","a=group:BUNDLE 0 1 2","m=audio 9 UDP/TLS/RTP/SAVPF 111","c=IN IP4 0.0.0.0","a=ice-ufrag:sub1","a=ice-pwd:subscriberpasswordsubscr",
+    "a=fingerprint:sha-256 " + Array.from({ length:32 },() => "CD").join(":"),"a=setup:active","a=mid:0","a=recvonly","a=rtpmap:111 opus/48000/2",
+    "m=video 9 UDP/TLS/RTP/SAVPF 96","c=IN IP4 0.0.0.0","a=mid:1","a=recvonly","a=rtpmap:96 VP8/90000","m=application 9 UDP/DTLS/SCTP webrtc-datachannel","c=IN IP4 0.0.0.0","a=mid:2","a=sctp-port:5000",""].join("\r\n")
+  try ada.send(enc([2,enc([1,"answer"],[2,answer],[3,1])]))
+  try ada.send(enc([3,enc([1,JSON.stringify({ candidate:"candidate:1 1 udp 2122260223 127.0.0.1 50000 typ host", sdpMid:"0", sdpMLineIndex:0 })],[2,1])]))
+  try ada.send(enc([14,1700000000000]))
+  try ada.response(18)
+  try assert([ada.seen(8),ada.seen(22)], (refused) => expect(refused).toEqual([false,false]))
+  const client = try acquireRelease(tryPromise(() => udp()), (opened) => promise(() => opened.close()))
+  const request = binding(`${ice.ufrag}:sub1`,ice.pwd,true)
+  try tryPromise(() => client.send(request.bytes,ice.port))
+  try assert(readStun(try tryPromise(() => client.next()),ice.pwd), (reply) => expect([reply.type,reply.tx,reply.integrity]).toEqual([0x0101,request.tx,true]))
+
+  const quiet = effect (path:string) => {
+    const other = try lab.peer(path)
+    const reply = try other.response(1)
+    try other.send(enc([14,1]))
+    try other.response(18)
+    return { primary:num(reply,6), offered:other.seen(3), offer:other.seen(3) ? str(try other.response(3),2) : "" }
+  }
+  try assert(try quiet(`/rtc?access_token=${lab.token("ben","hall")}&protocol=2`), (actual) => expect(actual).toEqual({ primary:0, offered:false, offer:"" }))
+  try assert(try quiet(`/rtc?access_token=${lab.token("dee","hall",{ canSubscribe:false })}&protocol=16`), (actual) => expect([actual.primary,actual.offered]).toEqual([0,false]))
+  try assert(try quiet(`/rtc?access_token=${lab.token("cy","hall")}&protocol=16&auto_subscribe=0`), (actual) => {
+    expect([actual.primary,actual.offered]).toEqual([1,true])
+    expect(actual.offer).toMatch(/a=group:BUNDLE 0\r\n/)
+    expect(actual.offer).not.toMatch(/\r\nm=(?:audio|video) /)
+  })
+},60000)
+
+it.live("/rtc/v1 requires a join_request and takes reconnect, auto_subscribe, metadata and attributes from it", () => effect {
+  const lab = try livekitLab()
+  const metaToken = lab.token("ada","deck",{ canUpdateOwnMetadata:true },{ attributes:{ team:"blue" } })
+  const raise = (path:string) => tryPromise(() => upgrade(lab.livekit.origin,path))
+  try assert(try raise("/rtc/v1?access_token=" + metaToken), (actual) => expect(actual).toEqual({ status:400, text:"join_request is required" }))
+  const validated = try http(lab.livekit.origin + "/rtc/v1/validate?access_token=" + metaToken)
+  try assert([validated.status,try readText(validated)], (actual) => expect(actual).toEqual([400,"join_request is required"]))
+  try assert(try raise("/rtc/v1?access_token=" + metaToken + "&join_request=" + encodeURIComponent("not*base64")), (actual) => expect(actual).toEqual({ status:400, text:"cannot base64 decode wrapped join request" }))
+  try assert(try raise("/rtc/v1?access_token=" + metaToken + "&join_request=" + wrapped(Uint8Array.of(0x0a,0x05,0x01),false)), (actual) => expect(actual).toEqual({ status:400, text:"cannot unmarshal join request" }))
+  try assert(try raise("/rtc/v1?access_token=" + lab.token("eve","deck") + "&join_request=" + wrapped(enc([3,"{}"]),false)), (actual) => expect(actual).toEqual({ status:401, text:"permissions denied" }))
+
+  const request = enc([1,enc([3,16])],[2,enc([1,1])],[3,"{\"seat\":3}"],[4,enc([1,"role"],[2,"host"])],[4,enc([1,"team"],[2,""])])
+  const ada = try lab.peer(`/rtc/v1?access_token=${metaToken}&join_request=${wrapped(request,true)}`)
+  const joined = try ada.response(1)
+  const sid = try Effect.try(() => str(sub(joined,2),1))
+  try assert(joined, (actual) => {
+    expect([str(sub(actual,2),2),str(sub(actual,2),5),num(actual,6)]).toEqual(["ada","{\"seat\":3}",0])
+    expect(map(all(sub(actual,2),15))).toEqual({ role:"host", team:"blue" })
+  })
+  try assert(try lab.listed("deck"), (actual) => expect(actual.map(p => [p.identity,p.sid])).toEqual([["ada",sid]]))
+
+  const again = try lab.peer(`/rtc/v1?access_token=${metaToken}&join_request=${wrapped(enc([1,enc([3,16])],[7,true],[9,sid]),false)}`)
+  try assert(try again.response(19), (reconnect) => expect([reconnect.has(2),str(sub(reconnect,3),2)]).toEqual([true,"1.8.4"]))
+  try assert(try ada.closing, (code) => expect(code).toBe(1000))
+  try assert(ada.seen(8), (leave) => expect(leave).toBe(false))
+  try assert(try lab.listed("deck"), (actual) => expect(actual.map(p => [p.identity,p.sid])).toEqual([["ada",sid]]))
+},60000)
+
+it.live("A resume keeps the participant and its sid without a duplicate-identity leave, and a resume for a departed participant is told to rejoin", () => effect {
+  const lab = try livekitLab()
+  try lab.host("lounge")
+  const ada = try lab.peer(`/rtc?access_token=${lab.token("ada","lounge")}&protocol=16`)
+  const first = try ada.response(1)
+  const sid = try Effect.try(() => str(sub(first,2),1))
+  const ufrag = /a=ice-ufrag:(\S+)/.exec(str(try ada.response(3),2))?.[1]
+  const resumed = try lab.peer(`/rtc?access_token=${lab.token("ada","lounge")}&reconnect=1&sid=${sid}&protocol=16&auto_subscribe=1`)
+  try assert(try resumed.response(19), (reconnect) => expect([reconnect.has(2),all(reconnect,1).length]).toEqual([true,0]))
+  try assert(try resumed.response(5), (update) => expect(all(update,1).map(p => [str(p,2),str(p,1)])).toEqual([["host",expect.stringMatching(/^PA_/)],["ada",sid]]))
+  try assert(try resumed.response(11), (update) => expect(str(sub(update,1),2)).toBe("lounge"))
+  try assert(try resumed.response(3), (offer) => expect([/a=ice-ufrag:(\S+)/.exec(str(offer,2))?.[1],num(offer,3),(str(offer,2).match(/\r\nm=/g) ?? []).length]).toEqual([ufrag,2,3]))
+  try assert(try ada.closing, (code) => expect(code).toBe(1000))
+  try assert(ada.seen(8), (leave) => expect(leave).toBe(false))
+  try assert(try lab.listed("lounge"), (actual) => expect(actual.map(p => [p.identity,p.sid])).toEqual([["host",expect.any(String)],["ada",sid]]))
+  try resumed.send(enc([14,1]))
+  try resumed.response(18)
+
+  const gone = try lab.peer(`/rtc?access_token=${lab.token("zed","lounge")}&reconnect=1&sid=PA_gone&protocol=16`)
+  try assert(try gone.response(8), (leave) => expect([num(leave,1),num(leave,2),num(leave,3)]).toEqual([0,6,2]))
+  try assert(try gone.closing, (code) => expect(code).toBe(1000))
+  const old = try lab.peer(`/rtc?access_token=${lab.token("zed","lounge")}&reconnect=1&sid=PA_gone&protocol=12`)
+  try assert(try old.response(8), (leave) => expect([num(leave,1),num(leave,2),num(leave,3)]).toEqual([1,6,0]))
+  try assert(try lab.listed("lounge"), (actual) => expect(actual.map(p => p.identity)).toEqual(["host","ada"]))
+},60000)
+
+it.live("Leaving, removal and room deletion unpublish each published track before the participant leaves", () => effect {
+  const lab = try livekitLab()
+  const host = try lab.host("stage")
+  const ada = try lab.peer(`/rtc?access_token=${lab.token("ada","stage")}`)
+  try ada.response(1)
+  try ada.send(enc([4,enc([1,"mic-1"],[2,"voice"],[3,0],[8,2])]))
+  const published = try ada.response(6)
+  const track = try Effect.try(() => str(sub(published,2),1))
+  const ben = try lab.peer(`/rtc?access_token=${lab.token("ben","stage")}`)
+  try ben.response(1)
+
+  try assert(try lab.rpc("RemoveParticipant",{ room:"stage", identity:"ada" }), (actual) => expect(actual.status).toBe(200))
+  try assert(try ada.response(17), (unpublished) => expect(str(unpublished,1)).toBe(track))
+  try assert(try ada.response(8), (leave) => expect(num(leave,2)).toBe(4))
+  try assert(try ada.closing, (code) => expect(code).toBe(1000))
+  const aborted = (identity:string) => lab.events((events) => events.some(e => e.event === "participant_connection_aborted" && e.participant?.identity === identity))
+  try aborted("ada")
+  try assert(try lab.rpc("RemoveParticipant",{ room:"stage", identity:"ben" }), (actual) => expect(actual.status).toBe(200))
+  try assert(try ben.response(8), (leave) => expect(num(leave,2)).toBe(4))
+  try assert(ben.seen(17), (seen) => expect(seen).toBe(false))
+  try aborted("ben")
+  try assert(try lab.rpc("DeleteRoom",{ room:"stage" }), (actual) => expect(actual.status).toBe(200))
+
+  const list = try lab.events((events) => events.some(e => e.event === "room_finished"))
+  const trackOf = (e:LiveKitEvent) => (e as LiveKitEvent & { track?:Track }).track?.sid ?? null
+  try assert(list.filter(e => e.event !== "room_started" && e.event !== "track_published" && e.event !== "participant_joined"), (actual) =>
+    expect(actual.map(e => [e.event,e.participant?.identity ?? null,trackOf(e),e.participant?.disconnectReason ?? null])).toEqual([
+      ["track_unpublished","ada",track,null],["participant_connection_aborted","ada",null,"PARTICIPANT_REMOVED"],
+      ["participant_connection_aborted","ben",null,"PARTICIPANT_REMOVED"],
+      ["track_unpublished","host",host.tracks[0]?.sid,null],["track_unpublished","host",host.tracks[1]?.sid,null],["participant_left","host",null,"ROOM_DELETED"],
+      ["room_finished",null,null,null]]))
+},60000)
+
+it.live("livekit-client on the dual peer-connection path connects through the subscriber transport, receives data on it and resumes its signal connection", () => effect {
+  const lab = try livekitLab()
+  const host = try lab.host("studio")
+  const browser = try acquireRelease(tryPromise(() => chrome()), (opened) => promise(() => opened.close()))
+  const page = try tryPromise(() => browser.newPage())
+  try tryPromise(() => openClient(page,lab.livekit.origin))
+  const joined = try tryPromise(() => page.evaluate(joinDual,lab.ws,{ ada:lab.token("ada","studio"), ben:lab.token("ben","studio") }))
+  try assert(joined, (actual) => expect([actual.ada?.state,actual.ben?.state]).toEqual(["connected","connected"]))
+  const [mic,cam] = host.tracks
+  try assert(try tryPromise(() => waitForLog(page,"ada",`subscribed host ${cam?.sid ?? ""} video`)), (actual) =>
+    expect(actual.filter(l => l.startsWith("subscribed")).toSorted()).toEqual([`subscribed host ${cam?.sid ?? ""} video`,`subscribed host ${mic?.sid ?? ""} audio`].toSorted()))
+  try assert(try lab.listed("studio"), (actual) => expect(actual.map(p => [p.identity,p.state])).toEqual([["host","ACTIVE"],["ada","ACTIVE"],["ben","ACTIVE"]]))
+
+  try tryPromise(() => page.evaluate(publish,"ada","hello",{ reliable:true, topic:"chat" }))
+  try assert(try lab.rpc("SendData",{ room:"studio", data:b64("ops"), kind:"LOSSY", destination_identities:["ada"] }), (actual) => expect(actual.status).toBe(200))
+  try assert(try tryPromise(() => waitFor(page,"ben",1)), (actual) => expect(actual).toEqual([{ text:"hello", from:"ada", kind:0, topic:"chat" }]))
+  try assert(try tryPromise(() => waitFor(page,"ada",1)), (actual) => expect(actual).toEqual([{ text:"ops", from:null, kind:1, topic:null }]))
+
+  try tryPromise(() => page.evaluate(resumeSignal,"ada"))
+  try assert(try tryPromise(() => waitForLog(page,"ada","Reconnected")), (actual) => expect(actual).toContain("SignalReconnecting"))
+  try assert(try tryPromise(() => page.evaluate(stateOf,"ada")), (state) => expect(state).toBe("connected"))
+  try assert(try lab.listed("studio"), (actual) => expect(actual.map(p => [p.identity,p.sid])).toEqual([["host",host.sid],["ada",joined.ada?.sid],["ben",joined.ben?.sid]]))
+  try tryPromise(() => page.evaluate(publish,"ben","after",{ reliable:true }))
+  try assert(try tryPromise(() => waitFor(page,"ada",2)), (actual) => expect(actual[1]).toEqual({ text:"after", from:"ben", kind:0, topic:null }))
+  try assert(try lab.events((list) => list.filter(e => e.event === "participant_joined").length >= 3), (actual) =>
+    expect(actual.filter(e => e.event === "participant_joined" || e.event === "participant_left").map(e => e.participant?.identity).toSorted()).toEqual(["ada","ben","host"]))
+},90000)

@@ -237,6 +237,7 @@ function session(server: { send: (peer: Peer, bytes: Uint8Array) => void; certif
   const outstanding = new Map<number, { packet: Uint8Array; resent: number }>();
   const duplicates: number[] = [];
   const channels = new Map<number, Channel>();
+  const queued: { label: string; ordered: boolean }[] = [];
   let nextOwnStream = 1;
 
   const transmit = (bytes: Uint8Array) => {
@@ -458,6 +459,14 @@ function session(server: { send: (peer: Peer, bytes: Uint8Array) => void; certif
     }
   };
 
+  const openChannel = (label: string, ordered: boolean) => {
+    const sid = nextOwnStream;
+    nextOwnStream += 2;
+    const name = encoder.encode(label);
+    channels.set(sid, { id: sid, label, ordered, ssn: 0, open: false });
+    dataChunks(sid, 50, concat(u8(0x03), u8(ordered ? 0x00 : 0x81), u16(0), u32(0), u16(name.length), u16(0), name), true);
+  };
+
   const onSack = (value: Uint8Array) => {
     const cumulative = r32(value, 0);
     for (const tsn of [...outstanding.keys()]) if (!tsnAfter(tsn, cumulative)) outstanding.delete(tsn);
@@ -563,6 +572,7 @@ function session(server: { send: (peer: Peer, bytes: Uint8Array) => void; certif
       replies.push(sack());
     }
     if (replies.length && phase !== "closed") sendSctp(replies);
+    if (established && phase !== "closed") for (const { label, ordered } of queued.splice(0)) openChannel(label, ordered);
   };
 
   const onDtls = (bytes: Uint8Array) => {
@@ -606,12 +616,9 @@ function session(server: { send: (peer: Peer, bytes: Uint8Array) => void; certif
         expected = fingerprint?.toUpperCase();
       },
       open: (label, ordered) => {
-        if ([...channels.values()].some((c) => c.label === label) || !established) return;
-        const sid = nextOwnStream;
-        nextOwnStream += 2;
-        const name = encoder.encode(label);
-        channels.set(sid, { id: sid, label, ordered, ssn: 0, open: false });
-        dataChunks(sid, 50, concat(u8(0x03), u8(ordered ? 0x00 : 0x81), u16(0), u32(0), u16(name.length), u16(0), name), true);
+        if ([...channels.values(), ...queued].some((c) => c.label === label) || phase === "closed") return;
+        if (established) openChannel(label, ordered);
+        else queued.push({ label, ordered });
       },
       send: (label, data) => {
         const channel = [...channels.values()].find((c) => c.label === label);

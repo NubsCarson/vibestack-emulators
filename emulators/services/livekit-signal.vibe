@@ -12,7 +12,7 @@ export type Message = Record<string, unknown>;
 const enumOf = (names: string) => names.split(" ");
 const TrackType = enumOf("AUDIO VIDEO DATA");
 const TrackSource = enumOf("UNKNOWN CAMERA MICROPHONE SCREEN_SHARE SCREEN_SHARE_AUDIO");
-const DisconnectReason = enumOf("UNKNOWN_REASON CLIENT_INITIATED DUPLICATE_IDENTITY SERVER_SHUTDOWN PARTICIPANT_REMOVED ROOM_DELETED STATE_MISMATCH JOIN_FAILURE MIGRATION SIGNAL_CLOSE ROOM_CLOSED");
+const DisconnectReason = enumOf("UNKNOWN_REASON CLIENT_INITIATED DUPLICATE_IDENTITY SERVER_SHUTDOWN PARTICIPANT_REMOVED ROOM_DELETED STATE_MISMATCH JOIN_FAILURE MIGRATION SIGNAL_CLOSE ROOM_CLOSED USER_UNAVAILABLE USER_REJECTED SIP_TRUNK_FAILURE CONNECTION_TIMEOUT MEDIA_FAILURE AGENT_ERROR");
 
 const Codec: Schema = [[1, "mime", "string"], [2, "fmtp_line", "string"]];
 export const Room: Schema = [
@@ -37,6 +37,10 @@ const SessionDescription: Schema = [[1, "type", "string"], [2, "sdp", "string"],
 const Trickle: Schema = [[1, "candidateInit", "string"], [2, "target", enumOf("PUBLISHER SUBSCRIBER")], [3, "final", "bool"]];
 const Mute: Schema = [[1, "sid", "string"], [2, "muted", "bool"]];
 const Leave: Schema = [[1, "can_reconnect", "bool"], [2, "reason", DisconnectReason], [3, "action", enumOf("DISCONNECT RESUME RECONNECT")]];
+const IceServer: Schema = [[1, "urls", "string", true], [2, "username", "string"], [3, "credential", "string"]];
+const ServerInfo: Schema = [[1, "edition", enumOf("Standard Cloud")], [2, "version", "string"], [3, "protocol", "int32"], [4, "region", "string"], [5, "node_id", "string"]];
+const ClientConfigSetting = enumOf("UNSET DISABLED ENABLED");
+const ClientConfiguration: Schema = [[3, "resume_connection", ClientConfigSetting], [5, "force_relay", ClientConfigSetting]];
 const Metadata: Schema = [[1, "metadata", "string"], [2, "name", "string"], [3, "attributes", "map"], [4, "request_id", "uint32"]];
 
 export const SignalRequest: Schema = [
@@ -48,14 +52,15 @@ export const SignalRequest: Schema = [
 export const SignalResponse: Schema = [
   [1, "join", [
     [1, "room", Room], [2, "participant", ParticipantInfo], [3, "other_participants", ParticipantInfo, true], [4, "server_version", "string"],
-    [5, "ice_servers", [[1, "urls", "string", true], [2, "username", "string"], [3, "credential", "string"]], true], [6, "subscriber_primary", "bool"],
+    [5, "ice_servers", IceServer, true], [6, "subscriber_primary", "bool"],
     [9, "server_region", "string"], [10, "ping_timeout", "int32"], [11, "ping_interval", "int32"],
-    [12, "server_info", [[1, "edition", enumOf("Standard Cloud")], [2, "version", "string"], [3, "protocol", "int32"], [4, "region", "string"], [5, "node_id", "string"]]],
+    [12, "server_info", ServerInfo],
     [14, "enabled_publish_codecs", Codec, true],
   ]],
   [2, "answer", SessionDescription], [3, "offer", SessionDescription], [4, "trickle", Trickle], [5, "update", [[1, "participants", ParticipantInfo, true]]],
   [6, "track_published", [[1, "cid", "string"], [2, "track", TrackInfo]]], [8, "leave", Leave], [9, "mute", Mute], [11, "room_update", [[1, "room", Room]]],
-  [17, "track_unpublished", [[1, "track_sid", "string"]]], [18, "pong", "int64"], [20, "pong_resp", [[1, "last_ping_timestamp", "int64"], [2, "timestamp", "int64"]]],
+  [17, "track_unpublished", [[1, "track_sid", "string"]]], [18, "pong", "int64"],
+  [19, "reconnect", [[1, "ice_servers", IceServer, true], [2, "client_configuration", ClientConfiguration], [3, "server_info", ServerInfo]]], [20, "pong_resp", [[1, "last_ping_timestamp", "int64"], [2, "timestamp", "int64"]]],
   [22, "request_response", [[1, "request_id", "uint32"], [2, "reason", enumOf("OK NOT_FOUND NOT_ALLOWED LIMIT_EXCEEDED")], [3, "message", "string"]]],
 ];
 export const WebhookEvent: Schema = [[1, "event", "string"], [2, "room", Room], [3, "participant", ParticipantInfo], [8, "track", TrackInfo], [6, "id", "string"], [7, "created_at", "int64"]];
@@ -121,8 +126,27 @@ export function answerSdp(offer: string, ice: IceParameters): string {
   return [...head, ...media.flat()].join("\r\n") + "\r\n";
 }
 
+export type Subscription = { participant: string; track: string; type: string };
+
+export function offerSdp(ice: IceParameters, version: number, tracks: readonly Subscription[]): string {
+  const transport = (mid: number) => [
+    "c=IN IP4 127.0.0.1", `a=ice-ufrag:${ice.ufrag}`, `a=ice-pwd:${ice.pwd}`, `a=fingerprint:sha-256 ${ice.fingerprint}`, "a=setup:actpass", `a=mid:${String(mid)}`,
+  ];
+  const candidate = [`a=candidate:1 1 udp 2130706431 127.0.0.1 ${String(ice.port)} typ host generation 0`, "a=end-of-candidates"];
+  const media = tracks.map((t, mid) => {
+    const [kind, pt, codec] = t.type === "VIDEO" ? ["video", "96", ["a=rtpmap:96 VP8/90000", "a=rtcp-fb:96 nack", "a=rtcp-fb:96 nack pli"]] : ["audio", "111", ["a=rtpmap:111 opus/48000/2", "a=fmtp:111 minptime=10;useinbandfec=1"]];
+    return [`m=${kind} ${String(ice.port)} UDP/TLS/RTP/SAVPF ${pt}`, ...transport(mid), "a=sendonly", `a=msid:${t.participant}|${t.track} ${t.track}`, "a=rtcp-mux", ...codec, ...candidate];
+  });
+  const data = [`m=application ${String(ice.port)} UDP/DTLS/SCTP webrtc-datachannel`, ...transport(tracks.length), "a=sctp-port:5000", "a=max-message-size:262144", ...candidate];
+  const head = ["v=0", `o=- ${ice.session} ${String(version + 1)} IN IP4 127.0.0.1`, "s=-", "t=0 0", `a=group:BUNDLE ${[...tracks.keys(), tracks.length].join(" ")}`, "a=ice-lite", "a=msid-semantic:WMS *"];
+  return [...head, ...media.flat(), ...data].join("\r\n") + "\r\n";
+}
+
 export const WrappedJoinRequest: Schema = [[1, "compression", enumOf("NONE GZIP")], [2, "join_request", "bytes"]];
-export const JoinRequest: Schema = [[6, "publisher_offer", SessionDescription]];
+export const JoinRequest: Schema = [
+  [1, "client_info", [[3, "protocol", "int32"]]], [2, "connection_settings", [[1, "auto_subscribe", "bool"]]], [3, "metadata", "string"], [4, "participant_attributes", "map"],
+  [6, "publisher_offer", SessionDescription], [7, "reconnect", "bool"], [9, "participant_sid", "string"],
+];
 const UserPacket: Schema = [
   [1, "participant_sid", "string"], [5, "participant_identity", "string"], [2, "payload", "bytes"], [3, "destination_sids", "string", true],
   [6, "destination_identities", "string", true], [4, "topic", "string"], [11, "nonce", "bytes"],

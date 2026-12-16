@@ -103,7 +103,8 @@ export async function signal(url:string) {
   }
   const response = async (field:number) => sub(pb(await take(f => typeof f !== "string" && pb(f).has(field)) as Uint8Array),field)
   const json = async (key:string) => JSON.parse(await take(f => typeof f === "string" && key in JSON.parse(f)) as string) as Record<string, Record<string, unknown>>
-  return { send:(data:string | Uint8Array<ArrayBuffer>) => ws.send(data), response, json, closing }
+  const seen = (field:number) => inbox.some(f => typeof f !== "string" && pb(f).has(field))
+  return { send:(data:string | Uint8Array<ArrayBuffer>) => ws.send(data), response, json, seen, closing }
 }
 
 export function upgrade(origin:string, path:string) {

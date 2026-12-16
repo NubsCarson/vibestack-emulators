@@ -136,12 +136,14 @@ it.live("LiveKit clients join rooms over /rtc signalling and the server posts si
 
   try ada.send(enc([8,enc([2,1])]))
   try assert(try ada.closing, (actual) => expect(actual).toBe(1000))
-  try assert(try events(7), (actual) => expect(actual[6]).toMatchObject({ event:"participant_connection_aborted", participant:{ identity:"ada", disconnectReason:"CLIENT_INITIATED" } }))
+  try assert(try events(8), (actual) => expect(actual.slice(6)).toMatchObject([
+    { event:"track_unpublished", participant:{ identity:"ada" }, track:{ name:"microphone", source:"MICROPHONE" } },
+    { event:"participant_connection_aborted", participant:{ identity:"ada", disconnectReason:"CLIENT_INITIATED" } }]))
   try assert(try rpc("ListRooms",{}), (actual) => expect(actual.rooms).toMatchObject([{ name:"standup", num_participants:0 }]))
   try assert(try control("/__control/clock",{ advance_ms:19000 }), (actual) => expect(actual.status).toBe(200))
   try assert(try rpc("ListRooms",{}), (actual) => expect(actual.rooms).toHaveLength(1))
   try assert(try control("/__control/clock",{ advance_ms:1000 }), (actual) => expect(actual.status).toBe(200))
-  try assert(try events(8), (actual) => expect(actual[7]).toMatchObject({ event:"room_finished", room:{ name:"standup" } }))
+  try assert(try events(9), (actual) => expect(actual[8]).toMatchObject({ event:"room_finished", room:{ name:"standup" } }))
   try assert(try rpc("ListRooms",{}), (actual) => expect(actual.rooms).toEqual([]))
 },60000)
 
