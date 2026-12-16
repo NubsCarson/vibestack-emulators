@@ -246,6 +246,8 @@ function sessionCreate(state: WorkersState, account: string, name: string, body:
   return { jwt: session.completion_jwt ?? session.upload_jwt, buckets };
 }
 
+const invalidEmail: Problem = { code: 10001, message: "email.sending.error.invalid_request_schema" };
+
 function sendEmail(state: WorkersState, account: string, body: Record<string, unknown>, raw: boolean): Problem | SentEmail {
   const address = (value: unknown) => typeof value === "string" ? value : asString(asRecord(value)?.address) ?? asString(asRecord(value)?.email);
   const list = (value: unknown) => (value === undefined ? [] : Array.isArray(value) ? value : [value]).map(address);
@@ -253,17 +255,16 @@ function sendEmail(state: WorkersState, account: string, body: Record<string, un
   const to = list(raw ? body.recipients : body.to);
   const [cc, bcc] = raw ? [[], []] : [list(body.cc), list(body.bcc)];
   const everyone = [...to, ...cc, ...bcc];
-  if (!from || !email.test(from)) return { code: 10001, message: "from must be an email address" };
-  if (to.length === 0 || everyone.length > 50 || !everyone.every((a): a is string => a !== undefined && email.test(a))) return { code: 10001, message: "Send 1 to 50 valid recipient addresses" };
+  if (!from || !email.test(from) || to.length === 0 || everyone.length > 50 || !everyone.every((a): a is string => a !== undefined && email.test(a))) return invalidEmail;
   const domain = from.split("@")[1]?.toLowerCase() ?? "";
   if (!state.zones.some((z) => z.account_id === account && (domain === z.name || domain.endsWith("." + z.name)))) {
-    return { code: 10203, message: `${domain} is not a sending domain on this account` };
+    return { code: 10204, message: "email.sending.error.email.sender_not_configured" };
   }
   const mime = raw ? asString(body.mime_message) : undefined;
-  if (raw && !mime) return { code: 10001, message: "mime_message is required" };
+  if (raw && !mime) return invalidEmail;
   const subject = raw ? /^Subject:[ \t]*(.*)$/im.exec(mime ?? "")?.[1]?.trim() ?? "" : asString(body.subject);
   const [text, html] = [asString(body.text) ?? null, asString(body.html) ?? null];
-  if (!raw && (!subject || (text === null && html === null))) return { code: 10001, message: "subject and text or html are required" };
+  if (!raw && (!subject || (text === null && html === null))) return invalidEmail;
   const sent = { id: `<${uuid()}@${domain}>`, account_id: account, from, to: to as string[], cc: cc as string[], bcc: bcc as string[], subject: subject ?? "", text, html, mime_message: mime ?? null, created_on: stamp() };
   state.emails.push(sent);
   return sent;
@@ -274,7 +275,7 @@ export async function accountRoute(req: ParsedRequest, res: ServerResponse, stat
   const mail = /^\/email\/sending\/(send|send_raw)$/.exec(rest);
   if (mail && req.method === "POST") {
     const sent = sendEmail(state, account, body, mail[1] === "send_raw");
-    if ("code" in sent) failure(res, sent.code === 10203 ? 403 : 400, sent);
+    if ("code" in sent) failure(res, sent.code === 10204 ? 403 : 400, sent);
     else envelope(res, 200, { delivered: [...sent.to, ...sent.cc, ...sent.bcc], message_id: sent.id, permanent_bounces: [], queued: [], suppressed_recipients: [] });
     return true;
   }

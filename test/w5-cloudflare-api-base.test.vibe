@@ -1,0 +1,70 @@
+// spec/index.md, "Story: Enter a simulation"
+import { expect, it } from "@effect/vitest"
+import { assert } from "./journeys.vibe"
+import { call } from "./w4-cloudflare-platform-wave4.host.ts"
+import { startProvider } from "../emulators/providers.vibe"
+import { CLOUDFLARE_ACCOUNT_ID } from "../emulators/services/cloudflare.vibe"
+
+const request = (url: string, init: Parameters<typeof call>[1] = {}) => tryPromise(() => call(url, init))
+const token = { authorization: "Bearer sim-cloudflare-api-token" }
+
+effect function withCloudflare<E>(exercise: (origin: string) => void!E!Scope) {
+  const provider = try tryPromise(() => startProvider("cloudflare"))
+  try ensuring(scoped(effect { try exercise(provider.origin) }), orDie(effect { try tryPromise(() => provider.stop()) }))
+}
+
+it.live("one Cloudflare API base serves Workers AI beside zones and DNS for the account's token", () => withCloudflare(effect (origin) => {
+  const base = origin + "/client/v4"
+  const cf = (method: string, path: string, body?: object, headers: Record<string, string> = token) => request(base + path, { method, body, headers })
+  const ai = `/accounts/${CLOUDFLARE_ACCOUNT_ID}/ai`
+  const embedded = try cf("POST", ai + "/run/@cf/baai/bge-small-en-v1.5", { text: ["alpha", "beta"] })
+  try Effect.try(() => expect([embedded.status, embedded.json.result.shape, embedded.json.result.data[0].length]).toEqual([200, [2, 384], 384]))
+  try assert(try cf("POST", ai + "/run/@cf/baai/bge-small-en-v1.5", { text: [] }), (actual) => expect([actual.status, actual.json.errors[0].code]).toEqual([400, 5006]))
+  try assert(try cf("POST", ai + "/run/@cf/meta/llama-3.1-8b-instruct", { prompt: "Name a colour" }), (actual) =>
+    expect(actual.json).toMatchObject({ success: true, result: { response: expect.stringContaining("Name a colour") } }))
+  try assert(try request(origin + "/__control/script", { body: { replies: [{ content: "Teal." }] } }), (actual) => expect(actual.json).toEqual({ ok: true, queued: 1 }))
+  const chat = try cf("POST", ai + "/v1/chat/completions", { model: "@cf/meta/llama-3.1-8b-instruct", messages: [{ role: "user", content: "Name a colour" }] })
+  try Effect.try(() => expect([chat.status, chat.json.object, chat.json.choices[0].message.content]).toEqual([200, "chat.completion", "Teal."]))
+  try assert(try cf("POST", "/accounts/0123456789abcdef0123456789abcdef/ai/run/@cf/baai/bge-small-en-v1.5", { text: "alpha" }), (actual) =>
+    expect([actual.status, actual.json.errors[0].code]).toEqual([403, 9109]))
+  try assert(try cf("POST", ai + "/run/@cf/baai/bge-small-en-v1.5", { text: "alpha" }, { authorization: "Bearer not-issued" }), (actual) =>
+    expect([actual.status, actual.json.errors[0].code]).toEqual([403, 9109]))
+  try assert(try cf("POST", ai + "/run/@cf/baai/bge-small-en-v1.5", { text: "alpha" }, {}), (actual) =>
+    expect([actual.status, actual.json.errors[0].code]).toEqual([400, 9106]))
+  const zone = (try cf("GET", "/zones?name=example.com")).json.result[0].id
+  const record = try cf("POST", `/zones/${zone}/dns_records`, { type: "A", name: "api", content: "192.0.2.44" })
+  try Effect.try(() => expect([record.status, record.json.result.name]).toEqual([200, "api.example.com"]))
+  try assert(try cf("GET", `/accounts/${CLOUDFLARE_ACCOUNT_ID}/workers/scripts`), (actual) => expect([actual.status, actual.json.result]).toEqual([200, []]))
+  try assert(try request(origin + "/__control/state"), (actual) => expect(actual.json.state.runs).toBe(4))
+}), 60000)
+
+it.live("Email Sending refuses an unconfigured sender domain with 10204 and a malformed request with 10001", () => withCloudflare(effect (origin) => {
+  const send = (body: object, raw = false) => request(`${origin}/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/email/sending/send${raw ? "_raw" : ""}`, { body, headers: token })
+  const notConfigured = { status: 403, json: { success: false, errors: [{ code: 10204, message: "email.sending.error.email.sender_not_configured" }], messages: [], result: null } }
+  const invalid = { status: 400, json: { success: false, errors: [{ code: 10001, message: "email.sending.error.invalid_request_schema" }], messages: [], result: null } }
+  const pick = (actual: { status: number, json: unknown }) => ({ status: actual.status, json: actual.json })
+  try assert(try send({ from: "hello@elsewhere.test", to: "riley@example.net", subject: "Hi", text: "x" }), (actual) => expect(pick(actual)).toEqual(notConfigured))
+  try assert(try send({ from: "hello@elsewhere.test", recipients: ["riley@example.net"], mime_message: "Subject: Hi\r\n\r\nx" }, true), (actual) => expect(pick(actual)).toEqual(notConfigured))
+  try assert(try send({ from: "hello@example.com", to: "riley@example.net", subject: "Hi" }), (actual) => expect(pick(actual)).toEqual(invalid))
+  try assert(try send({ from: "not an address", to: "riley@example.net", subject: "Hi", text: "x" }), (actual) => expect(pick(actual)).toEqual(invalid))
+  try assert(try send({ from: "hello@example.com", recipients: ["riley@example.net"] }, true), (actual) => expect(pick(actual)).toEqual(invalid))
+  const crowd = (count: number) => Array.from({ length: count }, (_, index) => `guest${String(index)}@example.net`)
+  try assert(try send({ from: "hello@example.com", to: crowd(51), subject: "Hi", text: "x" }), (actual) => expect(pick(actual)).toEqual(invalid))
+  try assert(try send({ from: "hello@example.com", to: crowd(50), subject: "Hi", text: "x" }), (actual) => expect([actual.status, actual.json.result.delivered.length]).toEqual([200, 50]))
+  try assert(try request(origin + "/__control/state"), (actual) => expect(actual.json.state.emails.map((m: { to: string[] }) => m.to.length)).toEqual([50]))
+}), 60000)
+
+it.live("creating a zone for a subdomain answers 1099 and a registrable domain is created pending", () => withCloudflare(effect (origin) => {
+  const zones = (body: object) => request(origin + "/client/v4/zones", { body, headers: token })
+  const account = { id: CLOUDFLARE_ACCOUNT_ID }
+  const rootOnly = (name: string) => ({ status: 400, json: { success: false, messages: [], result: null, errors: [{ code: 1099,
+    message: `We were unable to identify ${name} as a registered domain. Please ensure you are providing the root domain and not any subdomains (e.g., example.com, not subdomain.example.com)` }] } })
+  for (const name of ["www.example.net", "shop.example.co.uk", "co.uk", "localhost"]) {
+    try assert(try zones({ name, account }), (actual) => expect({ status: actual.status, json: actual.json }).toEqual(rootOnly(name)))
+  }
+  for (const name of ["example.net", "example.co.uk"]) {
+    try assert(try zones({ name, account }), (actual) => expect([actual.status, actual.json.result.name, actual.json.result.status]).toEqual([200, name, "pending"]))
+  }
+  try assert(try zones({ name: "example.io", account, type: "mirror" }), (actual) => expect([actual.status, actual.json.errors[0].code]).toEqual([400, 1000]))
+  try assert(try zones({ name: "x".repeat(300) + ".com", account }), (actual) => expect([actual.status, actual.json.errors[0].code, actual.json.errors[0].message.length < 600]).toEqual([400, 1099, true]))
+}), 60000)

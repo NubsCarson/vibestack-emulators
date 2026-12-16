@@ -1,6 +1,8 @@
 import type { ServerResponse } from "node:http";
 import { asBoolean, asNumber, asRecord, asString, bearerToken, parseCookies, sendJson, type EmulatorOptions, type ParsedRequest, type RunningEmulator } from "vibestack/emulate";
 import { createFixtureServer } from "../data/fixture-server.vibe";
+import { workersAi, type WorkersAiState } from "./cloudflare-ai.vibe";
+import { handleScriptControl } from "./shared.vibe";
 import { isMarker } from "../data/markers.vibe";
 import { accountRoute, assetUpload, decoded, envelope, failure, page, serveWorker, subdomainLabel, zoneFor, zoneRoutes, type Problem, type WorkersState } from "./cloudflare-workers.vibe";
 import { decodeJwt, digestId, encodeJwt, isLoopbackHost, nowSeconds, verifyJwt } from "./infra.vibe";
@@ -20,7 +22,7 @@ type R2Bucket = { name: string; jurisdiction: string; location: string; storage_
 type R2Object = { body: Buffer; type: string; etag: string; uploaded: string; storage_class: R2Bucket["storage_class"] };
 type WorkerDomain = { id: string; zone_id: string; zone_name: string; hostname: string; service: string; environment: string; cert_id: string };
 
-export interface CloudflareEmulatorState extends WorkersState {
+export interface CloudflareEmulatorState extends WorkersState, WorkersAiState {
   accounts: Account[];
   zones: Zone[];
   dns: DnsRecord[];
@@ -43,8 +45,21 @@ const ACCOUNT: Account = { id: CLOUDFLARE_ACCOUNT_ID, name: "Example Account", t
 const accountOf = (id: string, name: string): Account => ({ ...ACCOUNT, settings: { ...ACCOUNT.settings }, id, name });
 const TYPES = ["A", "AAAA", "CNAME", "MX", "TXT", "NS"];
 const R2_OBJECT_LIMIT = 1024 * 1024;
+const PUBLIC_SUFFIXES = new Set([
+  "ac.uk", "co.uk", "gov.uk", "ltd.uk", "me.uk", "net.uk", "org.uk", "plc.uk", "asn.au", "com.au", "edu.au", "gov.au", "id.au", "net.au", "org.au",
+  "ac.nz", "co.nz", "geek.nz", "gen.nz", "kiwi.nz", "net.nz", "org.nz", "school.nz", "ac.jp", "co.jp", "ed.jp", "go.jp", "gr.jp", "lg.jp", "ne.jp", "or.jp",
+  "ac.za", "co.za", "gov.za", "net.za", "org.za", "web.za", "com.br", "net.br", "org.br", "gov.br", "com.cn", "net.cn", "org.cn", "gov.cn", "com.mx", "net.mx", "org.mx", "gob.mx",
+  "co.in", "firm.in", "gen.in", "ind.in", "net.in", "org.in", "ac.in", "com.tr", "net.tr", "org.tr", "com.tw", "net.tw", "org.tw", "com.hk", "net.hk", "org.hk",
+  "com.sg", "net.sg", "org.sg", "com.my", "net.my", "org.my", "co.kr", "or.kr", "ne.kr", "co.id", "or.id", "web.id", "co.il", "org.il", "net.il", "ac.il",
+  "com.ar", "net.ar", "org.ar", "com.co", "net.co", "org.co", "com.pe", "com.ph", "com.vn", "com.ua", "co.th", "in.th", "com.pl", "net.pl", "org.pl", "com.es", "org.es",
+  "co.at", "or.at", "com.eg", "com.sa", "com.ng", "com.pk", "com.bd", "co.ke", "co.ug", "co.tz", "com.gh", "co.ve", "com.ve", "com.uy", "com.ec", "com.do", "com.gt",
+]);
 const hostname = /^(?=.{1,253}$)(?:[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9])?\.)*[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 const stamp = () => new Date().toISOString();
+const registrable = (name: string) => {
+  const labels = name.split(".");
+  return labels.length === (PUBLIC_SUFFIXES.has(labels.slice(-2).join(".")) ? 3 : 2);
+};
 
 function seed(): CloudflareEmulatorState {
   const created = "2026-01-05T00:00:00Z";
@@ -77,6 +92,8 @@ function seed(): CloudflareEmulatorState {
     uploadSessions: [],
     workerRoutes: [],
     emails: [],
+    runs: 0,
+    scriptedReplies: [],
   };
 }
 
@@ -378,14 +395,15 @@ export async function createCloudflareEmulator(options: CloudflareEmulatorOption
   return createFixtureServer<CloudflareEmulatorState>({
     options: { ...options, maxBodyBytes: options.maxBodyBytes ?? 64 * 1024 * 1024 },
     createInitial: seed,
-    serializeState: ({ accounts, zones, dns, domains, buckets, hyperdrive, accessTokens, subdomains, accountSettings, workerScripts, workerAssets, uploadSessions, workerRoutes, emails }) => ({
+    serializeState: ({ accounts, zones, dns, domains, buckets, hyperdrive, accessTokens, subdomains, accountSettings, workerScripts, workerAssets, uploadSessions, workerRoutes, emails, runs }) => ({
       accounts, zones, dns, domains, buckets, hyperdrive: hyperdrive.map(hyperdriveView), accessTokens: accessTokens.map(({ email, aud, team }) => ({ email, aud, team })),
-      subdomains, accountSettings, workerRoutes, emails,
+      subdomains, accountSettings, workerRoutes, emails, runs,
       workerAssets: Object.fromEntries(Object.entries(workerAssets).map(([key, { type, size }]) => [key, { type, size }])),
       uploadSessions: uploadSessions.map(({ account_id, script, pending, redeemed }) => ({ account_id, script, pending, redeemed })),
       workerScripts: workerScripts.map((script) => ({ ...script, versions: script.versions.map((v) => ({ ...v, modules: v.modules.map(({ name, type }) => ({ name, type })), bindings: v.bindings.map(({ name, type }) => ({ name, type })) })) })),
     }),
     onControl: (req, res, ctx) => {
+      if (handleScriptControl(req, res, ctx)) return true;
       if (req.method !== "POST") return false;
       const body = asRecord(req.body) ?? {};
       const state = ctx.getState();
@@ -479,6 +497,7 @@ export async function createCloudflareEmulator(options: CloudflareEmulatorOption
       if (account && !owner) return failure(res, 403, { code: 9109, message: "Unauthorized to access requested resource" });
       if (owner && req.method === "GET" && !account?.[2]) return envelope(res, 200, owner);
       const scriptDomains = owner && /^\/workers\/scripts\/([^/]+)\/domains\/(records|changeset)$/.exec(account?.[2] ?? "");
+      if (owner && await workersAi(req, res, state, account?.[2] ?? "")) return;
       if (owner && scriptDomains) return attachScriptDomains(req, res, state, owner.id, decoded(scriptDomains[1] ?? "") ?? "", scriptDomains[2] === "changeset");
       if (owner && await accountRoute(req, res, state, owner.id, account?.[2] ?? "")) return;
       if (req.method === "GET" && path === "/zones") {
@@ -493,7 +512,9 @@ export async function createCloudflareEmulator(options: CloudflareEmulatorOption
         const accountId = asString(asRecord(body.account)?.id);
         const type = asString(body.type) ?? "full";
         if (!accountId || !state.accounts.some((a) => a.id === accountId)) return failure(res, 403, { code: 9109, message: "Unauthorized to access requested resource" });
-        if (!name || !hostname.test(name) || !name.includes(".")) return failure(res, 400, { code: 1097, message: "Please ensure you are providing the root domain and not any subdomains (e.g., example.com, not subdomain.example.com)" });
+        if (!name || !hostname.test(name) || !registrable(name)) {
+          return failure(res, 400, { code: 1099, message: `We were unable to identify ${(name ?? "").slice(0, 253)} as a registered domain. Please ensure you are providing the root domain and not any subdomains (e.g., example.com, not subdomain.example.com)` });
+        }
         if (!["full", "partial", "secondary"].includes(type)) return failure(res, 400, { code: 1000, message: "type must be full, partial or secondary" });
         if (state.zones.some((z) => z.name === name)) return failure(res, 400, { code: 1061, message: `${name} already exists` });
         const zone = zoneOf(name, accountId, "pending", stamp(), type);

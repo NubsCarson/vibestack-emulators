@@ -24,7 +24,6 @@ export function baseUrlNames({service,baseUrlEnv}: {service:string,baseUrlEnv:st
 export const baseUrlPaths: Readonly<Record<string,Readonly<Record<string,string>>>> = {
   slack:{ SLACK_API_URL:"/api/" },
   "webhook-sink":{ SLACK_WEBHOOK_URL:"/slack" },
-  "cloudflare-ai":{ CLOUDFLARE_API_BASE_URL:"/client/v4" },
   rxnav:{ RXNORM_API_URL:"/REST" },
   openfreemap:{ MAP_STYLE_URL:"/styles/liberty", OPENMAPTILES_TILEJSON_URL:"/planet" },
   telnyx:{ TELNYX_BASE_URL:"/v2" },
@@ -35,7 +34,7 @@ export const baseUrlPaths: Readonly<Record<string,Readonly<Record<string,string>
   tremendous:{ TREMENDOUS_API_URL:"/api/v2" },
   discord:{ DISCORD_API_URL:"/api" },
   telegram:{ TELEGRAM_BOT_API_URL:"/bot", TELEGRAM_FILE_API_URL:"/file/bot" },
-  cloudflare:{ CLOUDFLARE_BASE_URL:"/client/v4", CLOUDFLARE_ACCESS_CERTS_URL:"/cdn-cgi/access/certs" },
+  cloudflare:{ CLOUDFLARE_BASE_URL:"/client/v4", CLOUDFLARE_API_BASE_URL:"/client/v4", CLOUDFLARE_ACCESS_CERTS_URL:"/cdn-cgi/access/certs" },
   turnstile:{ TURNSTILE_SITEVERIFY_URL:"/turnstile/v0/siteverify", TURNSTILE_SCRIPT_URL:"/turnstile/v0/api.js" },
   fcm:{ GOOGLE_OAUTH_TOKEN_URL:"/token" },
   daily:{ DAILY_API_URL:"/v1" },
