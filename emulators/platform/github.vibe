@@ -15,6 +15,7 @@ export interface GitHubFakeOptions {
   readonly deviceVerificationUri?: string;
   readonly rawAuthority?: string;
   readonly releaseAssetsAuthority?: string;
+  readonly uploadsAuthority?: string;
   readonly appId?: string;
   readonly appSlug?: string;
   readonly appBotId?: number;
@@ -110,7 +111,8 @@ export function githubFake(options: GitHubFakeOptions = {}): GitHubFake {
   const webAuthority = trimmed(options.webAuthority ?? "https://github.com");
   const rawAuthority = trimmed(options.rawAuthority ?? "https://raw.githubusercontent.com");
   const assetsAuthority = trimmed(options.releaseAssetsAuthority ?? "https://release-assets.githubusercontent.com");
-  const api = new URL(authority), web = new URL(webAuthority), rawHost = new URL(rawAuthority), assets = new URL(`${assetsAuthority}/`);
+  const uploadsAuthority = trimmed(options.uploadsAuthority ?? "https://uploads.github.com");
+  const api = new URL(authority), web = new URL(webAuthority), rawHost = new URL(rawAuthority), assets = new URL(`${assetsAuthority}/`), uploads = new URL(`${uploadsAuthority}/`);
   const prefix = api.pathname.replace(/\/+$/u, "");
   const world = new GitHubWorld(now);
   const app = world.addApp({
@@ -164,7 +166,7 @@ export function githubFake(options: GitHubFakeOptions = {}): GitHubFake {
     return failure(scriptedFailure.status, scriptedFailure.message ?? statusText[scriptedFailure.status] ?? "Fake failure");
   };
 
-  const apiAnswer = async (incoming: Incoming, credential: Credential, path: string): Promise<Response> => {
+  const apiAnswer = async (incoming: Incoming, credential: Credential, path: string, upload = false): Promise<Response> => {
     const url = new URL(incoming.url);
     url.pathname = path;
     if (credential.kind === "installation" && credential.installation.suspendedAt !== null) return failure(403, "This installation has been suspended");
@@ -188,7 +190,8 @@ export function githubFake(options: GitHubFakeOptions = {}): GitHubFake {
         visible: visibleTo(world, credential),
         rateLimit: { cost: 1, limit: state.limit, remaining: state.limit - state.used, used: state.used, resetAt: new Date(state.resetAt).toISOString().replace(/\.\d{3}Z$/u, "Z") },
       }))
-      : await decodedPath(rest({ world, credentials, credential, method: incoming.method, url, accept: incoming.headers.get("accept") ?? "", authority, webAuthority, assetsAuthority, body: parsedBody(incoming.bytes) }));
+      : await decodedPath(rest({ world, credentials, credential, method: incoming.method, url, accept: incoming.headers.get("accept") ?? "", authority, webAuthority, assetsAuthority, uploadsAuthority,
+        ...(upload ? { upload: { bytes: incoming.bytes, contentType: incoming.headers.get("content-type") }, body: undefined } : { body: parsedBody(incoming.bytes) }) }));
     for (const [name, value] of Object.entries(headers)) answer.headers.set(name, value);
     return answer;
   };
@@ -206,10 +209,15 @@ export function githubFake(options: GitHubFakeOptions = {}): GitHubFake {
       return { response: failure(404, "Not Found"), credential: "browser" };
     }
     if (method === "GET" && url.origin === assets.origin && url.pathname.startsWith(assets.pathname)) return { response: releaseAsset(world, url.pathname.slice(assets.pathname.length)), credential: "anonymous" };
+    if (url.origin === uploads.origin && url.pathname.startsWith(uploads.pathname)) {
+      const uploader = credentials.authenticate(incoming.headers.get("authorization"));
+      if ("refused" in uploader) return { response: failure(401, uploader.refused), credential: "invalid" };
+      return { response: await apiAnswer(incoming, uploader.credential, `/${url.pathname.slice(uploads.pathname.length)}`, true), credential: label(uploader.credential) };
+    }
     if (url.origin === web.origin) {
       const visitor = credentials.authenticate(incoming.headers.get("authorization"));
       const credential: Credential = "credential" in visitor ? visitor.credential : { kind: "anonymous" };
-      const page = await decodedPath(webPage({ world, credentials, credential, method, url, accept: incoming.headers.get("accept") ?? "", authority, webAuthority, assetsAuthority, body: undefined }));
+      const page = await decodedPath(webPage({ world, credentials, credential, method, url, accept: incoming.headers.get("accept") ?? "", authority, webAuthority, assetsAuthority, uploadsAuthority, body: undefined }));
       if (page !== undefined) return { response: page, credential: label(credential) };
     }
     if (url.origin === rawHost.origin && url.origin !== api.origin) return { response: await decodedPath(raw(world, url)), credential: "anonymous" };

@@ -50,29 +50,40 @@ async function readBody(req) {
   return Buffer.concat(chunks)
 }
 
+function carry(url, namespace) {
+  if (namespace === "default" || url.includes("{")) return url
+  const hash = url.indexOf("#")
+  const head = hash === -1 ? url : url.slice(0, hash)
+  return head + (head.includes("?") ? "&" : "?") + "run=" + namespace + (hash === -1 ? "" : url.slice(hash))
+}
+
+function localUrl(key, value, origin, fronted) {
+  if (value.startsWith(origin + "/"))
+    return fronted && (key === "html_url" || key === "browser_download_url") ? "https://github.com" + value.slice(origin.length) : value
+  if (value.startsWith(rawBase + "/")) return origin + "/__raw/" + value.slice(rawBase.length + 1)
+  if (fronted) return /^https:\/\/(?:api\.)?github\.com\//.test(value) ? value : undefined
+  if (value.startsWith("https://api.github.com/")) return origin + value.slice("https://api.github.com".length)
+  if (value.startsWith("https://github.com/")) return origin + "/repos/" + value.slice("https://github.com/".length)
+}
+
 function localGithubJson(bytes, origin, namespace, fronted) {
   return JSON.stringify(JSON.parse(bytes), (key, value) => {
     if (typeof value !== "string" || key !== "url" && !key.endsWith("_url")) return value
-    const web = fronted && (key === "html_url" || key === "browser_download_url") && value.startsWith(origin + "/")
-      ? "https://github.com" + value.slice(origin.length) : value
-    if (key === "browser_download_url" && namespace !== "default" && value.startsWith(origin + "/")) return web + "?run=" + namespace
-    if (web !== value) return web
-    if (value.startsWith(rawBase + "/")) return origin + "/__raw/" + value.slice(rawBase.length + 1)
-    if (fronted) return value
-    if (value.startsWith("https://api.github.com/")) return origin + value.slice("https://api.github.com".length)
-    if (value.startsWith("https://github.com/")) return origin + "/repos/" + value.slice("https://github.com/".length)
-    return value
+    const local = localUrl(key, value, origin, fronted)
+    return local === undefined ? value : carry(local, namespace)
   })
 }
 
 const behindFront = req => req.headers["x-forwarded-proto"] === "https" &&
-  /^(?:api\.)?github\.com$|\.githubusercontent\.com$/.test(req.headers["x-forwarded-host"] ?? "")
+  /^(?:api\.|uploads\.)?github\.com$|\.githubusercontent\.com$/.test(req.headers["x-forwarded-host"] ?? "")
 
 async function answer(res, response, origin, localize, namespace, fronted) {
   const headers = {}
   for (const [key, value] of response.headers) {
-    if (/^(?:x-ratelimit-\w+|x-request-id|x-si-[a-z-]+|x-github-[a-z-]+|retry-after|etag|last-modified|link|content-type|content-disposition|content-security-policy)$/.test(key)) headers[key] = value
-    if (key === "location" && URL.parse(value, origin)?.origin === origin) headers.location = value
+    if (/^(?:x-ratelimit-\w+|x-request-id|x-si-[a-z-]+|x-github-[a-z-]+|retry-after|etag|last-modified|content-type|content-disposition|content-security-policy)$/.test(key)) headers[key] = value
+    if (key === "link") headers.link = value.replace(/<([^>]*)>/g, (whole, target) => URL.parse(target)?.origin === origin ? "<" + carry(target, namespace) + ">" : whole)
+    const target = key === "location" ? URL.parse(value, origin) : null
+    if (target?.origin === origin) headers.location = target.pathname.startsWith("/__release-assets/") ? value : carry(value, namespace)
   }
   const raw = Buffer.from(await response.arrayBuffer())
   const body = localize && raw.length && headers["content-type"]?.startsWith("application/json")
@@ -152,7 +163,7 @@ export async function startPlatform(service, port = 0) {
         if (worlds.size >= 64) return await send(refuse("Reset a run before starting another",429,path))
         const run = { requests:0,offset:0 }
         worlds.set(namespace,Object.assign(run,github
-          ? { github:githubFake({ authority:origin,webAuthority:origin,releaseAssetsAuthority:origin + "/__release-assets",
+          ? { github:githubFake({ authority:origin,webAuthority:origin,releaseAssetsAuthority:origin + "/__release-assets",uploadsAuthority:origin + "/__uploads",
             deviceVerificationUri:"https://github.com/login/device",now:() => Date.now() + run.offset }) } : { provider:providerFake() }))
         if (github) seedGithubPopulation(run.github)
       }

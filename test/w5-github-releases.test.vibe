@@ -1,0 +1,278 @@
+// spec/index.md, "Story: Enter a simulation"
+import { expect, it } from "@effect/vitest"
+import { http, parse, readBuffer, readJson, readText } from "./journeys.vibe"
+import { blob, digest, env, launch, toBytes, toText } from "./journeys.host.ts"
+import { githubFake } from "../emulators/platform/github.vibe"
+import { createTlsFront } from "../emulators/services/tls-front.vibe"
+import { caDirectory, client as frontClient, startGithub, stopServer } from "./w4-tls-front-wave4.host.ts"
+
+type Json = ReturnType<typeof JSON.parse>
+type Call = { method?: string, headers?: Record<string, string>, json?: unknown, bytes?: string | Blob }
+
+function client(origin: string) {
+  return effect (path: string, { method, headers = {}, json, bytes }: Call = {}) => {
+    const target = new URL(path, origin)
+    try Effect.try(() => expect(target.origin).toBe(origin))
+    const body = bytes ?? (json === undefined ? undefined : JSON.stringify(json))
+    const response = try http(target, {
+      method: method ?? (body === undefined ? "GET" : "POST"), redirect: "manual", body,
+      headers: { accept: "application/vnd.github+json", "x-github-api-version": "2022-11-28", ...(json === undefined ? {} : { "content-type": "application/json" }), ...headers }
+    })
+    const received = new Uint8Array(try readBuffer(response))
+    const text = toText(received)
+    const parsed: Json = received.length ? try (parse(text) catch () => ({})) : {}
+    return { status: response.status, headers: response.headers, json: parsed, text, bytes: received }
+  }
+}
+
+type Client = ReturnType<typeof client>
+
+effect function withPlatform<E>(exercise: (call: Client, origin: string) => void!E) {
+  try scoped(effect {
+    const child = try acquireRelease(Effect.try(() => launch(["--import", "vibelang/register", "emulators/platform/serve.mjs", "--service", "github", "--port", "0"], { SystemRoot: env("SystemRoot") }, 45000)), (child) => promise(() => child.stop()))
+    const line = try tryPromise(() => child.line(30000))
+    const origin = line.split(" · ")[1] ?? ""
+    try exercise(client(origin), origin)
+  })
+}
+
+const expand = (template: string, query: string) => template.replace(/\{\?name,label\}$/u, "") + query
+
+it.live("GitHub releases are created, edited, published and deleted with push access, and refused without it", () =>
+  withPlatform(effect (call, origin) => {
+    const seeded = (try call("/__control/seed", { json: {
+      users: [{ id: 801, login: "rel-writer" }, { id: 802, login: "rel-reader" }, { id: 803, login: "rel-contributor" }],
+      repos: [{ id: 811, owner: "rel-writer", name: "app" }],
+      permissions: [{ repo: "rel-writer/app", login: "rel-reader", permission: "read" }],
+      pulls: [{ repo: "rel-writer/app", author: "rel-contributor", title: "Add the exporter", headRef: "exporter", files: { "export.txt": "csv\n" } }]
+    } })).json
+    const writer = { authorization: "Bearer " + seeded.tokens["rel-writer"] }
+    const reader = { authorization: "Bearer " + seeded.tokens["rel-reader"] }
+    const releases = "/repos/rel-writer/app/releases"
+
+    const first = try call(releases, { headers: writer, json: { tag_name: "v1.0.0", target_commitish: "main", name: "First", body: "Initial release" } })
+    try Effect.try(() => {
+      expect(first.status).toBe(201)
+      expect(first.json).toMatchObject({ tag_name: "v1.0.0", target_commitish: "main", name: "First", body: "Initial release", draft: false, prerelease: false, author: { login: "rel-writer" }, assets: [] })
+      expect(first.json.upload_url).toBe(origin + "/__uploads/repos/rel-writer/app/releases/" + first.json.id + "/assets{?name,label}")
+      expect(first.json.published_at).toBe(first.json.created_at)
+    })
+    const duplicate = try call(releases, { headers: writer, json: { tag_name: "v1.0.0" } })
+    try Effect.try(() => {
+      expect(duplicate.status).toBe(422)
+      expect(duplicate.json).toMatchObject({ message: "Validation Failed", errors: [{ resource: "Release", code: "already_exists", field: "tag_name" }] })
+    })
+    const unnamed = try call(releases, { headers: writer, json: { name: "No tag" } })
+    try Effect.try(() => expect([unnamed.status, unnamed.json.message]).toEqual([422, "Invalid request.\n\n\"tag_name\" wasn't supplied."]))
+    const badTarget = try call(releases, { headers: writer, json: { tag_name: "v0.9.0", target_commitish: "no-such-branch" } })
+    try Effect.try(() => expect(badTarget.json.errors).toEqual([{ resource: "Release", code: "invalid", field: "target_commitish" }]))
+    const badLatest = try call(releases, { headers: writer, json: { tag_name: "v0.9.1", make_latest: "maybe" } })
+    try Effect.try(() => expect(badLatest.status).toBe(422))
+    const badTag = try call(releases, { headers: writer, json: { tag_name: "bad tag" } })
+    try Effect.try(() => expect(badTag.json.errors[0]).toMatchObject({ resource: "Release", field: "tag_name" }))
+    const refusedReader = try call(releases, { headers: reader, json: { tag_name: "v9" } })
+    const refusedAnonymous = try call(releases, { json: { tag_name: "v9" } })
+    try Effect.try(() => expect([refusedReader.status, refusedAnonymous.status]).toEqual([404, 401]))
+
+    const quiet = try call(releases, { headers: writer, json: { tag_name: "v1.1.0", make_latest: "false" } })
+    try Effect.try(() => expect([quiet.status, quiet.json.name]).toEqual([201, null]))
+    const stillFirst = try call(releases + "/latest")
+    try Effect.try(() => expect(stillFirst.json.tag_name).toBe("v1.0.0"))
+
+    const draft = try call(releases, { headers: writer, json: { tag_name: "v2.0.0", draft: true, prerelease: false } })
+    try Effect.try(() => expect([draft.status, draft.json.draft, draft.json.published_at]).toEqual([201, true, null]))
+    const publicList = try call(releases)
+    const writerList = try call(releases, { headers: writer })
+    try Effect.try(() => {
+      expect(publicList.json.map((release: Json) => release.tag_name)).not.toContain("v2.0.0")
+      expect(writerList.json.map((release: Json) => release.tag_name)).toContain("v2.0.0")
+    })
+    try call("/__control/clock", { json: { advanceSeconds: 5 } })
+    const published = try call(releases + "/" + draft.json.id, { method: "PATCH", headers: writer, json: { draft: false, body: "Second major" } })
+    try Effect.try(() => {
+      expect(published.status).toBe(200)
+      expect(published.json).toMatchObject({ draft: false, body: "Second major" })
+      expect(published.json.published_at).not.toBeNull()
+      expect(published.json.updated_at > published.json.created_at).toBe(true)
+    })
+    const latest = try call(releases + "/latest")
+    try Effect.try(() => expect(latest.json.tag_name).toBe("v2.0.0"))
+    const clash = try call(releases + "/" + quiet.json.id, { method: "PATCH", headers: writer, json: { tag_name: "v1.0.0" } })
+    try Effect.try(() => expect(clash.json.errors).toEqual([{ resource: "Release", code: "already_exists", field: "tag_name" }]))
+    const readerEdit = try call(releases + "/" + quiet.json.id, { method: "PATCH", headers: reader, json: { name: "Taken" } })
+    try Effect.try(() => expect(readerEdit.status).toBe(404))
+
+    try call("/__control/clock", { json: { advanceSeconds: 5 } })
+    const merged = try call("/repos/rel-writer/app/pulls/1/merge", { method: "PUT", headers: writer, json: { merge_method: "squash" } })
+    try Effect.try(() => expect(merged.status).toBe(200))
+    try call("/__control/clock", { json: { advanceSeconds: 5 } })
+    const generated = try call(releases, { headers: writer, json: { tag_name: "v2.1.0", body: "Highlights first.", generate_release_notes: true } })
+    try Effect.try(() => {
+      expect(generated.status).toBe(201)
+      expect(generated.json.name).toBe("v2.1.0")
+      expect(generated.json.body).toBe([
+        "Highlights first.",
+        "## What's Changed\n* Add the exporter by @rel-contributor in https://github.com/rel-writer/app/pull/1",
+        "## New Contributors\n* @rel-contributor made their first contribution in https://github.com/rel-writer/app/pull/1",
+        "**Full Changelog**: https://github.com/rel-writer/app/compare/v2.0.0...v2.1.0"
+      ].join("\n\n"))
+    })
+
+    const removed = try call(releases + "/" + quiet.json.id, { method: "DELETE", headers: writer })
+    const gone = try call(releases + "/" + quiet.json.id, { headers: writer })
+    const readerDelete = try call(releases + "/" + first.json.id, { method: "DELETE", headers: reader })
+    try Effect.try(() => expect([removed.status, gone.status, readerDelete.status]).toEqual([204, 404, 404]))
+  }), 90000)
+
+it.live("GitHub release assets upload to the uploads authority, download, rename and delete", () =>
+  withPlatform(effect (call, origin) => {
+    const seeded = (try call("/__control/seed", { json: {
+      users: [{ id: 821, login: "asset-writer" }, { id: 822, login: "asset-reader" }],
+      repos: [{ id: 831, owner: "asset-writer", name: "tool" }],
+      permissions: [{ repo: "asset-writer/tool", login: "asset-reader", permission: "read" }]
+    } })).json
+    const writer = { authorization: "Bearer " + seeded.tokens["asset-writer"] }
+    const reader = { authorization: "Bearer " + seeded.tokens["asset-reader"] }
+    const release = (try call("/repos/asset-writer/tool/releases", { headers: writer, json: { tag_name: "v1" } })).json
+    const payload = "PK\u0003\u0004 zipped bundle"
+    const target = expand(release.upload_url, "?name=" + encodeURIComponent("app bundle.zip") + "&label=Bundle")
+    const uploaded = try call(target, { headers: { ...writer, "content-type": "application/zip" }, bytes: payload })
+    try Effect.try(() => {
+      expect(uploaded.status).toBe(201)
+      expect(uploaded.json).toMatchObject({ name: "app.bundle.zip", label: "Bundle", content_type: "application/zip", state: "uploaded", size: toBytes(payload).length,
+        digest: "sha256:" + digest("sha256", toBytes(payload)), download_count: 0, uploader: { login: "asset-writer" } })
+      expect(uploaded.json.url).toBe(origin + "/repos/asset-writer/tool/releases/assets/" + uploaded.json.id)
+    })
+    const again = try call(target, { headers: { ...writer, "content-type": "application/zip" }, bytes: payload })
+    try Effect.try(() => {
+      expect(again.status).toBe(422)
+      expect(again.json.errors).toEqual([{ resource: "ReleaseAsset", code: "already_exists", field: "name" }])
+    })
+    const untyped = try call(expand(release.upload_url, "?name=notes.txt"), { headers: writer, bytes: blob(["notes"]) })
+    const nameless = try call(expand(release.upload_url, ""), { headers: { ...writer, "content-type": "text/plain" }, bytes: "notes" })
+    const onApiHost = try call("/repos/asset-writer/tool/releases/" + release.id + "/assets?name=api.txt", { headers: { ...writer, "content-type": "text/plain" }, bytes: "api" })
+    const byReader = try call(expand(release.upload_url, "?name=r.txt"), { headers: { ...reader, "content-type": "text/plain" }, bytes: "r" })
+    const byNobody = try call(expand(release.upload_url, "?name=a.txt"), { headers: { "content-type": "text/plain" }, bytes: "a" })
+    try Effect.try(() => expect([untyped.status, nameless.status, onApiHost.status, byReader.status, byNobody.status]).toEqual([400, 422, 404, 404, 401]))
+
+    const listed = try call("/repos/asset-writer/tool/releases/" + release.id + "/assets")
+    try Effect.try(() => expect(listed.json.map((asset: Json) => asset.name)).toEqual(["app.bundle.zip"]))
+    const hop = try call(new URL(uploaded.json.url).pathname, { headers: { accept: "application/octet-stream" } })
+    try Effect.try(() => expect(hop.status).toBe(302))
+    const bytes = new Uint8Array(try readBuffer(try http(hop.headers.get("location") ?? "")))
+    try Effect.try(() => expect(digest("sha256", bytes)).toBe(digest("sha256", toBytes(payload))))
+
+    const assetPath = "/repos/asset-writer/tool/releases/assets/" + uploaded.json.id
+    const second = (try call(expand(release.upload_url, "?name=readme.txt"), { headers: { ...writer, "content-type": "text/plain" }, bytes: "read me" })).json
+    const renamed = try call(assetPath, { method: "PATCH", headers: writer, json: { name: "bundle-1.0.zip", label: "Release bundle" } })
+    try Effect.try(() => {
+      expect(renamed.status).toBe(200)
+      expect(renamed.json).toMatchObject({ name: "bundle-1.0.zip", label: "Release bundle" })
+      expect(renamed.json.browser_download_url).toBe(origin + "/asset-writer/tool/releases/download/v1/bundle-1.0.zip")
+    })
+    const taken = try call(assetPath, { method: "PATCH", headers: writer, json: { name: second.name } })
+    const readerRename = try call(assetPath, { method: "PATCH", headers: reader, json: { name: "x.zip" } })
+    try Effect.try(() => {
+      expect(taken.json.errors).toEqual([{ resource: "ReleaseAsset", code: "already_exists", field: "name" }])
+      expect(readerRename.status).toBe(404)
+    })
+    const deleted = try call(assetPath, { method: "DELETE", headers: writer })
+    const after = try call(assetPath)
+    const reupload = try call(target, { headers: { ...writer, "content-type": "application/zip" }, bytes: payload })
+    try Effect.try(() => expect([deleted.status, after.status, reupload.status]).toEqual([204, 404, 201]))
+  }), 90000)
+
+it.live("outside the default namespace every followable GitHub URL carries the run, so a URL-only client reaches the namespaced asset", () =>
+  withPlatform(effect (call, origin) => {
+    const run = { "x-vibestack-namespace": "release-run" }
+    const seeded = (try call("/__control/seed", { headers: run, json: { users: [{ id: 841, login: "ns-writer" }], repos: [{ id: 851, owner: "ns-writer", name: "kit" }] } })).json
+    const writer = { ...run, authorization: "Bearer " + seeded.tokens["ns-writer"] }
+    const creation = try call("/repos/ns-writer/kit/releases", { headers: writer, json: { tag_name: "v1" } })
+    const created = creation.json
+    try call("/repos/ns-writer/kit/releases", { headers: writer, json: { tag_name: "v2" } })
+    try Effect.try(() => {
+      expect(created.url).toBe(origin + "/repos/ns-writer/kit/releases/" + created.id + "?run=release-run")
+      expect(created.assets_url).toBe(origin + "/repos/ns-writer/kit/releases/" + created.id + "/assets?run=release-run")
+      expect(created.author.url).toBe(origin + "/users/ns-writer?run=release-run")
+      expect(creation.headers.get("location")).toBe(created.url)
+      expect(created.upload_url).toBe(origin + "/__uploads/repos/ns-writer/kit/releases/" + created.id + "/assets{?name,label}")
+    })
+    const payload = "namespaced payload"
+    const asset = (try call(expand(created.upload_url, "?name=kit.bin"), { headers: { ...writer, "content-type": "application/octet-stream" }, bytes: payload })).json
+    try Effect.try(() => expect(asset.url).toBe(origin + "/repos/ns-writer/kit/releases/assets/" + asset.id + "?run=release-run"))
+
+    const hop = try http(asset.url, { headers: { accept: "application/octet-stream" }, redirect: "manual" })
+    const location = hop.headers.get("location") ?? ""
+    try Effect.try(() => {
+      expect(hop.status).toBe(302)
+      expect(new URL(location).pathname).toMatch(/^\/__release-assets\/[0-9a-f]{48}$/u)
+    })
+    const followed = new Uint8Array(try readBuffer(try http(asset.url, { headers: { accept: "application/octet-stream" } })))
+    try Effect.try(() => expect(toText(followed)).toBe("namespaced payload"))
+    const fetchedRelease = try call(new URL(created.url).pathname + new URL(created.url).search)
+    try Effect.try(() => expect(fetchedRelease.json.tag_name).toBe("v1"))
+
+    const paged = try call("/repos/ns-writer/kit/releases?per_page=1", { headers: run })
+    const next = /<([^>]+)>; rel="next"/u.exec(paged.headers.get("link") ?? "")?.[1] ?? ""
+    try Effect.try(() => expect(new URL(next).searchParams.get("run")).toBe("release-run"))
+    const nextPage = try readJson(try http(next))
+    try Effect.try(() => expect(nextPage.map((release: Json) => release.tag_name)).toEqual(["v1"]))
+
+    const plain = (try call("/__control/seed", { json: { users: [{ id: 861, login: "plain-writer" }], repos: [{ id: 871, owner: "plain-writer", name: "kit" }] } })).json
+    const plainRelease = (try call("/repos/plain-writer/kit/releases", { headers: { authorization: "Bearer " + plain.tokens["plain-writer"] }, json: { tag_name: "v1" } })).json
+    const defaultList = try call("/repos/plain-writer/kit/releases?per_page=1")
+    try Effect.try(() => {
+      expect(plainRelease.url).toBe(origin + "/repos/plain-writer/kit/releases/" + plainRelease.id)
+      expect(defaultList.headers.get("link")).toBeNull()
+    })
+    const elsewhere = try http(origin + "/repos/ns-writer/kit/releases/assets/" + asset.id, { headers: { accept: "application/octet-stream" }, redirect: "manual" })
+    try Effect.try(() => expect(elsewhere.status).toBe(404))
+  }), 90000)
+
+it.live("an installation token needs contents:write to create a release and upload to uploads.github.com", () => effect {
+  const fake = githubFake()
+  fake.world.addOrg({ id: 2001, login: "rel-org" })
+  fake.world.addRepo({ id: 2011, owner: "rel-org", name: "service" })
+  fake.world.addInstallation({ id: 2021, account: "rel-org", repositories: "all", permissions: { metadata: "read", contents: "write" } })
+  const send = (url: string, token: string, init: RequestInit) => tryPromise(() => fake.fetch(url, { ...init, headers: { authorization: "Bearer " + token, accept: "application/vnd.github+json", ...init.headers } }))
+  const readOnly = fake.tokens.installation(2021, { permissions: { contents: "read" } })
+  const refused = try send("https://api.github.com/repos/rel-org/service/releases", readOnly, { method: "POST", body: JSON.stringify({ tag_name: "v1" }) })
+  const refusal = try readJson(refused)
+  try Effect.try(() => expect([refused.status, refusal.message]).toEqual([403, "Resource not accessible by integration"]))
+  const writing = fake.tokens.installation(2021)
+  const created = try send("https://api.github.com/repos/rel-org/service/releases", writing, { method: "POST", body: JSON.stringify({ tag_name: "v1", draft: true }) })
+  const release = try readJson(created)
+  try Effect.try(() => {
+    expect([created.status, release.author.login, release.upload_url]).toEqual([201, "local-app[bot]", "https://uploads.github.com/repos/rel-org/service/releases/" + release.id + "/assets{?name,label}"])
+  })
+  const draftSeen = try send("https://api.github.com/repos/rel-org/service/releases/" + release.id, writing, {})
+  const uploaded = try send(expand(release.upload_url, "?name=service.tar.gz"), writing, { method: "POST", headers: { "content-type": "application/gzip" }, body: "tarball" })
+  const blocked = try send(expand(release.upload_url, "?name=other.tar.gz"), readOnly, { method: "POST", headers: { "content-type": "application/gzip" }, body: "tarball" })
+  try Effect.try(() => expect([draftSeen.status, uploaded.status, blocked.status]).toEqual([200, 201, 403]))
+})
+
+it.live("behind the TLS front upload_url names uploads.github.com and uploads land in the same world", () => effect {
+  try scoped(effect {
+    const github = try acquireRelease(tryPromise(startGithub), (server) => promise(() => stopServer(server)))
+    const front = try acquireRelease(tryPromise(() => createTlsFront({ upstreams: { github: github.origin } })), (running) => promise(() => running.stop()))
+    const ca = try readText(try http(front.origin + "/__control/ca.pem"))
+    const directory = try acquireRelease(Effect.try(() => caDirectory(ca)), (made) => orDie(Effect.try(() => made.remove())))
+    const seeded = try readJson(try http(github.origin + "/__control/seed", { method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ users: [{ id: 881, login: "front-writer" }], repos: [{ id: 891, owner: "front-writer", name: "app" }] }) }))
+    const result = try tryPromise(() => frontClient(front.origin, directory.file, `
+      const auth = { authorization: "Bearer " + process.env.TOKEN, accept: "application/vnd.github+json" }
+      const release = await (await fetch("https://api.github.com/repos/front-writer/app/releases", { method: "POST", headers: { ...auth, "content-type": "application/json" }, body: JSON.stringify({ tag_name: "v1" }) })).json()
+      const upload = await fetch(release.upload_url.replace("{?name,label}", "?name=app.bin"), { method: "POST", headers: { ...auth, "content-type": "application/octet-stream" }, body: "front bytes" })
+      const asset = await upload.json()
+      const download = await fetch(asset.browser_download_url)
+      process.stdout.write(JSON.stringify({ upload_url: release.upload_url, status: upload.status, url: asset.url, browser: asset.browser_download_url, bytes: await download.text() }))
+    `, { TOKEN: seeded.tokens["front-writer"] }))
+    try Effect.try(() => {
+      expect(String(result.upload_url)).toMatch(/^https:\/\/uploads\.github\.com\/repos\/front-writer\/app\/releases\/\d+\/assets\{\?name,label\}$/u)
+      expect(result.status).toBe(201)
+      expect(String(result.url)).toMatch(/^https:\/\/api\.github\.com\/repos\/front-writer\/app\/releases\/assets\/\d+$/u)
+      expect(result.browser).toBe("https://github.com/front-writer/app/releases/download/v1/app.bin")
+      expect(result.bytes).toBe("front bytes")
+    })
+  })
+}, 90000)

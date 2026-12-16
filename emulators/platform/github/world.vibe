@@ -185,29 +185,53 @@ export interface WorkflowRun {
 export interface ReleaseAsset {
   readonly id: number;
   readonly nodeId: string;
-  readonly name: string;
-  readonly label: string | null;
+  name: string;
+  label: string | null;
   readonly contentType: string;
   readonly bytes: Uint8Array;
   readonly uploader: Account | undefined;
   readonly createdAt: string;
+  updatedAt: string;
   downloads: number;
 }
 
 export interface Release {
   readonly id: number;
   readonly nodeId: string;
-  readonly tagName: string;
-  readonly targetCommitish: string;
-  readonly name: string | null;
-  readonly body: string | null;
-  readonly draft: boolean;
-  readonly prerelease: boolean;
+  tagName: string;
+  targetCommitish: string;
+  name: string | null;
+  body: string | null;
+  draft: boolean;
+  prerelease: boolean;
   readonly author: Account | undefined;
   readonly createdAt: string;
-  readonly publishedAt: string | null;
+  updatedAt: string;
+  publishedAt: string | null;
   readonly assets: ReleaseAsset[];
 }
+
+export type MakeLatest = "true" | "false" | "legacy";
+
+export interface ReleaseEdit {
+  readonly tagName?: string;
+  readonly targetCommitish?: string;
+  readonly name?: string | null;
+  readonly body?: string | null;
+  readonly draft?: boolean;
+  readonly prerelease?: boolean;
+  readonly makeLatest?: MakeLatest;
+}
+
+export interface AssetUpload {
+  readonly name: string;
+  readonly label: string | null;
+  readonly contentType: string;
+  readonly bytes: Uint8Array;
+  readonly uploader: Account | undefined;
+}
+
+export const releaseLimits = { releases: 1000, assets: 1000, bytes: 64 * 1024 * 1024 } as const;
 
 export interface Artifact {
   readonly id: number;
@@ -278,6 +302,7 @@ export interface Repository {
   readonly workflows: Map<string, number>;
   readonly artifacts: Artifact[];
   readonly releases: Release[];
+  latestRelease: number | undefined;
   readonly language: string | null;
   readonly checkRuns: CheckRun[];
   readonly commitStatuses: CommitStatus[];
@@ -894,6 +919,7 @@ export class GitHubWorld {
       workflows: new Map(),
       artifacts: [],
       releases: [],
+      latestRelease: undefined,
       language: input.language ?? null,
       checkRuns: [],
       commitStatuses: [],
@@ -1293,6 +1319,7 @@ export class GitHubWorld {
       prerelease: input.prerelease ?? false,
       author: input.author === undefined ? undefined : this.account(input.author),
       createdAt,
+      updatedAt: createdAt,
       publishedAt: input.draft === true ? null : createdAt,
       assets: [],
     };
@@ -1309,10 +1336,95 @@ export class GitHubWorld {
         bytes: bytesOf(asset.content),
         uploader: release.author,
         createdAt,
+        updatedAt: createdAt,
         downloads: 0,
       });
     }
     return release;
+  }
+
+  latestRelease(repo: Repository): Release | undefined {
+    const eligible = repo.releases.filter((release) => !release.draft && !release.prerelease);
+    return eligible.find((release) => release.id === repo.latestRelease) ?? eligible.toSorted((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id - a.id)[0];
+  }
+
+  #markLatest(repo: Repository, release: Release, mode: MakeLatest, before: Release | undefined): void {
+    if (mode === "legacy") repo.latestRelease = undefined;
+    else if (mode === "false") repo.latestRelease = before?.id === release.id ? undefined : before?.id;
+    else if (!release.draft && !release.prerelease) repo.latestRelease = release.id;
+  }
+
+  createRelease(repo: Repository, author: Account | undefined, edit: ReleaseEdit & { readonly tagName: string; readonly targetCommitish: string }): Release {
+    const before = this.latestRelease(repo);
+    const at = new Date(this.now()).toISOString();
+    const id = this.#next();
+    const release: Release = {
+      id,
+      nodeId: `RE_kwDO${id.toString(36)}`,
+      tagName: edit.tagName,
+      targetCommitish: edit.targetCommitish,
+      name: edit.name ?? null,
+      body: edit.body ?? null,
+      draft: edit.draft ?? false,
+      prerelease: edit.prerelease ?? false,
+      author,
+      createdAt: at,
+      updatedAt: at,
+      publishedAt: edit.draft === true ? null : at,
+      assets: [],
+    };
+    repo.releases.push(release);
+    this.#markLatest(repo, release, edit.makeLatest ?? "true", before);
+    return release;
+  }
+
+  editRelease(repo: Repository, release: Release, edit: ReleaseEdit): Release {
+    const before = this.latestRelease(repo);
+    const at = new Date(this.now()).toISOString();
+    if (edit.tagName !== undefined) release.tagName = edit.tagName;
+    if (edit.targetCommitish !== undefined) release.targetCommitish = edit.targetCommitish;
+    if (edit.name !== undefined) release.name = edit.name;
+    if (edit.body !== undefined) release.body = edit.body;
+    if (edit.prerelease !== undefined) release.prerelease = edit.prerelease;
+    const published = release.draft && edit.draft === false;
+    if (edit.draft !== undefined) {
+      release.draft = edit.draft;
+      release.publishedAt = edit.draft ? null : release.publishedAt ?? at;
+    }
+    release.updatedAt = at;
+    if (repo.latestRelease === release.id && (release.draft || release.prerelease)) repo.latestRelease = undefined;
+    const mode = edit.makeLatest ?? (published ? "true" : undefined);
+    if (mode !== undefined) this.#markLatest(repo, release, mode, before);
+    return release;
+  }
+
+  removeRelease(repo: Repository, release: Release): void {
+    repo.releases.splice(repo.releases.indexOf(release), 1);
+    if (repo.latestRelease === release.id) repo.latestRelease = undefined;
+  }
+
+  assetBytes(): number {
+    return [...this.#repos.values()].reduce((total, repo) => repo.releases.reduce((sum, release) => release.assets.reduce((size, asset) => size + asset.bytes.length, sum), total), 0);
+  }
+
+  uploadAsset(release: Release, upload: AssetUpload): ReleaseAsset {
+    const id = this.#next();
+    const at = new Date(this.now()).toISOString();
+    const asset: ReleaseAsset = { id, nodeId: `RA_kwDO${id.toString(36)}`, ...upload, createdAt: at, updatedAt: at, downloads: 0 };
+    release.assets.push(asset);
+    return asset;
+  }
+
+  editAsset(asset: ReleaseAsset, edit: { readonly name?: string; readonly label?: string | null }): ReleaseAsset {
+    if (edit.name !== undefined) asset.name = edit.name;
+    if (edit.label !== undefined) asset.label = edit.label;
+    asset.updatedAt = new Date(this.now()).toISOString();
+    return asset;
+  }
+
+  removeAsset(release: Release, asset: ReleaseAsset): void {
+    release.assets.splice(release.assets.indexOf(asset), 1);
+    for (const [token, link] of this.#assetLinks) if (link.asset === asset) this.#assetLinks.delete(token);
   }
 
   signAsset(asset: ReleaseAsset): string {

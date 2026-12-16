@@ -11,7 +11,7 @@ export const frontHosts: Readonly<Record<string, string>> = {
   "google-places": "places.googleapis.com",
   "google-maps": "maps.googleapis.com/maps.googleapis.com routes.googleapis.com/routes.googleapis.com tile.googleapis.com/tile.googleapis.com",
   "google-ads": "googleads.googleapis.com", fcm: "fcm.googleapis.com", "google-dns": "dns.google",
-  github: "api.github.com github.com raw.githubusercontent.com/__raw release-assets.githubusercontent.com/__release-assets objects.githubusercontent.com/__release-assets",
+  github: "api.github.com github.com uploads.github.com/__uploads raw.githubusercontent.com/__raw release-assets.githubusercontent.com/__release-assets objects.githubusercontent.com/__release-assets",
   openai: "api.openai.com", anthropic: "api.anthropic.com", cerebras: "api.cerebras.ai", cartesia: "api.cartesia.ai", elevenlabs: "api.elevenlabs.io",
   stripe: "api.stripe.com", plaid: "sandbox.plaid.com", twilio: "api.twilio.com lookups.twilio.com verify.twilio.com", telnyx: "api.telnyx.com",
   resend: "api.resend.com", sendgrid: "api.sendgrid.com", postmark: "api.postmarkapp.com", agentmail: "api.agentmail.to",

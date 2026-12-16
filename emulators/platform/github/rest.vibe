@@ -3,7 +3,8 @@ import { changes, lineDiff } from "./diff.vibe";
 import { type Credential, type Credentials, granted } from "./oauth.vibe";
 import {
   type Access, type Account, type Advisory, type App, type Artifact, type ChangedFile, type CheckRun, type Comment, type Commit, type CommitStatus, type Deployment, type GitHubWorld, type Installation, type Item, type Label,
-  type Permission, type Pull, type Release, type ReleaseAsset, type Repository, type Review, type Thread, type TimelineEvent, type WorkflowRun, UnsupportedQualifier, blobSha, bytesOf, permissionRank, sortedByTime, treeOf,
+  type MakeLatest, type Permission, type Pull, type Release, type ReleaseAsset, type ReleaseEdit, type Repository, type Review, type Thread, type TimelineEvent, type WorkflowRun, UnsupportedQualifier, blobSha, bytesOf, permissionRank,
+  releaseLimits, sortedByTime, treeOf,
 } from "./world.vibe";
 
 export { lineDiff };
@@ -18,6 +19,8 @@ export interface Context {
   readonly authority: string;
   readonly webAuthority?: string;
   readonly assetsAuthority?: string;
+  readonly uploadsAuthority?: string;
+  readonly upload?: { readonly bytes: Uint8Array; readonly contentType: string | null };
   readonly body: unknown;
 }
 
@@ -30,7 +33,7 @@ interface Need {
 }
 
 interface Route { readonly method: string; readonly path: string; readonly run: (ctx: Context, params: Params) => Answer }
-interface RepoRoute { readonly method: string; readonly path: string; readonly need: Need; readonly run: (ctx: Context, repo: Repository, params: Params) => Answer }
+interface RepoRoute { readonly method: string; readonly path: string; readonly need: Need; readonly upload?: true; readonly run: (ctx: Context, repo: Repository, params: Params) => Answer }
 
 const docs = "https://docs.github.com/rest";
 const read = (permission: string | ReadonlyArray<string>): Need => ({ permission, level: "read" });
@@ -883,7 +886,7 @@ function assetJson(ctx: Context, repo: Repository, release: Release, asset: Rele
     digest: `sha256:${sha256Hex(asset.bytes)}`,
     download_count: asset.downloads,
     created_at: asset.createdAt,
-    updated_at: asset.createdAt,
+    updated_at: asset.updatedAt,
     browser_download_url: `${ctx.webAuthority ?? "https://github.com"}/${fullName(repo)}/releases/download/${encodeURIComponent(release.tagName)}/${encodeURIComponent(asset.name)}`,
   };
 }
@@ -894,7 +897,7 @@ function releaseJson(ctx: Context, repo: Repository, release: Release) {
   return {
     url,
     assets_url: `${url}/assets`,
-    upload_url: `https://uploads.github.com/repos/${fullName(repo)}/releases/${release.id}/assets{?name,label}`,
+    upload_url: `${ctx.uploadsAuthority ?? "https://uploads.github.com"}/repos/${fullName(repo)}/releases/${release.id}/assets{?name,label}`,
     html_url: `${web}/releases/tag/${encodeURIComponent(release.tagName)}`,
     id: release.id,
     author: release.author === undefined ? null : userJson(ctx.authority, release.author),
@@ -906,7 +909,7 @@ function releaseJson(ctx: Context, repo: Repository, release: Release) {
     immutable: false,
     prerelease: release.prerelease,
     created_at: release.createdAt,
-    updated_at: release.createdAt,
+    updated_at: release.updatedAt,
     published_at: release.publishedAt,
     assets: release.assets.map((asset) => assetJson(ctx, repo, release, asset)),
     tarball_url: `${ctx.authority}/repos/${fullName(repo)}/tarball/${encodeURIComponent(release.tagName)}`,
@@ -916,7 +919,8 @@ function releaseJson(ctx: Context, repo: Repository, release: Release) {
 }
 
 function releasesOf(ctx: Context, repo: Repository): Release[] {
-  const drafts = permissionRank[effective(ctx, repo)] >= permissionRank.write;
+  const credential = ctx.credential;
+  const drafts = credential.kind === "installation" ? granted(credential, repo, ctx.world, "contents", "write") === "granted" : permissionRank[effective(ctx, repo)] >= permissionRank.write;
   return repo.releases.filter((release) => drafts || !release.draft).toSorted((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id - a.id);
 }
 
@@ -936,6 +940,101 @@ function withArtifact(repo: Repository, id: string, run: (artifact: Artifact) =>
 
 function unprocessable(message: string, errors: ReadonlyArray<unknown>, path: string): Response {
   return reply(422, { message, errors, documentation_url: `${docs}/${path}`, status: "422" });
+}
+
+const releaseDocs = "releases/releases";
+const assetDocs = "releases/assets";
+const makeLatestModes: ReadonlyArray<MakeLatest> = ["true", "false", "legacy"];
+
+function pushable(ctx: Context, repo: Repository): boolean {
+  return ctx.credential.kind !== "user" || permissionRank[ctx.world.permission(repo, ctx.credential.account)] >= permissionRank.write;
+}
+
+function invalidRequest(detail: string, path: string): Response {
+  return reply(422, { message: `Invalid request.\n\n${detail}`, documentation_url: `${docs}/${path}`, status: "422" });
+}
+
+function typed(body: Readonly<Record<string, unknown>>, key: string, type: "string" | "boolean", nullable = false): string | undefined {
+  const value = body[key];
+  return value === undefined || typeof value === type || nullable && value === null ? undefined : `For 'properties/${key}', ${JSON.stringify(value)} is not a ${type}.`;
+}
+
+function validTag(tag: string): boolean {
+  return tag.length > 0 && tag.length <= 255 && tag !== "@" && !/^[-/.]|[/.]$|\.\.|\/\/|@\{|\.lock$|[\u0000-\u0020\u007f~^:?*[\\]/u.test(tag);
+}
+
+function releaseNotes(repo: Repository, tag: string): string {
+  const site = `https://github.com/${fullName(repo)}`;
+  const previous = repo.releases.filter((release) => !release.draft && release.tagName !== tag).toSorted((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id - a.id)[0];
+  const since = previous?.publishedAt ?? previous?.createdAt;
+  const merged = [...repo.items.values()].filter((item): item is Pull => item.kind === "pull" && item.mergedAt !== null).toSorted((a, b) => (a.mergedAt ?? "").localeCompare(b.mergedAt ?? "") || a.number - b.number);
+  const fresh = merged.filter((pull) => since === undefined || (pull.mergedAt ?? "") > since);
+  const firsts = fresh.filter((pull) => merged.find((other) => other.author === pull.author) === pull);
+  const line = (pull: Pull) => `${site}/pull/${pull.number}`;
+  const sections = [
+    ...(fresh.length === 0 ? [] : [`## What's Changed\n${fresh.map((pull) => `* ${pull.title} by @${pull.author.login} in ${line(pull)}`).join("\n")}`]),
+    ...(firsts.length === 0 ? [] : [`## New Contributors\n${firsts.map((pull) => `* @${pull.author.login} made their first contribution in ${line(pull)}`).join("\n")}`]),
+    `**Full Changelog**: ${previous === undefined ? `${site}/commits/${tag}` : `${site}/compare/${previous.tagName}...${tag}`}`,
+  ];
+  return sections.join("\n\n");
+}
+
+function releaseEdit(ctx: Context, repo: Repository, release: Release | undefined): ReleaseEdit | { readonly refused: Answer } {
+  const body = fields(ctx.body);
+  const path = release === undefined ? `${releaseDocs}#create-a-release` : `${releaseDocs}#update-a-release`;
+  if (release === undefined && body.tag_name === undefined) return { refused: invalidRequest(`"tag_name" wasn't supplied.`, path) };
+  const wrong = typed(body, "tag_name", "string") ?? typed(body, "target_commitish", "string") ?? typed(body, "name", "string", true) ?? typed(body, "body", "string", true)
+    ?? typed(body, "draft", "boolean") ?? typed(body, "prerelease", "boolean") ?? typed(body, "generate_release_notes", "boolean") ?? typed(body, "make_latest", "string")
+    ?? typed(body, "discussion_category_name", "string");
+  if (wrong !== undefined) return { refused: invalidRequest(wrong, path) };
+  const makeLatest = makeLatestModes.find((mode) => mode === body.make_latest);
+  if (body.make_latest !== undefined && makeLatest === undefined) return { refused: invalidRequest(`For 'properties/make_latest', ${JSON.stringify(body.make_latest)} is not one of ["true","false","legacy"].`, path) };
+  if (typeof body.discussion_category_name === "string") return { refused: notFound() };
+  const tagName = typeof body.tag_name === "string" ? body.tag_name : undefined;
+  if (tagName !== undefined && !validTag(tagName)) return { refused: unprocessable("Validation Failed", [{ resource: "Release", code: "custom", field: "tag_name", message: "tag_name is not a valid tag" }], path) };
+  if (tagName !== undefined && repo.releases.some((other) => other !== release && other.tagName === tagName)) return { refused: unprocessable("Validation Failed", [{ resource: "Release", code: "already_exists", field: "tag_name" }], path) };
+  const target = typeof body.target_commitish === "string" ? body.target_commitish : undefined;
+  if (target !== undefined && resolveRef(repo, target) === undefined) return { refused: unprocessable("Validation Failed", [{ resource: "Release", code: "invalid", field: "target_commitish" }], path) };
+  if (typeof body.body === "string" && body.body.length > 125_000) return { refused: unprocessable("Validation Failed", [{ resource: "Release", code: "custom", field: "body", message: "body is too long (maximum is 125000 characters)" }], path) };
+  const notes = release === undefined && body.generate_release_notes === true ? releaseNotes(repo, tagName ?? "") : undefined;
+  const text = typeof body.body === "string" || body.body === null ? body.body : undefined;
+  const name = typeof body.name === "string" || body.name === null ? body.name : undefined;
+  return {
+    ...(tagName === undefined ? {} : { tagName }),
+    ...(target === undefined ? {} : { targetCommitish: target }),
+    ...(notes === undefined ? (name === undefined ? {} : { name }) : { name: name ?? tagName ?? "" }),
+    ...(notes === undefined ? (text === undefined ? {} : { body: text }) : { body: typeof text === "string" && text !== "" ? `${text}\n\n${notes}` : notes }),
+    ...(typeof body.draft === "boolean" ? { draft: body.draft } : {}),
+    ...(typeof body.prerelease === "boolean" ? { prerelease: body.prerelease } : {}),
+    ...(makeLatest === undefined ? {} : { makeLatest }),
+  };
+}
+
+function assetFileName(raw: string): string {
+  return raw.replace(/[^A-Za-z0-9._+-]+/gu, ".").replace(/\.{2,}/gu, ".").replace(/^\.+|\.+$/gu, "");
+}
+
+function withAsset(ctx: Context, repo: Repository, id: string, run: (release: Release, asset: ReleaseAsset) => Answer): Answer {
+  const release = releasesOf(ctx, repo).find((candidate) => candidate.assets.some((asset) => String(asset.id) === id));
+  const asset = release?.assets.find((candidate) => String(candidate.id) === id);
+  return release === undefined || asset === undefined ? notFound() : run(release, asset);
+}
+
+function uploadAsset(ctx: Context, repo: Repository, release: Release): Answer {
+  const upload = ctx.upload;
+  if (upload === undefined) return notFound();
+  const path = `${assetDocs}#upload-a-release-asset`;
+  const requested = ctx.url.searchParams.get("name");
+  if (requested === null || requested === "") return unprocessable("Validation Failed", [{ resource: "ReleaseAsset", code: "missing_field", field: "name" }], path);
+  const name = assetFileName(requested);
+  const label = ctx.url.searchParams.get("label");
+  if (name === "" || name.length > 255 || (label?.length ?? 0) > 255) return unprocessable("Validation Failed", [{ resource: "ReleaseAsset", code: "invalid", field: "name" }], path);
+  if (upload.contentType === null || upload.contentType.trim() === "") return failure(400, "Bad Content-Type header value: ''");
+  if (release.assets.some((asset) => asset.name === name)) return unprocessable("Validation Failed", [{ resource: "ReleaseAsset", code: "already_exists", field: "name" }], path);
+  if (release.assets.length >= releaseLimits.assets) return unprocessable("Validation Failed", [{ resource: "ReleaseAsset", code: "custom", field: "release", message: `A release can have at most ${releaseLimits.assets} assets` }], path);
+  if (ctx.world.assetBytes() + upload.bytes.length > releaseLimits.bytes) return unprocessable("Validation Failed", [{ resource: "ReleaseAsset", code: "custom", field: "size", message: "The simulated asset store is full; delete assets or reset the run" }], path);
+  const asset = ctx.world.uploadAsset(release, { name, label: label === null || label === "" ? null : label, contentType: upload.contentType, bytes: upload.bytes, uploader: actorOf(ctx) });
+  return reply(201, assetJson(ctx, repo, release, asset));
 }
 
 const repoRoutes: ReadonlyArray<RepoRoute> = [
@@ -1386,7 +1485,70 @@ const repoRoutes: ReadonlyArray<RepoRoute> = [
     },
   },
   { method: "GET", path: "/releases", need: read("contents"), run: (ctx, repo) => page(ctx, releasesOf(ctx, repo), (release) => releaseJson(ctx, repo, release)) },
-  { method: "GET", path: "/releases/latest", need: read("contents"), run: (ctx, repo) => withRelease(ctx, repo, (release) => !release.draft && !release.prerelease, (release) => reply(200, releaseJson(ctx, repo, release))) },
+  { method: "GET", path: "/releases/latest", need: read("contents"), run: (ctx, repo) => withRelease(ctx, repo, (release) => release === ctx.world.latestRelease(repo), (release) => reply(200, releaseJson(ctx, repo, release))) },
+  {
+    method: "POST", path: "/releases", need: write("contents"),
+    run: (ctx, repo) => {
+      if (!pushable(ctx, repo)) return notFound();
+      const edit = releaseEdit(ctx, repo, undefined);
+      if ("refused" in edit) return edit.refused;
+      if (repo.releases.length >= releaseLimits.releases) return unprocessable("Validation Failed", [{ resource: "Release", code: "custom", field: "tag_name", message: `A repository can have at most ${releaseLimits.releases} releases` }], `${releaseDocs}#create-a-release`);
+      const release = ctx.world.createRelease(repo, actorOf(ctx), { ...edit, tagName: edit.tagName ?? "", targetCommitish: edit.targetCommitish ?? repo.defaultBranch });
+      return reply(201, releaseJson(ctx, repo, release), { location: `${ctx.authority}/repos/${fullName(repo)}/releases/${release.id}` });
+    },
+  },
+  {
+    method: "PATCH", path: "/releases/assets/:id", need: write("contents"),
+    run: (ctx, repo, { id = "" }) => {
+      if (!pushable(ctx, repo)) return notFound();
+      return withAsset(ctx, repo, id, (release, asset) => {
+        const body = fields(ctx.body);
+        const path = `${assetDocs}#update-a-release-asset`;
+        const wrong = typed(body, "name", "string") ?? typed(body, "label", "string", true) ?? typed(body, "state", "string");
+        if (wrong !== undefined) return invalidRequest(wrong, path);
+        const name = typeof body.name === "string" ? assetFileName(body.name) : undefined;
+        const label = typeof body.label === "string" || body.label === null ? body.label : undefined;
+        if (name === "" || (name?.length ?? 0) > 255 || (label?.length ?? 0) > 255) return unprocessable("Validation Failed", [{ resource: "ReleaseAsset", code: "invalid", field: "name" }], path);
+        if (name !== undefined && release.assets.some((other) => other !== asset && other.name === name)) return unprocessable("Validation Failed", [{ resource: "ReleaseAsset", code: "already_exists", field: "name" }], path);
+        ctx.world.editAsset(asset, { ...(name === undefined ? {} : { name }), ...(label === undefined ? {} : { label: label === "" ? null : label }) });
+        return reply(200, assetJson(ctx, repo, release, asset));
+      });
+    },
+  },
+  {
+    method: "DELETE", path: "/releases/assets/:id", need: write("contents"),
+    run: (ctx, repo, { id = "" }) => {
+      if (!pushable(ctx, repo)) return notFound();
+      return withAsset(ctx, repo, id, (release, asset) => {
+        ctx.world.removeAsset(release, asset);
+        return respond(null, { status: 204 });
+      });
+    },
+  },
+  {
+    method: "PATCH", path: "/releases/:id", need: write("contents"),
+    run: (ctx, repo, { id = "" }) => {
+      if (!pushable(ctx, repo)) return notFound();
+      return withRelease(ctx, repo, (release) => String(release.id) === id, (release) => {
+        const edit = releaseEdit(ctx, repo, release);
+        return "refused" in edit ? edit.refused : reply(200, releaseJson(ctx, repo, ctx.world.editRelease(repo, release, edit)));
+      });
+    },
+  },
+  {
+    method: "DELETE", path: "/releases/:id", need: write("contents"),
+    run: (ctx, repo, { id = "" }) => {
+      if (!pushable(ctx, repo)) return notFound();
+      return withRelease(ctx, repo, (release) => String(release.id) === id, (release) => {
+        ctx.world.removeRelease(repo, release);
+        return respond(null, { status: 204 });
+      });
+    },
+  },
+  {
+    method: "POST", path: "/releases/:id/assets", need: write("contents"), upload: true,
+    run: (ctx, repo, { id = "" }) => (pushable(ctx, repo) ? withRelease(ctx, repo, (release) => String(release.id) === id, (release) => uploadAsset(ctx, repo, release)) : notFound()),
+  },
   { method: "GET", path: "/releases/tags/*tag", need: read("contents"), run: (ctx, repo, { tag = "" }) => withRelease(ctx, repo, (release) => release.tagName === tag, (release) => reply(200, releaseJson(ctx, repo, release))) },
   {
     method: "GET", path: "/releases/assets/:id", need: read("contents"),
@@ -1494,7 +1656,7 @@ effect function repoRoute(ctx: Context, repo: Repository, rest: string) {
   if (rest === "/installation" && ctx.method === "GET") return installationFor(ctx, repo.owner, repo);
   if (ctx.credential.kind === "app") return failure(401, "A JSON web token could not be decoded");
   for (const route of repoRoutes) {
-    if (route.method !== ctx.method) continue;
+    if (route.method !== ctx.method || (route.upload === true) !== (ctx.upload !== undefined)) continue;
     const params = try match(route.path, rest);
     if (params === undefined) continue;
     if (effective(ctx, repo) === "none") return notFound();
@@ -1678,6 +1840,7 @@ export effect function rest(ctx: Context) {
     const repo = ctx.world.repoById(Number(byId[1]));
     return repo === undefined ? notFound() : try repoRoute(ctx, repo, byId[2] ?? "");
   }
+  if (ctx.upload !== undefined) return notFound();
   for (const route of routes) {
     if (route.method !== ctx.method) continue;
     const params = try match(route.path, path);
@@ -1710,8 +1873,7 @@ export effect function web(ctx: Context) {
   const repo = ctx.world.findRepo(`${owner}/${name}`);
   if (repo === undefined || effective(ctx, repo) === "none") return missing();
   if (feed) return atom(ctx, repo, section === "commits.atom" ? repo.defaultBranch : rest.join("/").replace(/\.atom$/u, ""));
-  const published = repo.releases.filter((release) => !release.draft).toSorted((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id - a.id);
-  const release = rest[0] === "latest" ? published.find((candidate) => !candidate.prerelease) : published.find((candidate) => candidate.tagName === rest[1]);
+  const release = rest[0] === "latest" ? ctx.world.latestRelease(repo) : repo.releases.find((candidate) => !candidate.draft && candidate.tagName === rest[1]);
   const assetName = rest.slice(2).join("/");
   const asset = release?.assets.find((candidate) => candidate.name === assetName);
   return asset === undefined ? missing() : assetLink(ctx.world, ctx.assetsAuthority ?? "https://release-assets.githubusercontent.com", asset);
