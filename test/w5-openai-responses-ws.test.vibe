@@ -1,0 +1,282 @@
+// spec/index.md, "Story: Enter a simulation"
+import { expect, it } from "@effect/vitest"
+import { assert, connect, http, parse, readText } from "./journeys.vibe"
+import { upgrade } from "./w5-openai-responses-ws.host.ts"
+import { startProvider } from "../emulators/providers.vibe"
+
+type Json = Awaited<ReturnType<Response["json"]>>
+
+const KEY = "Bearer sim-openai-api-key"
+const TERMINAL = ["response.completed","response.failed","response.incomplete","error"]
+
+function client(origin:string, namespace:string) {
+  const json = effect (path:string, data?:unknown, status = 200) => {
+    const response = try http(origin + path,{redirect:"error",method:data === undefined ? "GET" : "POST",
+      headers:{"x-vibestack-namespace":namespace,"content-type":"application/json",authorization:KEY},...(data === undefined ? {} : {body:JSON.stringify(data)})})
+    const text = try readText(response)
+    try Effect.try(() => expect(response.status,path + " " + text).toBe(status))
+    const body:Json = try parse(text)
+    return body
+  }
+  const sse = effect (data:object) => {
+    const response = try http(origin + "/v1/responses",{method:"POST",headers:{"x-vibestack-namespace":namespace,"content-type":"application/json",authorization:KEY},body:JSON.stringify({...data,stream:true})})
+    const text = try readText(response)
+    const frames:Json[] = try Effect.try(() => text.split("\n").filter(line => line.startsWith("data: ")).map(line => JSON.parse(line.slice(6))))
+    return frames
+  }
+  const socket = effect (base = "/v1") => {
+    const ws = try connect(origin.replace("http","ws") + base + "/responses",{authorization:KEY,"x-vibestack-namespace":namespace})
+    const opened = try ws.opened
+    try Effect.try(() => expect(opened).toBe(true))
+    const turn = effect (event:object | string) => {
+      try ws.send(typeof event === "string" ? event : {type:"response.create",...event})
+      const events:Json[] = []
+      while (events.length < 200 && !TERMINAL.includes(events.at(-1)?.type)) events.push(try ws.next())
+      return events
+    }
+    return {...ws,turn}
+  }
+  return {json,sse,socket}
+}
+
+it.live("the Responses WebSocket checks the key at the handshake and streams the SSE events on every base path", () => effect {
+  const server = try tryPromise(() => startProvider("openai"))
+  try ensuring(effect {
+    const raise = (path:string, headers:Record<string,string> = {}) => tryPromise(() => upgrade(server.origin,path,headers))
+    const anonymous = try raise("/v1/responses")
+    try assert(try parse(anonymous.text), (actual) => {
+      expect(anonymous.status).toBe(401)
+      expect(actual.error).toMatchObject({type:"invalid_request_error",code:null,message:expect.stringContaining("didn't provide an API key")})
+    })
+    const wrong = try raise("/v1/responses",{authorization:"Bearer sk-live-wrong-key-0001"})
+    try assert(try parse(wrong.text), (actual) => {
+      expect(wrong.status).toBe(401)
+      expect(actual.error.code).toBe("invalid_api_key")
+    })
+    try assert(try raise("/v1/chat/completions",{authorization:KEY}), (actual) => expect(actual.status).toBe(404))
+    for (const base of ["/v1","/openai/v1","/api/v1","/api/paas/v4","/api/coding/paas/v4","/coding/v1"]) {
+      try assert(try raise(base + "/responses",{authorization:KEY}), (actual) => expect(actual.status).toBe(101))
+    }
+
+    const api = client(server.origin,"w5-stream")
+    const ask = {model:"gpt-5-codex",input:[{type:"message",role:"user",content:[{type:"input_text",text:"Summarize the README"}]}]}
+    const sse = try api.sse(ask)
+    const ws = try api.socket("/openai/v1")
+    const events = try ws.turn(ask)
+    try Effect.try(() => {
+      expect(events.map(event => event.type)).toEqual(sse.map(frame => frame.type))
+      expect(events.slice(0,2).map(event => event.type)).toEqual(["response.created","response.in_progress"])
+      expect(events.map(event => event.type)).toEqual(expect.arrayContaining(["response.output_item.added","response.output_text.delta","response.output_item.done"]))
+      expect(events.at(-1)).toMatchObject({type:"response.completed",response:{status:"completed",output_text:"OpenAI response: Summarize the README"}})
+      expect(events.map(event => event.sequence_number)).toEqual(events.map((_,index) => index))
+      expect(events.every(event => !("stream_id" in event))).toBe(true)
+    })
+    try assert(try ws.turn({input:"x"}), (actual) => expect(actual).toEqual([{type:"error",status:400,error:{type:"invalid_request_error",message:"Missing required parameter: 'model'.",param:"model",code:"missing_required_parameter"}}]))
+    try assert(try ws.turn({model:"gpt-4.1-mini",input:"Write a very long essay about every lighthouse on the Example coast",max_output_tokens:16}), (actual) =>
+      expect(actual.at(-1)).toMatchObject({type:"response.incomplete",response:{incomplete_details:{reason:"max_output_tokens"}}}))
+    try ws.close()
+  }, orDie(effect { try tryPromise(() => server.stop()) }))
+})
+
+it.live("stream_id lanes run in order, warm up with generate false, cap at 32 lanes and 60 minutes, and evict a failed continuation's parent", () => effect {
+  const server = try tryPromise(() => startProvider("openai"))
+  try ensuring(effect {
+    const api = client(server.origin,"w5-lanes")
+    const ws = try api.socket()
+    const invalid = {type:"error",status:400,error:{type:"invalid_request_error",code:"invalid_stream_id",param:"stream_id",
+      message:"The 'stream_id' field must be a non-empty string with at most 256 characters and may only contain letters, numbers, underscores, hyphens, and periods."}}
+    for (const lane of ["","a b","x".repeat(257),"lane/1",7]) try assert(try ws.turn({stream_id:lane,model:"gpt-4.1-mini",input:"hi"}), (actual) => expect(actual).toEqual([invalid]))
+    try assert((try ws.turn({stream_id:"x".repeat(256),model:"gpt-4.1-mini",input:"hi",store:false})).at(-1), (actual) => expect(actual).toMatchObject({type:"response.completed",stream_id:"x".repeat(256)}))
+
+    const weather = {type:"function",name:"get_weather",parameters:{type:"object",properties:{city:{type:"string"}},required:["city"]}}
+    const warm = try ws.turn({stream_id:"main",generate:false,store:false,model:"gpt-4.1-mini",instructions:"Answer about the weather.",tools:[weather],
+      input:"What is the weather in Example City?"})
+    try Effect.try(() => {
+      expect(warm.map(event => event.type)).toEqual(["response.created","response.in_progress","response.completed"])
+      expect(warm.every(event => event.stream_id === "main")).toBe(true)
+      expect(warm.at(-1).response).toMatchObject({output:[],output_text:"",status:"completed",store:false,usage:{output_tokens:0}})
+    })
+    const warmId = warm.at(-1).response.id
+    try api.json("/v1/responses/" + warmId,undefined,404)
+    const called = (try ws.turn({stream_id:"main",store:false,model:"gpt-4.1-mini",tools:[weather],tool_choice:"required",previous_response_id:warmId,input:[]})).at(-1).response
+    try Effect.try(() => {
+      expect(called.previous_response_id).toBe(warmId)
+      expect(called.output).toEqual([expect.objectContaining({type:"function_call",name:"get_weather"})])
+      expect(JSON.parse(called.output[0].arguments)).toEqual({city:"What is the weather in Example City?"})
+    })
+    const call = called.output[0]
+    const answered = try ws.turn({stream_id:"main",store:false,model:"gpt-4.1-mini",tools:[weather],previous_response_id:called.id,
+      input:[{type:"function_call_output",call_id:call.call_id,output:"18C and clear"}]})
+    try Effect.try(() => {
+      expect(answered.at(-1)).toMatchObject({type:"response.completed",stream_id:"main",response:{output_text:"The get_weather tool returned: 18C and clear"}})
+      expect(answered.at(-1).response.usage.input_tokens).toBeGreaterThan(called.usage.input_tokens)
+    })
+    const answer = answered.at(-1).response.id
+
+    const forked = try ws.turn({stream_id:"side",store:false,model:"gpt-4.1-mini",previous_response_id:answer,input:"Summarize",max_output_tokens:8})
+    try Effect.try(() => expect(forked).toEqual([expect.objectContaining({type:"error",stream_id:"side",error:expect.objectContaining({param:"max_output_tokens"})})]))
+    try assert((try ws.turn({stream_id:"side",store:false,model:"gpt-4.1-mini",previous_response_id:answer,input:"Summarize"})).at(-1), (actual) =>
+      expect(actual).toMatchObject({type:"response.completed",stream_id:"side",response:{previous_response_id:answer}}))
+    try assert(try ws.turn({stream_id:"main",store:false,model:"gpt-4.1-mini",previous_response_id:answer,input:"Again",max_output_tokens:8}), (actual) =>
+      expect(actual[0]).toMatchObject({type:"error",stream_id:"main",error:{param:"max_output_tokens"}}))
+    try assert(try ws.turn({stream_id:"main",store:false,model:"gpt-4.1-mini",previous_response_id:answer,input:"Again"}), (actual) => expect(actual).toEqual([{type:"error",status:400,stream_id:"main",
+      error:{type:"invalid_request_error",code:"previous_response_not_found",message:`Previous response with id '${answer}' not found.`,param:"previous_response_id"}}]))
+    const base = (try ws.turn({stream_id:"retry",store:false,model:"gpt-4.1-mini",input:"base"})).at(-1).response.id
+    try assert(try ws.turn({stream_id:"retry",store:false,model:"gpt-4.1-mini",previous_response_id:base,input:"again",generate:"nope"}), (actual) => expect(actual).toEqual([{type:"error",status:400,stream_id:"retry",
+      error:{type:"invalid_request_error",code:"invalid_type",param:"generate",message:"Invalid type for 'generate': expected a boolean, but got string instead."}}]))
+    try assert(try ws.turn({stream_id:"retry",store:false,model:"gpt-4.1-mini",previous_response_id:base,input:"again"}), (actual) => expect(actual).toEqual([{type:"error",status:400,stream_id:"retry",
+      error:{type:"invalid_request_error",code:"previous_response_not_found",message:`Previous response with id '${base}' not found.`,param:"previous_response_id"}}]))
+    try assert(try api.json("/v1/responses",{model:"gpt-4.1-mini",previous_response_id:called.id,input:"Over HTTP"},400), (actual) =>
+      expect(actual.error).toMatchObject({code:"previous_response_not_found",param:"previous_response_id"}))
+    try ws.close()
+
+    const full = try api.socket()
+    const lanes = Array.from({length:32},(_,index) => "agent_" + String(index + 1))
+    for (const lane of lanes) try assert((try full.turn({stream_id:lane,generate:false,store:false,model:"gpt-4.1-mini",input:"hi"})).at(-1).type, (actual) => expect(actual).toBe("response.completed"))
+    try assert(try full.turn({stream_id:"agent_33",model:"gpt-4.1-mini",input:"hi"}), (actual) => expect(actual).toEqual([{type:"error",status:400,stream_id:"agent_33",
+      error:{type:"invalid_request_error",code:"websocket_stream_limit_reached",param:"stream_id",
+        message:"This WebSocket connection has reached its maximum number of distinct stream IDs (32). Reuse an existing stream_id or open a new WebSocket connection."}}]))
+    try assert((try full.turn({stream_id:"agent_1",model:"gpt-4.1-mini",input:"hi"})).at(-1).type, (actual) => expect(actual).toBe("response.completed"))
+    try assert((try full.turn({model:"gpt-4.1-mini",input:"default lane"})).at(-1), (actual) => expect(actual).toMatchObject({type:"response.completed"}))
+
+    try api.json("/__control/clock",{advance_ms:60 * 60 * 1000})
+    try assert(try full.turn({model:"gpt-4.1-mini",input:"late"}), (actual) => expect(actual).toEqual([{type:"error",status:400,error:{type:"invalid_request_error",
+      code:"websocket_connection_limit_reached",message:"Responses websocket connection limit reached (60 minutes). Create a new websocket connection to continue."}}]))
+    try assert(try full.closed, (actual) => expect(actual).toBe(1000))
+    const fresh = try api.socket()
+    try assert((try fresh.turn({model:"gpt-4.1-mini",input:"after reconnect"})).at(-1).type, (actual) => expect(actual).toBe("response.completed"))
+    try fresh.close()
+  }, orDie(effect { try tryPromise(() => server.stop()) }))
+})
+
+it.live("previous_response_id chains stored context over HTTP and input_items lists it", () => effect {
+  const server = try tryPromise(() => startProvider("openai"))
+  try ensuring(effect {
+    const api = client(server.origin,"w5-chain")
+    try assert(try api.json("/v1/responses",{model:"gpt-4.1-mini",previous_response_id:"resp_missing",input:"hi"},400), (actual) => expect(actual).toEqual({error:{
+      message:"Previous response with id 'resp_missing' not found.",type:"invalid_request_error",param:"previous_response_id",code:"previous_response_not_found"}}))
+    try assert(try api.json("/v1/responses",{model:"gpt-4.1-mini",stream_id:"main",input:"hi"},400), (actual) => expect(actual.error).toMatchObject({param:"stream_id",code:"unknown_parameter"}))
+    try assert(try api.json("/v1/responses",{model:"gpt-4.1-mini",previous_response_id:7,input:"hi"},400), (actual) => expect(actual.error).toMatchObject({param:"previous_response_id",code:"invalid_type"}))
+
+    const weather = {type:"function",name:"get_weather",parameters:{type:"object",properties:{city:{type:"string"}},required:["city"]}}
+    const first = try api.json("/v1/responses",{model:"gpt-4.1-mini",tools:[weather],tool_choice:"required",input:"What is the weather in Example City?"})
+    const call = first.output[0]
+    const second = try api.json("/v1/responses",{model:"gpt-4.1-mini",tools:[weather],previous_response_id:first.id,input:[{type:"function_call_output",call_id:call.call_id,output:"18C and clear"}]})
+    try Effect.try(() => {
+      expect(second).toMatchObject({previous_response_id:first.id,output_text:"The get_weather tool returned: 18C and clear"})
+      expect(second.usage.input_tokens).toBeGreaterThan(first.usage.input_tokens)
+    })
+    try api.json("/v1/responses",{model:"gpt-4.1-mini",input:"not kept",store:false})
+    const unstored = try api.json("/v1/responses",{model:"gpt-4.1-mini",input:"not kept either",store:false})
+    try api.json("/v1/responses",{model:"gpt-4.1-mini",previous_response_id:unstored.id,input:"hi"},400)
+
+    const listed = try api.json("/v1/responses/" + second.id + "/input_items")
+    try Effect.try(() => {
+      expect(listed).toMatchObject({object:"list",has_more:false})
+      expect(listed.data.map((item:Json) => item.type)).toEqual(["function_call_output","function_call","message"])
+      expect(listed.data[2]).toMatchObject({type:"message",role:"user",content:[{type:"input_text",text:"What is the weather in Example City?"}],id:expect.stringMatching(/^msg_/)})
+      expect(listed.data[1]).toMatchObject({id:call.id,call_id:call.call_id,name:"get_weather"})
+      expect([listed.first_id,listed.last_id]).toEqual([listed.data[0].id,listed.data[2].id])
+    })
+    const ascending = try api.json("/v1/responses/" + second.id + "/input_items?order=asc&limit=1")
+    try Effect.try(() => expect(ascending).toMatchObject({data:[{type:"message"}],has_more:true}))
+    try assert(try api.json("/v1/responses/" + second.id + "/input_items?order=asc&limit=1&after=" + ascending.last_id), (actual) =>
+      expect(actual).toMatchObject({data:[{type:"function_call"}],has_more:true}))
+    try assert(try api.json("/v1/responses/" + first.id + "/input_items"), (actual) => expect(actual.data).toHaveLength(1))
+    try assert(try api.json("/v1/responses/" + second.id + "/input_items?limit=0",undefined,400), (actual) => expect(actual.error).toMatchObject({param:"limit",code:"integer_below_min_value"}))
+    try assert(try api.json("/v1/responses/" + second.id + "/input_items?limit=101",undefined,400), (actual) => expect(actual.error).toMatchObject({param:"limit",code:"integer_above_max_value"}))
+    try assert(try api.json("/v1/responses/" + second.id + "/input_items?order=sideways",undefined,400), (actual) => expect(actual.error).toMatchObject({param:"order",code:"invalid_value"}))
+    try assert(try api.json("/v1/responses/resp_unknown/input_items",undefined,404), (actual) => expect(actual.error.message).toBe("Response with id 'resp_unknown' not found."))
+    try api.json("/v1/responses/constructor/input_items",undefined,404)
+    try api.json("/v1/responses/" + unstored.id + "/input_items",undefined,404)
+  }, orDie(effect { try tryPromise(() => server.stop()) }))
+})
+
+it.live("cached_tokens reports the prefix shared with the namespace's latest prompt from 1,024 tokens in steps of 128", () => effect {
+  const server = try tryPromise(() => startProvider("openai"))
+  try ensuring(effect {
+    const api = client(server.origin,"w5-cache")
+    const manual = "Follow the harbor style guide. ".repeat(160)
+    const respond = (input:string, extra:object = {}) => api.json("/v1/responses",{model:"gpt-4.1-mini",instructions:manual,input,...extra})
+    const cached = (response:Json) => response.usage.input_tokens_details.cached_tokens
+    try assert(cached(try respond("First question")), (actual) => expect(actual).toBe(0))
+    const second = try respond("Second question")
+    try Effect.try(() => {
+      expect(cached(second) % 128).toBe(0)
+      expect(cached(second)).toBeGreaterThanOrEqual(1024)
+      expect(cached(second)).toBe(Math.floor(Math.floor((manual.length + 1) / 4) / 128) * 128)
+      expect(cached(second)).toBeLessThanOrEqual(second.usage.input_tokens)
+    })
+    try assert(cached(try api.json("/v1/responses",{model:"gpt-4.1-mini",input:"short"})), (actual) => expect(actual).toBe(0))
+    try assert(cached(try api.json("/v1/responses",{model:"gpt-4.1-mini",input:"short"})), (actual) => expect(actual).toBe(0))
+    try assert(cached(try respond("Third question")), (actual) => expect(actual).toBe(0))
+    try assert(cached(try client(server.origin,"w5-cache-other").json("/v1/responses",{model:"gpt-4.1-mini",instructions:manual,input:"Fourth question"})), (actual) => expect(actual).toBe(0))
+
+    const chat = (content:string) => client(server.origin,"w5-cache-chat").json("/v1/chat/completions",{model:"gpt-4.1-mini",messages:[{role:"system",content:manual},{role:"user",content}]})
+    try assert((try chat("Chat one")).usage, (actual) => expect(actual.prompt_tokens_details).toEqual({cached_tokens:0,audio_tokens:0}))
+    const repeat = (try chat("Chat two")).usage
+    try Effect.try(() => {
+      expect(repeat.prompt_tokens_details.cached_tokens).toBe(Math.floor(Math.floor((manual.length + 1) / 4) / 128) * 128)
+      expect(repeat.prompt_tokens).toBeGreaterThanOrEqual(repeat.prompt_tokens_details.cached_tokens)
+    })
+  }, orDie(effect { try tryPromise(() => server.stop()) }))
+})
+
+it.live("a deeply nested frame is refused without stopping the emulator, every input field counts toward the context window, and sockets and caches stay bounded", () => effect {
+  const server = try tryPromise(() => startProvider("openai"))
+  try ensuring(effect {
+    const api = client(server.origin,"w5-bounds")
+    const ws = try api.socket()
+    const unparsable = [{type:"error",status:400,error:{type:"invalid_request_error",message:"We could not parse the JSON body of your request.",param:null,code:null}}]
+    const nested = (depth:number) => "{\"type\":\"response.create\",\"model\":\"gpt-4o\",\"input\":\"hi\",\"store\":false,\"metadata\":{\"a\":" + "[".repeat(depth) + "]".repeat(depth) + "}}"
+    for (const depth of [255,5000,200000]) try assert(try ws.turn(nested(depth)), (actual) => expect(actual).toEqual(unparsable))
+    try assert((try ws.turn(nested(254))).at(-1), (actual) => expect(actual).toMatchObject({type:"response.completed",response:{status:"completed"}}))
+    try assert((try ws.turn({model:"gpt-4o",input:"still here"})).at(-1), (actual) => expect(actual).toMatchObject({type:"response.completed",response:{output_text:"OpenAI response: still here"}}))
+    try assert(try api.json("/v1/models"), (actual) => expect(actual.object).toBe("list"))
+
+    const window = 1_047_576 * 4
+    const padded = (chars:number, extra:object = {}) => ({model:"gpt-4o",store:false,...extra,input:[{type:"message",role:"user",content:"hi",pad:"x".repeat(chars)}]})
+    const exceeded = {type:"invalid_request_error",code:"context_length_exceeded",param:"input",message:"Your input exceeds the context window of this model. Please adjust your input and try again."}
+    try assert(try api.json("/v1/responses",padded(window),400), (actual) => expect(actual.error).toEqual(exceeded))
+    try assert(try api.json("/v1/responses",padded(window - 4096)), (actual) => expect(actual).toMatchObject({status:"completed",output_text:"OpenAI response: hi"}))
+    try assert(try ws.turn(padded(window)), (actual) => expect(actual).toEqual([{type:"error",status:400,error:exceeded}]))
+
+    const lanes:Record<string,string> = {}
+    for (const lane of ["a","b","c"]) lanes[lane] = (try ws.turn({...padded(3_000_000),stream_id:lane})).at(-1).response.id
+    try assert(try ws.turn({stream_id:"a",store:false,model:"gpt-4o",previous_response_id:lanes.a,input:"next"}), (actual) =>
+      expect(actual).toEqual([expect.objectContaining({type:"error",stream_id:"a",error:expect.objectContaining({code:"previous_response_not_found"})})]))
+    for (const lane of ["c","b"]) try assert((try ws.turn({stream_id:lane,store:false,model:"gpt-4o",previous_response_id:lanes[lane],input:"next"})).at(-1), (actual) =>
+      expect(actual).toMatchObject({type:"response.completed",stream_id:lane,response:{previous_response_id:lanes[lane]}}))
+    try ws.close()
+    try ws.closed
+
+    const stored:string[] = []
+    for (const index of [1,2,3,4,5]) stored.push((try api.json("/v1/responses",padded(4_000_000,{store:true,metadata:{index:String(index)}}))).id)
+    try api.json("/v1/responses/" + stored[0],undefined,404)
+    try api.json("/v1/responses/" + stored[0] + "/input_items",undefined,404)
+    try assert(try api.json("/v1/responses/" + stored[1]), (actual) => expect(actual.metadata).toEqual({index:"2"}))
+    try assert(try api.json("/v1/responses/" + stored[4] + "/input_items"), (actual) => expect(actual.data[0].pad).toHaveLength(4_000_000))
+
+    const raise = (namespace:string) => tryPromise(() => upgrade(server.origin,"/v1/responses",{authorization:KEY,"x-vibestack-namespace":namespace}))
+    const busy = {error:{message:"Too many open Responses WebSocket connections. Close an existing connection and try again.",type:"requests",param:null,code:"rate_limit_exceeded"}}
+    const closing = try api.socket()
+    const kept = try api.socket()
+    const first = [closing,kept]
+    while (first.length < 16) first.push(try api.socket())
+    const refusedFirst = try raise("w5-bounds")
+    try assert(try parse(refusedFirst.text), (actual) => {
+      expect(refusedFirst.status).toBe(429)
+      expect(actual).toEqual(busy)
+    })
+    const other = client(server.origin,"w5-bounds-other")
+    const second = [try other.socket()]
+    while (second.length < 16) second.push(try other.socket())
+    const refusedAll = try raise("w5-bounds-third")
+    try Effect.try(() => expect(refusedAll.status).toBe(429))
+    try closing.close()
+    try closing.closed
+    try assert(try raise("w5-bounds-third"), (actual) => expect(actual.status).toBe(101))
+    try assert((try kept.turn({model:"gpt-4o",input:"still open"})).at(-1), (actual) => expect(actual).toMatchObject({type:"response.completed"}))
+    for (const open of [...first.slice(1),...second]) try open.close()
+  }, orDie(effect { try tryPromise(() => server.stop()) }))
+})

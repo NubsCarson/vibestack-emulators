@@ -37,6 +37,22 @@ const FINISH_REASONS = ["stop", "length", "tool_calls", "content_filter"];
 
 export const tokenCount = (text: string) => Math.ceil(text.length / 4);
 
+export const isReasoningModel = (model: string) => /^(?:o\d|gpt-5(?!.*-chat)|gpt-oss|codex)/.test(model);
+
+export interface PromptCache {
+  latestPrompt?: string;
+}
+
+export function cachedTokens(cache: PromptCache, prompt: string): number {
+  const latest = cache.latestPrompt ?? "";
+  cache.latestPrompt = prompt;
+  const end = Math.min(latest.length, prompt.length);
+  let shared = 0;
+  while (shared < end && latest.charCodeAt(shared) === prompt.charCodeAt(shared)) shared += 1;
+  const tokens = Math.floor(shared / 4);
+  return tokens < 1024 ? 0 : tokens - (tokens % 128);
+}
+
 export const callId = (seed: string) => `call_${Hex.encode(sha256(seed)).slice(0, 24)}`;
 
 function scriptedReply(item: unknown, index: number): ScriptedReply | undefined {
@@ -74,6 +90,7 @@ export interface ChatCompletionOptions {
   readonly extraFields?: Readonly<Record<string, unknown>>;
   readonly extraUsage?: Readonly<Record<string, unknown>>;
   readonly jsonModeNeedsMention?: boolean;
+  readonly promptCache?: PromptCache;
 }
 
 export function openAiError(message: string, param: string | null, code: string | null = null): unknown {
@@ -394,6 +411,8 @@ export interface ReplyPlan {
   readonly reasoning?: string;
   readonly finish: string;
   readonly scripted: boolean;
+  readonly planned: number;
+  readonly cutCall?: number;
   readonly usage: { readonly prompt: number; readonly completion: number; readonly reasoning: number };
 }
 
@@ -429,22 +448,32 @@ export function planReply(request: ReplyRequest, options: Pick<ChatCompletionOpt
     function: { name: tool.name, arguments: JSON.stringify(sampleSchema(tool.parameters, prompt)) },
   }));
   const scripted = options.scriptedReplies[0]?.toolCalls || heuristic.length === 0 ? options.scriptedReplies.shift() : undefined;
-  const toolCalls = scripted ? scripted.toolCalls ?? [] : heuristic;
+  const planned = scripted ? scripted.toolCalls ?? [] : heuristic;
   const text = scripted
-    ? scripted.refusal === undefined && (scripted.content !== undefined || toolCalls.length === 0) ? request.format(scripted.content ?? "") : ""
-    : toolCalls.length > 0 ? "" : request.format(followUp || options.reply(prompt));
-  const plan = toolCalls.length > 0 ? `I will call ${toolCalls.map((t) => t.function.name).join(" and ")}.` : followUp ? "I will summarize the tool results." : "I will answer directly.";
+    ? scripted.refusal === undefined && (scripted.content !== undefined || planned.length === 0) ? request.format(scripted.content ?? "") : ""
+    : planned.length > 0 ? "" : request.format(followUp || options.reply(prompt));
+  const plan = planned.length > 0 ? `I will call ${planned.map((t) => t.function.name).join(" and ")}.` : followUp ? "I will summarize the tool results." : "I will answer directly.";
   const thinking = request.effort === "low" || request.effort === "minimal" ? plan
     : request.effort === "high" || request.effort === "xhigh" ? `The user asked: ${prompt} ${plan} I checked the request again before answering.` : `The user asked: ${prompt} ${plan}`;
   const thought = scripted?.reasoning ?? (options.reasoning && !request.hidden && request.effort !== "none" ? thinking : undefined);
-  const budget = (limit ?? Infinity) * 4;
-  const reasoning = thought?.slice(0, budget);
-  const content = text.slice(0, Math.max(0, budget - (reasoning?.length ?? 0)));
-  const refusal = scripted?.refusal;
-  const cut = content.length < text.length || (reasoning?.length ?? 0) < (thought?.length ?? 0);
+  const fit = (piece: string, left: number) => piece.slice(0, Math.max(0, left) * 4);
+  const reasoning = thought === undefined ? undefined : fit(thought, limit ?? Infinity);
+  const answering = (limit ?? Infinity) - tokenCount(reasoning ?? "");
+  const content = fit(text, answering);
+  const refusal = scripted?.refusal === undefined ? undefined : fit(scripted.refusal, answering - tokenCount(content));
+  const room = planned.reduce<{ readonly left: number; readonly calls: readonly ToolCall[] }>(({ left, calls }, call) => {
+    if (left <= 0) return { left, calls };
+    const args = fit(call.function.arguments, left);
+    return { left: left - tokenCount(args), calls: [...calls, { ...call, function: { ...call.function, arguments: args } }] };
+  }, { left: answering - tokenCount(content) - tokenCount(refusal ?? ""), calls: [] });
+  const toolCalls = room.calls;
+  const cutCall = toolCalls.findIndex((call, index) => call.function.arguments.length < (planned[index]?.function.arguments.length ?? 0));
+  const cut = content.length < text.length || (reasoning?.length ?? 0) < (thought?.length ?? 0) || (refusal?.length ?? 0) < (scripted?.refusal?.length ?? 0)
+    || toolCalls.length < planned.length || cutCall >= 0;
   const completion = tokenCount(content) + tokenCount(refusal ?? "") + toolCalls.reduce((sum, call) => sum + tokenCount(call.function.arguments), 0);
   return {
-    prompt, toolCalls, content, reasoning, scripted: scripted !== undefined,
+    prompt, toolCalls, content, reasoning, scripted: scripted !== undefined, planned: planned.length,
+    ...(cutCall >= 0 ? { cutCall } : {}),
     ...(refusal !== undefined ? { refusal } : {}),
     finish: scripted?.finishReason ?? (cut ? "length" : toolCalls.length > 0 ? "tool_calls" : "stop"),
     usage: { prompt: Math.max(1, tokenCount(prompt)), completion: Math.max(1, completion + tokenCount(reasoning ?? "")), reasoning: tokenCount(reasoning ?? "") },
@@ -493,10 +522,13 @@ export async function sendChatCompletion(res: ServerResponse, body: Record<strin
     format: (text) => formatContent(text, asRecord(body?.response_format), messages),
   }, options);
   const { toolCalls, content, reasoning, refusal } = plan;
+  const transcript = messages.map((m) => [messageText(m.content), ...(Array.isArray(m.tool_calls) ? m.tool_calls : []).map((call) => asString(asRecord(asRecord(call)?.function)?.arguments) ?? "")].join("")).join("\n");
+  const promptTokens = options.promptCache ? Math.max(1, tokenCount(transcript)) : plan.usage.prompt;
   const usage = {
-    prompt_tokens: plan.usage.prompt,
+    prompt_tokens: promptTokens,
     completion_tokens: plan.usage.completion,
-    total_tokens: plan.usage.prompt + plan.usage.completion,
+    total_tokens: promptTokens + plan.usage.completion,
+    ...(options.promptCache ? { prompt_tokens_details: { cached_tokens: cachedTokens(options.promptCache, transcript), audio_tokens: 0 } } : {}),
     completion_tokens_details: { reasoning_tokens: plan.usage.reasoning },
     ...options.extraUsage,
   };

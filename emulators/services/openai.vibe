@@ -1,5 +1,8 @@
+import type { Duplex } from "node:stream";
 import { createFixtureServer } from "../data/fixture-server.vibe";
+import { isMarker } from "../data/markers.vibe";
 import {
+  acceptWebSocket,
   asRecord,
   asString,
   sendJson,
@@ -8,22 +11,29 @@ import {
 } from "vibestack/emulate";
 import {
   embeddingVector,
+  fixtureTime,
+  handleClockControl,
   handleModelsList,
   handleScriptControl,
+  isReasoningModel,
   openAiError,
   refuseCredential,
   sendChatCompletion,
+  type PromptCache,
   type ScriptedReply,
 } from "./shared.vibe";
 import { handleOpenAiMedia, serveOpenAiImageFile } from "./openai-media.vibe";
-import { handleOpenAiResponses } from "./openai-responses.vibe";
+import { handleOpenAiResponses, responsesSocket } from "./openai-responses.vibe";
 import { Bytes, sha256Hex } from "./media.host.ts";
 
-export interface OpenAiEmulatorState {
+export interface OpenAiEmulatorState extends PromptCache {
   requests: number;
   scriptedReplies: ScriptedReply[];
   spoken: Record<string, string>;
   responses: Record<string, Record<string, unknown>>;
+  inputItems: Record<string, Record<string, unknown>[]>;
+  clockOffsetMs: number;
+  frozenAtMs?: number;
 }
 
 export interface OpenAiEmulatorOptions extends EmulatorOptions {
@@ -52,6 +62,23 @@ const BASE_PATH = /^\/(?:api\/coding\/paas\/v4|api\/paas\/v4|coding\/v1|api\/v1|
 
 const OLLAMA_MODELS = ["qwen3:8b", "qwen2.5:14b"];
 
+const SOCKET_BYTES = 26 * 1024 * 1024;
+const NAMESPACE_SOCKETS = 16;
+const EMULATOR_SOCKETS = 32;
+const SOCKETS_BUSY = { error: { message: "Too many open Responses WebSocket connections. Close an existing connection and try again.", type: "requests", param: null, code: "rate_limit_exceeded" } };
+
+const authError = (missing: boolean) => openAiError(missing
+  ? "You didn't provide an API key. You need to provide your API key in an Authorization header using Bearer auth (i.e. Authorization: Bearer YOUR_KEY)."
+  : "Incorrect API key provided. Use a synthetic OpenAI test credential from the emulator manifest.", null, missing ? null : "invalid_api_key");
+
+const REASONS = { 401: "Unauthorized", 404: "Not Found", 429: "Too Many Requests" };
+
+function refuseUpgrade(socket: Duplex, status: 401 | 404 | 429, body: unknown) {
+  const text = JSON.stringify(body);
+  socket.end(`HTTP/1.1 ${String(status)} ${REASONS[status]}\r\ncontent-type: application/json\r\n` +
+    `content-length: ${String(Bytes.byteLength(text))}\r\nconnection: close\r\n\r\n${text}`);
+}
+
 export async function createOpenAiEmulator(
   options: OpenAiEmulatorOptions = {},
 ): Promise<RunningEmulator<OpenAiEmulatorState>> {
@@ -61,10 +88,43 @@ export async function createOpenAiEmulator(
     ownedBy: OLLAMA_MODELS.includes(id) ? "ollama" : "openai",
   }));
 
+  const sockets = new Map<string, number>();
   return createFixtureServer<OpenAiEmulatorState>({
     options: { maxBodyBytes: 26 * 1024 * 1024, ...options },
-    createInitial: () => ({ requests: 0, scriptedReplies: [], spoken: {}, responses: {} }),
-    onControl: handleScriptControl,
+    createInitial: () => ({ requests: 0, scriptedReplies: [], spoken: {}, responses: {}, inputItems: {}, clockOffsetMs: 0 }),
+    onControl: (req, res, ctx) => handleScriptControl(req, res, ctx) || handleClockControl(req, res, ctx.getState()),
+    onUpgrade: (req, socket, head, ctx) => {
+      const url = new URL(req.url ?? "/", "http://127.0.0.1");
+      if (url.pathname.replace(BASE_PATH, "") !== "/responses") {
+        refuseUpgrade(socket, 404, { error: { message: `Unhandled OpenAI route: GET ${url.pathname}`, type: "not_found" } });
+        return;
+      }
+      const value = req.headers.authorization;
+      if ((options.requireAuth ?? true) && !isMarker("openai", "GET", url.pathname, "authorization", value)) {
+        refuseUpgrade(socket, 401, authError(value === undefined));
+        return;
+      }
+      const namespace = ctx.namespace;
+      const busy = sockets.get(namespace) ?? 0;
+      if (busy >= NAMESPACE_SOCKETS || [...sockets.values()].reduce((sum, count) => sum + count, 0) >= EMULATOR_SOCKETS) {
+        refuseUpgrade(socket, 429, SOCKETS_BUSY);
+        return;
+      }
+      const state = () => ctx.getState();
+      let counted = false;
+      const release = () => {
+        if (!counted) return;
+        counted = false;
+        const left = (sockets.get(namespace) ?? 1) - 1;
+        if (left > 0) sockets.set(namespace, left);
+        else sockets.delete(namespace);
+      };
+      const ws = acceptWebSocket(req, socket, { head, maxFrameBytes: SOCKET_BYTES, maxBufferBytes: SOCKET_BYTES, onClose: release,
+        onText: responsesSocket(state, defaultModel, () => fixtureTime(state())) });
+      if (!ws.isOpen) return;
+      counted = true;
+      sockets.set(namespace, (sockets.get(namespace) ?? 0) + 1);
+    },
     onRequest: async (req, res, ctx) => {
       if (serveOpenAiImageFile(req, res)) return;
       if (req.method === "GET" && req.pathname === "/api/tags") {
@@ -72,9 +132,7 @@ export async function createOpenAiEmulator(
           digest: sha256Hex(model), details: { format: "gguf", family: "qwen", parameter_size: model.split(":")[1]?.toUpperCase() ?? "", quantization_level: "Q4_K_M" } })) });
         return;
       }
-      if (refuseCredential(req, res, "openai", options.requireAuth ?? true, (missing) => openAiError(missing
-        ? "You didn't provide an API key. You need to provide your API key in an Authorization header using Bearer auth (i.e. Authorization: Bearer YOUR_KEY)."
-        : "Incorrect API key provided. Use a synthetic OpenAI test credential from the emulator manifest.", null, missing ? null : "invalid_api_key"))) {
+      if (refuseCredential(req, res, "openai", options.requireAuth ?? true, authError)) {
         return;
       }
       const path = req.pathname.replace(BASE_PATH, "");
@@ -89,16 +147,23 @@ export async function createOpenAiEmulator(
           sendJson(res, 400, openAiError("Invalid type for 'provider': expected an object.", "provider", "invalid_type"));
           return;
         }
+        const model = asString(body?.model) ?? defaultModel;
+        const ownModel = ["", "/v1"].includes(req.pathname.slice(0, -path.length)) && !OLLAMA_MODELS.includes(model) && req.headers.authorization !== "Bearer ollama";
+        if (body?.reasoning_effort !== undefined && body.reasoning_effort !== null && ownModel && !isReasoningModel(model)) {
+          sendJson(res, 400, openAiError("Unsupported parameter: 'reasoning_effort' is not supported with this model.", "reasoning_effort", "unsupported_parameter"));
+          return;
+        }
         const preference = asRecord(route);
         const routed = [preference?.only, preference?.order].flatMap((list) => (Array.isArray(list) ? list : [])).find((name): name is string => typeof name === "string");
         state.requests += 1;
         await sendChatCompletion(res, body, {
           id: `chatcmpl-openai-${String(state.requests)}`,
-          model: asString(body?.model) ?? defaultModel,
+          model,
           created: 1764000000 + state.requests,
           scriptedReplies: state.scriptedReplies,
           reply: (prompt) => `OpenAI emulated reply: ${prompt || "ok"}`,
           jsonModeNeedsMention: true,
+          promptCache: state,
           ...(preference ? { extraFields: { provider: routed ?? "OpenAI" } } : {}),
         });
         return;
