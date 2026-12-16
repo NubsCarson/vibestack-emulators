@@ -1,5 +1,5 @@
 import { defaulted, isEnum, isSchema } from "./livekit-signal.host.ts";
-import { concat } from "./livekit-rtc.vibe";
+import { concat, type RemoteIce } from "./livekit-rtc.vibe";
 
 export { decode, encode, refuseUpgrade } from "./livekit-signal.host.ts";
 
@@ -97,8 +97,8 @@ export function fromJson(schema: Schema, json: Message): Message {
 
 export type IceParameters = { ufrag: string; pwd: string; fingerprint: string; port: number; session: string };
 
-export function offerFingerprint(offer: string): string | undefined {
-  return /^a=fingerprint:sha-256 ([0-9A-Fa-f:]+)\s*$/m.exec(offer)?.[1]?.toUpperCase();
+export function remoteIce(sdp: string): RemoteIce {
+  return { fingerprint: /^a=fingerprint:sha-256 ([0-9A-Fa-f:]+)\s*$/m.exec(sdp)?.[1]?.toUpperCase(), ufrag: /^a=ice-ufrag:(\S+)\s*$/m.exec(sdp)?.[1] };
 }
 
 export function answerSdp(offer: string, ice: IceParameters): string {

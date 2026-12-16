@@ -17,7 +17,19 @@ type Lab = { LivekitClient:Client, rooms?:Record<string, Room>, inbox?:Record<st
 /** @throws {never} */
 export function wrapped(join:Uint8Array, gzip:boolean) {
   const bytes = gzip ? gzipSync(join) : join
-  return Buffer.from(enc([1,gzip ? 1 : 0],[2,bytes])).toString("base64").replace(/\+/g,"-").replace(/\//g,"_")
+  const length: number[] = []
+  for (let v = bytes.length; ; v = Math.floor(v / 128)) {
+    length.push(v > 127 ? (v % 128) | 128 : v)
+    if (v <= 127) break
+  }
+  return Buffer.concat([enc([1,gzip ? 1 : 0]),Buffer.of(0x12,...length),bytes]).toString("base64").replace(/\+/g,"-").replace(/\//g,"_")
+}
+
+/** @throws {never} */
+export function sizedJoin(size:number) {
+  const head = Buffer.from(enc([1,enc([3,16])]))
+  const filler = size - head.length - 5
+  return new Uint8Array(Buffer.concat([head,Buffer.of(0xc2,0x3e,(filler & 0x7f) | 0x80,((filler >> 7) & 0x7f) | 0x80,filler >> 14),Buffer.alloc(filler,0x61)]))
 }
 
 export async function joinDual(url:string, tokens:Record<string, string>) {

@@ -2,7 +2,7 @@
 import { expect, it } from "@effect/vitest"
 import { assert, http, listen, readJson } from "./journeys.vibe"
 import { enc, jwt, num, signal, str, sub } from "./w4-realtime-voice-wave4.host.ts"
-import { binding, chrome, join, leave, openClient, publish, readStun, udp, waitFor, webhookEvents, type LiveKitEvent } from "./w5-livekit-media-transport.host.ts"
+import { binding, chrome, dataChunk, dcepOpen, forwardTsnChunk, heartbeatChunk, join, leave, openClient, publish, rawTransport, readSack, readStun, sackChunk, udp, waitFor, webhookEvents, type ClientFlight, type LiveKitEvent } from "./w5-livekit-media-transport.host.ts"
 import { startProvider } from "../emulators/providers.vibe"
 
 const provider = (id:Parameters<typeof startProvider>[0]) => acquireRelease(tryPromise(() => startProvider(id)), (started) => promise(() => started.stop()))
@@ -93,6 +93,8 @@ it.live("The LiveKit answer advertises an ice-lite loopback candidate that answe
   try assert(try check(binding(`${ice.ufrag}:cli1`,ice.pwd,true)), (actual) =>
     expect(actual).toEqual({ type:0x0101, tx:expect.any(String), integrity:true, fingerprint:true, mapped:{ address:"127.0.0.1", port:client.port }, error:null }))
   try assert(try check(binding(`${ice.ufrag}:cli1`,"not-the-advertised-ice-pwd")), (actual) => expect([actual.type,actual.error,actual.integrity]).toEqual([0x0111,401,null]))
+  try assert(try check(binding(`${ice.ufrag}:WRONG`,ice.pwd)), (actual) => expect([actual.type,actual.error,actual.mapped]).toEqual([0x0111,401,null]))
+  try assert(try check(binding(ice.ufrag,ice.pwd)), (actual) => expect([actual.type,actual.error,actual.mapped]).toEqual([0x0111,401,null]))
   try assert(try check(binding("nobody1:cli1",ice.pwd)), (actual) => expect([actual.type,actual.error]).toEqual([0x0111,401]))
   try assert(try check(binding(`${ice.ufrag}:cli1`,undefined)), (actual) => expect([actual.type,actual.error]).toEqual([0x0111,400]))
   try tryPromise(() => client.send(Uint8Array.of(0x80,0x6f,0,1,0,0,0,0,0,0,0,1,0xf8,0xff,0xfe),ice.port))
@@ -108,4 +110,61 @@ it.live("The LiveKit answer advertises an ice-lite loopback candidate that answe
   try assert(try lab.events((list) => list.some(e => e.event === "participant_connection_aborted")), (actual) =>
     expect(actual.map(e => [e.event,e.participant?.identity ?? null,e.participant?.disconnectReason ?? null])).toEqual([
       ["room_started",null,null],["participant_connection_aborted","ada","JOIN_FAILURE"]]))
+},60000)
+
+it.live("The DTLS server requires the client certificate from the offer's fingerprint before ClientKeyExchange and its CertificateVerify before Finished", () => effect {
+  const lab = try livekitLab()
+  const raw = (identity:string, flight:ClientFlight, options:{ fingerprint?:boolean } = {}) =>
+    acquireRelease(tryPromise(() => rawTransport(lab.ws,lab.token(identity,"vault"),flight,options)), (opened) => promise(() => opened.close()))
+  const refusals: [string, ClientFlight, { fingerprint?:boolean }, number][] = [
+    ["mallory","no-certificate",{},41],["nadia","empty-certificate",{},41],["oscar","foreign-certificate",{},42],
+    ["peggy","verified",{ fingerprint:false },42],["quinn","verify-before-key-exchange",{},10]]
+  for (const [identity,flight,options,code] of refusals) {
+    const refused = try raw(identity,flight,options)
+    try assert([identity,refused.alert,refused.finished], (actual) => expect(actual).toEqual([identity,code,false]))
+  }
+  const ada = try raw("ada","verified")
+  try assert([ada.alert,ada.finished], (actual) => expect(actual).toEqual([null,true]))
+  try assert(try lab.events((list) => list.some(e => e.event === "participant_joined")), (actual) =>
+    expect(actual.filter(e => e.event === "participant_joined").map(e => e.participant?.identity)).toEqual(["ada"]))
+  try assert(try lab.rpc("ListParticipants",{ room:"vault" }), (actual) =>
+    expect((actual.body.participants as { identity:string, state:string }[]).map(p => [p.identity,p.state]).sort()).toEqual([
+      ["ada","ACTIVE"],["mallory","JOINED"],["nadia","JOINED"],["oscar","JOINED"],["peggy","JOINED"],["quinn","JOINED"]]))
+},60000)
+
+it.live("SCTP drops DATA beyond its receive window, caps duplicate reports, bounds FORWARD-TSN and acknowledges gap blocks without walking their range", () => effect {
+  const lab = try livekitLab()
+  const peer = try acquireRelease(tryPromise(() => rawTransport(lab.ws,lab.token("ada","bay"),"verified")), (opened) => promise(() => opened.close()))
+  try assert(peer.finished, (finished) => expect(finished).toBe(true))
+  const association = try tryPromise(() => peer.associate())
+  const tag = association.tag
+  const base = association.initialTsn - 1
+  const sack = effect (chunks:Buffer[]) => {
+    try tryPromise(() => peer.send(tag,chunks))
+    return readSack(try tryPromise(() => peer.next(3)))
+  }
+  try assert(try sack([dataChunk(base + 2)]), (actual) => expect(actual).toEqual({ cumulative:base, gaps:[[2,2]], duplicates:[] }))
+  try assert(try sack([dataChunk(base + 2048)]), (actual) => expect(actual).toEqual({ cumulative:base, gaps:[[2,2],[2048,2048]], duplicates:[] }))
+  try assert(try sack([dataChunk(base + 2049),dataChunk(base + 70000)]), (actual) => expect(actual).toEqual({ cumulative:base, gaps:[[2,2],[2048,2048]], duplicates:[] }))
+  try assert(try sack(Array.from({ length:40 },() => dataChunk(base + 2))), (actual) => expect(actual.duplicates).toEqual(Array.from({ length:16 },() => base + 2)))
+  try assert(try sack([dataChunk(base + 1)]), (actual) => expect(actual).toEqual({ cumulative:base + 2, gaps:[[2046,2046]], duplicates:[] }))
+  try assert(try sack([forwardTsnChunk(base + 100002)]), (actual) => expect(actual).toEqual({ cumulative:base + 2, gaps:[[2046,2046]], duplicates:[] }))
+  try assert(try sack([forwardTsnChunk(base + 2048)]), (actual) => expect(actual).toEqual({ cumulative:base + 2048, gaps:[], duplicates:[] }))
+
+  try tryPromise(() => peer.send(tag,[dcepOpen(base + 2049,0,"a"),dcepOpen(base + 2050,2,"b"),dcepOpen(base + 2051,4,"c")]))
+  const acks = (try tryPromise(() => peer.until(3))).filter(c => c.type === 0).map(c => c.value.readUInt32BE(0))
+  try assert(acks, (actual) => expect(actual.map(t => t - (actual[0] ?? 0))).toEqual([0,1,2]))
+  const first = acks[0] ?? 0
+  const after = effect (chunks:Buffer[]) => {
+    try tryPromise(() => peer.send(tag,[...chunks,heartbeatChunk()]))
+    return (try tryPromise(() => peer.until(5))).map(c => c.type === 0 ? c.value.readUInt32BE(0) - first : -c.type)
+  }
+  try assert(try after([sackChunk(first - 1,[[2,2]])]), (actual) => expect(actual).toEqual([0,-5]))
+
+  const flood = sackChunk(first - 1,Array.from({ length:256 },(_,i) => [1 + i * 200,1 + i * 200 + 4095] as [number, number]))
+  const started = try Clock.monotonicTimeNanos
+  for (let i = 0; i < 20; i++) try tryPromise(() => peer.send(tag,Array.from({ length:8 },() => flood)))
+  try assert(try after([]), (actual) => expect(actual).toEqual([-5]))
+  const validate = try http(lab.livekit.origin + "/rtc/validate")
+  try assert([validate.status,Number((try Clock.monotonicTimeNanos) - started) / 1e6 < 500], (actual) => expect(actual).toEqual([401,true]))
 },60000)

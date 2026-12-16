@@ -1,5 +1,7 @@
 import { createCipheriv, createDecipheriv, createECDH, createHash, createHmac, generateKeyPairSync, randomBytes, sign, verify, X509Certificate } from "node:crypto";
+import { tracingChannel } from "node:diagnostics_channel";
 import { createSocket } from "node:dgram";
+import { Server as HttpServer } from "node:http";
 import { gunzipSync } from "node:zlib";
 
 export type Datagram = { bytes: Uint8Array; address: string; port: number };
@@ -113,11 +115,26 @@ export function certificateVerifies(der: Uint8Array, hashName: "sha1" | "sha256"
 }
 
 /** @throws {never} */
-export function gunzip(bytes: Uint8Array, limit: number): Uint8Array | undefined {
+export function gunzip(bytes: Uint8Array, limit: number): Uint8Array | "too large" | undefined {
   try {
     return gunzipSync(bytes, { maxOutputLength: limit });
-  } catch {
-    return undefined;
+  } catch (error) {
+    return error instanceof RangeError && "code" in error && error.code === "ERR_BUFFER_TOO_LARGE" ? "too large" : undefined;
+  }
+}
+
+/** @throws {never} */
+export function withMaxHeaderSize<T>(bytes: number, listen: () => T): T {
+  const channel = tracingChannel<{ server?: unknown }>("net.server.listen");
+  const raise = (message: { server?: unknown }) => {
+    if (message.server instanceof HttpServer) Object.assign(message.server, { maxHeaderSize: bytes });
+  };
+  const handlers = { start: () => undefined, end: () => undefined, asyncStart: raise, asyncEnd: () => undefined, error: () => undefined };
+  channel.subscribe(handlers);
+  try {
+    return listen();
+  } finally {
+    channel.unsubscribe(handlers);
   }
 }
 

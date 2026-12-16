@@ -2,12 +2,13 @@ import { bindUdp, certificateVerifies, ecdhP256, gcmOpen, gcmSeal, hash, hmac, p
 export type Transport = {
   readonly ufrag: string;
   readonly pwd: string;
-  expect: (fingerprint: string | undefined) => void;
+  expect: (remote: RemoteIce) => void;
   open: (label: string, ordered: boolean) => void;
   send: (label: string, data: Uint8Array) => boolean;
   connected: () => boolean;
   close: () => void;
 };
+export type RemoteIce = { fingerprint?: string | undefined; ufrag?: string | undefined };
 export type RtcServer = { port: number; fingerprint: string; transport: (handlers: RtcHandlers) => Transport | undefined; close: () => Promise<void> };
 
 type Peer = { address: string; port: number };
@@ -21,6 +22,8 @@ const MAX_HANDSHAKE = 32 * 1024;
 const MAX_MESSAGE = 262144;
 const MAX_PENDING = 2048;
 const MAX_OUTSTANDING = 4096;
+const MAX_GAP_BLOCKS = 256;
+const MAX_DUPLICATES = 16;
 const SCTP_PORT = 5000;
 const FRAGMENT = 1100;
 const SRTP_PROFILES = [0x0007, 0x0008, 0x0001, 0x0002];
@@ -206,6 +209,7 @@ function session(server: { send: (peer: Peer, bytes: Uint8Array) => void; certif
   const key = encoder.encode(pwd);
   let peer: Peer | undefined;
   let expected: string | undefined;
+  let remoteUfrag: string | undefined;
   let phase: "new" | "hello" | "done" | "closed" = "new";
   let clientRandom: Uint8Array = new Uint8Array();
   const serverRandom = random(32);
@@ -223,6 +227,7 @@ function session(server: { send: (peer: Peer, bytes: Uint8Array) => void; certif
   let master = new Uint8Array();
   let keys: Keys | undefined;
   let clientCertificate: Uint8Array | undefined;
+  let awaiting: 11 | 15 | 20 = 11;
   let verifyHash = new Uint8Array();
 
   const myTag = Math.max(1, r32(random(4), 0));
@@ -315,13 +320,16 @@ function session(server: { send: (peer: Peer, bytes: Uint8Array) => void; certif
     }
     if (phase !== "hello") return undefined;
     if (type === 11) {
+      if (awaiting !== 11) return alert(10);
       addTranscript(type, sequence, body);
       const first = body.subarray(3);
       clientCertificate = r24(body, 0) > 0 ? first.subarray(3, 3 + r24(first, 0)) : undefined;
-      if (expected && (!clientCertificate || hex(hash("sha256", clientCertificate)) !== expected)) return alert(42);
+      if (clientCertificate && (!expected || hex(hash("sha256", clientCertificate)) !== expected)) return alert(42);
+      awaiting = 15;
       return undefined;
     }
     if (type === 16) {
+      if (keys) return alert(10);
       addTranscript(type, sequence, body);
       const premaster = ecdh.secret(body.subarray(1, 1 + r8(body, 0)));
       if (!premaster) return alert(47);
@@ -329,16 +337,23 @@ function session(server: { send: (peer: Peer, bytes: Uint8Array) => void; certif
       master = ems ? prf(premaster, "extended master secret", transcriptHash(), 48) : prf(premaster, "master secret", concat(clientRandom, serverRandom), 48);
       const block = prf(master, "key expansion", concat(serverRandom, clientRandom), 40);
       keys = { clientKey: block.subarray(0, 16), serverKey: block.subarray(16, 32), clientIv: block.subarray(32, 36), serverIv: block.subarray(36, 40) };
+      awaiting = 15;
       return undefined;
     }
     if (type === 15) {
+      if (!keys || awaiting !== 15) return alert(10);
+      if (!clientCertificate) return alert(41);
       const algorithm = SIGNATURE_HASH[r16(body, 0)];
-      if (!clientCertificate || !algorithm || !certificateVerifies(clientCertificate, algorithm, verifyHash, body.subarray(4, 4 + r16(body, 2)))) return alert(51);
+      if (!algorithm) return alert(71);
+      if (!certificateVerifies(clientCertificate, algorithm, verifyHash, body.subarray(4, 4 + r16(body, 2)))) return alert(42);
       addTranscript(type, sequence, body);
+      awaiting = 20;
       return undefined;
     }
     if (type === 20 && keys) {
-      if (!same(body, prf(master, "client finished", transcriptHash(), 12))) return alert(51);
+      if (!clientCertificate) return alert(41);
+      if (awaiting !== 20) return undefined;
+      if (!same(body, prf(master, "client finished", transcriptHash(), 12))) return alert(40);
       addTranscript(type, sequence, body);
       const finished = prf(master, "server finished", transcriptHash(), 12);
       flight6 = concat(plain(20, u8(1)), sealed(22, handshake(20, sendSeq++, finished)));
@@ -393,7 +408,7 @@ function session(server: { send: (peer: Peer, bytes: Uint8Array) => void; certif
       gaps.push(concat(u16(above[i] ?? 0), u16(above[end] ?? 0)));
       i = end + 1;
     }
-    const dups = duplicates.splice(0, 16);
+    const dups = duplicates.splice(0);
     return chunk(3, 0, concat(u32(peerCum), u32(MAX_MESSAGE * 4), u16(gaps.length), u16(dups.length), ...gaps, ...dups.map(u32)));
   };
 
@@ -440,8 +455,8 @@ function session(server: { send: (peer: Peer, bytes: Uint8Array) => void; certif
       peerCum = plus(peerCum);
       received.delete(peerCum);
     }
-    for (const t of received) if (!tsnAfter(t, peerCum)) received.delete(t);
   };
+  const inWindow = (tsn: number) => tsnAfter(tsn, peerCum) && ((tsn - peerCum) >>> 0) <= MAX_PENDING;
 
   const dataChunks = (sid: number, ppid: number, payload: Uint8Array, ordered: boolean) => {
     const channel = channels.get(sid);
@@ -469,19 +484,33 @@ function session(server: { send: (peer: Peer, bytes: Uint8Array) => void; certif
 
   const onSack = (value: Uint8Array) => {
     const cumulative = r32(value, 0);
-    for (const tsn of [...outstanding.keys()]) if (!tsnAfter(tsn, cumulative)) outstanding.delete(tsn);
-    const blocks = r16(value, 8);
-    const acked = new Set<number>();
-    let highest = cumulative;
-    for (let i = 0; i < blocks && i < 256; i++) {
+    const count = Math.min(r16(value, 8), MAX_GAP_BLOCKS, Math.floor((value.length - 12) / 4));
+    const blocks: [number, number][] = [];
+    for (let i = 0; i < count; i++) {
       const start = r16(value, 12 + i * 4);
       const end = r16(value, 14 + i * 4);
-      for (let o = start; o <= end && o - start < 4096; o++) acked.add(plus(cumulative, o));
-      highest = plus(cumulative, end);
+      if (start >= 1 && start <= end && start > (blocks[blocks.length - 1]?.[1] ?? 0)) blocks.push([start, end]);
     }
-    for (const t of acked) outstanding.delete(t);
+    const acked = (offset: number) => {
+      let low = 0;
+      let high = blocks.length - 1;
+      while (low <= high) {
+        const middle = (low + high) >>> 1;
+        const [start, end] = blocks[middle] ?? [0, 0];
+        if (offset < start) high = middle - 1;
+        else if (offset > end) low = middle + 1;
+        else return true;
+      }
+      return false;
+    };
+    const highest = blocks[blocks.length - 1]?.[1] ?? 0;
     for (const [tsn, entry] of outstanding) {
-      if (tsnAfter(tsn, highest) || entry.resent >= 3) continue;
+      const offset = (tsn - cumulative) >>> 0;
+      if (!tsnAfter(tsn, cumulative) || acked(offset)) {
+        outstanding.delete(tsn);
+        continue;
+      }
+      if (offset > highest || entry.resent >= 3) continue;
       entry.resent++;
       sendSctp([entry.packet]);
     }
@@ -509,6 +538,7 @@ function session(server: { send: (peer: Peer, bytes: Uint8Array) => void; certif
     const tag = r32(packet, 4);
     const replies: Uint8Array[] = [];
     let sawData = false;
+    let sacked = false;
     for (let at = 12; at + 4 <= packet.length;) {
       const type = r8(packet, at);
       const flags = r8(packet, at + 1);
@@ -536,23 +566,23 @@ function session(server: { send: (peer: Peer, bytes: Uint8Array) => void; certif
         sawData = true;
         const tsn = r32(value, 0);
         if (!tsnAfter(tsn, peerCum) || received.has(tsn)) {
-          duplicates.push(tsn);
+          if (duplicates.length < MAX_DUPLICATES) duplicates.push(tsn);
           continue;
         }
-        if (pending.size >= MAX_PENDING) continue;
+        if (!inWindow(tsn) || pending.size >= MAX_PENDING) continue;
         received.add(tsn);
         pending.set(tsn, { tsn, flags, sid: r16(value, 4), ppid: r32(value, 8), data: value.subarray(12) });
-        advance();
       } else if (type === 192) {
         const forward = r32(value, 0);
-        if (tsnAfter(forward, peerCum)) {
+        if (inWindow(forward)) {
           for (const t of [...pending.keys()]) if (!tsnAfter(t, forward)) pending.delete(t);
+          for (const t of [...received]) if (!tsnAfter(t, forward)) received.delete(t);
           peerCum = forward;
-          advance();
         }
         sawData = true;
       } else if (type === 3) {
-        onSack(value);
+        if (!sacked) onSack(value);
+        sacked = true;
       } else if (type === 4) {
         replies.push(chunk(5, 0, value));
       } else if (type === 130) {
@@ -568,6 +598,7 @@ function session(server: { send: (peer: Peer, bytes: Uint8Array) => void; certif
       }
     }
     if (sawData) {
+      advance();
       assemble();
       replies.push(sack());
     }
@@ -602,6 +633,7 @@ function session(server: { send: (peer: Peer, bytes: Uint8Array) => void; certif
   const self: Session = {
     ufrag,
     key,
+    username: () => remoteUfrag === undefined ? undefined : `${ufrag}:${remoteUfrag}`,
     bind: (next: Peer, nominate: boolean) => {
       if (!peer || nominate) peer = next;
     },
@@ -612,8 +644,9 @@ function session(server: { send: (peer: Peer, bytes: Uint8Array) => void; certif
     transport: {
       ufrag,
       pwd,
-      expect: (fingerprint) => {
-        expected = fingerprint?.toUpperCase();
+      expect: (remote) => {
+        expected = remote.fingerprint?.toUpperCase();
+        remoteUfrag = remote.ufrag;
       },
       open: (label, ordered) => {
         if ([...channels.values(), ...queued].some((c) => c.label === label) || phase === "closed") return;
@@ -636,6 +669,7 @@ function session(server: { send: (peer: Peer, bytes: Uint8Array) => void; certif
 type Session = {
   ufrag: string;
   key: Uint8Array;
+  username: () => string | undefined;
   bind: (peer: Peer, nominate: boolean) => void;
   receive: (bytes: Uint8Array) => void;
   transport: Transport;
@@ -658,6 +692,9 @@ export async function listenRtc(host: string, port: number): Promise<RtcServer> 
       udp.send(stunMessage(0x0111, stun.tx, [stunAttribute(0x0009, concat(u16(0), u8(Math.floor(code / 100)), u8(code % 100), encoder.encode(reason)))]), from.address, from.port);
     if (!username || stun.integrityAt < 0) return refuse(400, "Bad Request");
     if (!found || !integrityValid(datagram.bytes, stun, found.key)) return refuse(401, "Unauthorized");
+    const expected = found.username();
+    if (expected === undefined) return undefined;
+    if (username !== expected) return refuse(401, "Unauthorized");
     found.bind(from, stun.attributes.has(0x0025));
     byPeer.set(where(from), found);
     udp.send(stunMessage(0x0101, stun.tx, [stunAttribute(0x0020, xorAddress(from, stun.tx))], found.key), from.address, from.port);

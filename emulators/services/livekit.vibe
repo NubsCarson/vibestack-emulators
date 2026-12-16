@@ -3,9 +3,9 @@ import { acceptWebSocket, asBoolean, asNumber, asRecord, asString, bearerToken, 
 import { createFixtureServer } from "../data/fixture-server.vibe";
 import { isMarker, markerValue } from "../data/markers.vibe";
 import { decodeJwt, encodeJwt, hmacSha256, isLoopbackHost, verifyJwt } from "./infra.vibe";
-import { fromBase64, gunzip } from "./livekit-rtc.host.ts";
+import { fromBase64, gunzip, withMaxHeaderSize } from "./livekit-rtc.host.ts";
 import { listenRtc, type Transport } from "./livekit-rtc.vibe";
-import { answerSdp, DataPacket, decode, encode, fromJson, JoinRequest, offerFingerprint, offerSdp, refuseUpgrade, relayDataPacket, SignalRequest, SignalResponse, toJson, WebhookEvent, WrappedJoinRequest, type Message, type Relayed, type Subscription } from "./livekit-signal.vibe";
+import { answerSdp, DataPacket, decode, encode, fromJson, JoinRequest, offerSdp, remoteIce, refuseUpgrade, relayDataPacket, SignalRequest, SignalResponse, toJson, WebhookEvent, WrappedJoinRequest, type Message, type Relayed, type Subscription } from "./livekit-signal.vibe";
 import { fixtureTime, handleClockControl, isLoopbackAuthority, parseJson } from "./shared.vibe";
 import { digest, randomText } from "./shared.host.ts";
 import { deliver, logged, loopbackUrl, type Delivery } from "./webhooks.vibe";
@@ -40,6 +40,7 @@ const API_SECRET = markerValue("livekit", "api_secret") ?? "";
 const SERVER_VERSION = "1.8.4";
 const JOIN_TIMEOUT_MS = 60_000;
 const MAX_JOIN_REQUEST = 1024 * 1024;
+const MAX_HEADER_BYTES = MAX_JOIN_REQUEST + 4096;
 const MAX_SUBSCRIPTIONS = 100;
 const SERVER_INFO = { edition: "Standard", version: SERVER_VERSION, protocol: 15, region: "local", node_id: "ND_local" };
 const CODECS = ["audio/opus", "audio/red", "video/VP8", "video/H264", "video/VP9", "video/AV1"].map((mime) => ({ mime, fmtp_line: "" }));
@@ -95,7 +96,7 @@ const boolValue = (value: string | undefined) => value === "1" || value === "tru
 
 function joinRequest(text: string): { request: Message; status?: undefined } | Failure {
   const refuse = (error: string) => ({ status: 400, error });
-  if (text.length > MAX_JOIN_REQUEST * 2 || !/^[A-Za-z0-9_-]*={0,2}$/.test(text)) return refuse("cannot base64 decode wrapped join request");
+  if (text.length > MAX_JOIN_REQUEST * 2 || !/^(?:[A-Za-z0-9_-]{4})*(?:[A-Za-z0-9_-]{2}==|[A-Za-z0-9_-]{3}=)?$/.test(text)) return refuse("cannot base64 decode wrapped join request");
   let wrapped: Message;
   try {
     wrapped = decode(WrappedJoinRequest, fromBase64(text.replace(/-/g, "+").replace(/_/g, "/")));
@@ -105,6 +106,7 @@ function joinRequest(text: string): { request: Message; status?: undefined } | F
   const inner = fromBase64(asString(wrapped.join_request) ?? "");
   if (wrapped.compression !== "GZIP" && inner.length > MAX_JOIN_REQUEST) return refuse("join request too large");
   const raw = wrapped.compression === "GZIP" ? gunzip(inner, MAX_JOIN_REQUEST) : inner;
+  if (raw === "too large") return refuse("join request too large");
   if (!raw) return refuse("cannot read decompressed join request");
   try {
     return { request: decode(JoinRequest, raw) };
@@ -326,11 +328,11 @@ export async function createLiveKitEmulator(options: EmulatorOptions = {}): Prom
     if (offer) {
       const sdpOffer = asString(offer.sdp) ?? "";
       const transport = sdpOffer.startsWith("v=0") ? peer.transport ?? connect(ctx, roomName, identity, peer, "transport") : undefined;
-      transport?.expect(offerFingerprint(sdpOffer));
+      transport?.expect(remoteIce(sdpOffer));
       const sdp = transport ? answerSdp(sdpOffer, { ufrag: transport.ufrag, pwd: transport.pwd, fingerprint: rtc.fingerprint, port: rtc.port, session: me.joined_at_ms }) : "";
       if (sdp) send(peer, { answer: { type: "answer", sdp, id: offer.id } });
     } else if (answer) {
-      peer.subscriber?.expect(offerFingerprint(asString(answer.sdp) ?? ""));
+      peer.subscriber?.expect(remoteIce(asString(answer.sdp) ?? ""));
     } else if (addTrack) {
       const source = asString(addTrack.source) ?? "UNKNOWN";
       const allowed = me.permission.can_publish === true && (!Array.isArray(me.permission.can_publish_sources) || me.permission.can_publish_sources.length === 0 || me.permission.can_publish_sources.includes(source));
@@ -367,7 +369,7 @@ export async function createLiveKitEmulator(options: EmulatorOptions = {}): Prom
     }
   };
 
-  const server = await createFixtureServer<LiveKitEmulatorState>({
+  const server = await withMaxHeaderSize(MAX_HEADER_BYTES, () => createFixtureServer<LiveKitEmulatorState>({
     options,
     createInitial: () => ({ rooms: [], participants: {}, data: [], webhooks: [], deliveries: [], vacated: {}, clockOffsetMs: 0 }),
     onControl: async (req, res, ctx) => {
@@ -618,7 +620,7 @@ export async function createLiveKitEmulator(options: EmulatorOptions = {}): Prom
       broadcast(ctx.namespace, roomName, { update: { participants: [joined.participant] } }, identity);
       if (joined.created) await notify(state, "room_started", joined.room);
     },
-  }).catch(async (cause: unknown) => {
+  })).catch(async (cause: unknown) => {
     await rtc.close();
     return Promise.reject(cause);
   });
