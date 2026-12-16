@@ -104,7 +104,7 @@ const gmailShapes: readonly (readonly [RegExp, Shape])[] = [
 const calendarShapes: readonly (readonly [RegExp, Shape])[] = [
   [/^GET \/users\/me\/calendarList$/, fields("kind etag nextPageToken nextSyncToken", { items: entry })],
   [/^\w+ \/users\/me\/calendarList(?:\/[^/]+)?$/, entry],
-  [/^GET \/calendars\/[^/]+\/events$/, fields("kind etag summary description updated timeZone accessRole nextPageToken nextSyncToken", { defaultReminders: reminder, items: event })],
+  [/^GET \/calendars\/[^/]+\/events(?:\/[^/]+\/instances)?$/, fields("kind etag summary description updated timeZone accessRole nextPageToken nextSyncToken", { defaultReminders: reminder, items: event })],
   [/^\w+ \/calendars\/[^/]+\/events(?:\/[^/]+)?$/, event],
   [/^\w+ \/calendars(?:\/[^/]+)?$/, fields("kind etag id summary description location timeZone", { conferenceProperties: 1 })],
 ];

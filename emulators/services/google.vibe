@@ -12,6 +12,7 @@ import {
   escapeHtml,
   ownGet,
   paginateSlice,
+  pruneRecordCap,
   randomToken,
   sendHtml,
   sendJson,
@@ -48,14 +49,24 @@ import {
   calendarSyncPoint,
   calendarSyncToken,
   canWrite,
+  eventChange,
+  afterCursor,
+  eventInstances,
+  instancesCursor,
+  instancesPageToken,
+  originalAt,
   eventOverlapsWindow,
   eventsEnvelope,
+  eventsSyncPoint,
+  eventsSyncToken,
   ownCalendar,
   parseCalendarEntry,
   parseEventOptions,
   primaryCalendar,
   parseReminders,
   resolveOccurrence,
+  sameOriginalStart,
+  syncTokenConflict,
   validCalendarEvent,
   validCalendarZone,
   wireEvent,
@@ -68,6 +79,7 @@ import { createWorkspaceState, handleWorkspaceControl, handleWorkspaceRoutes, ty
 import { Base64Url, Hex } from "effect/encoding";
 import { decodeBase64, decodeBase64Text, rsaKeyPair, signRsaSha256, verifyRsaSha256 } from "./google.host.ts";
 import { digest, sha256 } from "./shared.host.ts";
+import { FCM_TEST_ACCOUNT, JWT_BEARER, MAX_SERVICE_ACCOUNT_KEYS, SERVICE_ACCOUNT_EMAIL, SERVICE_TOKEN_LIFETIME, TOKEN_AUDIENCES, fcmTestAccount, generatedServiceAccount, mintServiceAccountToken, serviceAccountFile, verifyAssertion, type ServiceAccountKey, type ServiceAccountToken } from "./google-service-account.vibe";
 
 export type { GoogleEmailMessage, GoogleMessageAttachment, GoogleMessageSuspicion } from "./google-mime.vibe";
 
@@ -172,6 +184,7 @@ export interface GoogleCalendarEvent {
   readonly attendees?: readonly GoogleCalendarAttendee[];
   readonly recurrence?: readonly string[];
   readonly recurringEventId?: string;
+  readonly originalStartTime?: GoogleCalendarTime;
   readonly reminders?: GoogleCalendarReminders;
   readonly visibility?: string;
   readonly transparency?: string;
@@ -223,10 +236,11 @@ export interface GoogleGrant {
   readonly clientId: string;
   readonly nonce?: string;
   readonly grant?: string;
+  readonly azp?: string;
 }
 
 export interface GoogleAuthCodeRecord extends GoogleGrant {
-  readonly redirectUri: string;
+  readonly redirectUri?: string;
   readonly codeChallenge?: string;
   readonly codeChallengeMethod?: string;
 }
@@ -254,6 +268,8 @@ export interface GoogleEmulatorState {
   authCodes: Record<string, GoogleAuthCodeRecord>;
   tokens: Record<string, GoogleTokenRecord>;
   refreshTokens: Record<string, GoogleGrant>;
+  serviceAccounts: Record<string, ServiceAccountKey>;
+  serviceTokens: Record<string, ServiceAccountToken>;
   messages: GoogleEmailMessage[];
   history: GoogleHistoryRecord[];
   drafts: GoogleDraftRecord[];
@@ -275,7 +291,7 @@ export interface GoogleEmulatorOptions extends EmulatorOptions {
 const TEST_CLIENT_ID = markerValue("google", "client_id") ?? "";
 const TEST_CLIENT_SECRET = markerValue("google", "client_secret") ?? "";
 const TEST_REFRESH_TOKEN = markerValue("google", "refresh_token") ?? "";
-const SEEDED_SCOPE = ["openid", ...["userinfo.email", "userinfo.profile", "gmail.modify", "calendar", "drive", "contacts", "meetings.space.created"].map((scope) => `https://www.googleapis.com/auth/${scope}`)].join(" ");
+const SEEDED_SCOPE = ["openid", ...["userinfo.email", "userinfo.profile", "gmail.modify", "calendar", "drive", "contacts", "contacts.other.readonly", "meetings.space.created"].map((scope) => `https://www.googleapis.com/auth/${scope}`)].join(" ");
 const SYSTEM_LABELS = ["INBOX", "SENT", "DRAFT", "TRASH", "SPAM", "STARRED", "UNREAD", "IMPORTANT"] as const;
 const HISTORY_ID_RE = /^[1-9][0-9]{0,19}$/;
 const HISTORY_RETAINED = 500;
@@ -359,9 +375,11 @@ function defaultGoogleState(options: GoogleEmulatorOptions): GoogleEmulatorState
     clockOffsetMs: 0,
     authCodes: {},
     tokens: {
-      "ya29.emu-default-token": { email, scope: "openid email profile gmail calendar drive contacts meet", revoked: false },
+      "ya29.emu-default-token": { email, scope: SEEDED_SCOPE, revoked: false },
     },
     refreshTokens: { [TEST_REFRESH_TOKEN]: { email, scope: SEEDED_SCOPE, clientId: "", grant: "seeded" } },
+    serviceAccounts: {},
+    serviceTokens: {},
     messages,
     history: [],
     drafts,
@@ -599,6 +617,15 @@ async function tokenInfo(req: ParsedRequest, state: GoogleEmulatorState): Promis
     return claims && { ...Object.fromEntries(Object.entries(claims).map(([key, value]) => [key, String(value)])), alg: "RS256", kid: googleSigningKey().jwk.kid ?? "", typ: "JWT" };
   }
   const token = params.access_token ?? bearerToken(req.headers);
+  const now = Math.floor(Date.now() / 1000);
+  const minted = token ? liveServiceToken(state, token, now) : undefined;
+  if (minted) {
+    return {
+      azp: minted.uniqueId, aud: minted.uniqueId, scope: minted.scope, exp: String(minted.exp), expires_in: String(minted.exp - now),
+      ...(grantedScopes(minted.scope).has("email") ? { email: minted.email, email_verified: "true" } : {}),
+      access_type: "online",
+    };
+  }
   const record = token ? ownGet(state.tokens, token) : undefined;
   const expiresIn = record?.expiresAt === undefined ? 3599 : Math.floor((record.expiresAt - Date.now()) / 1000);
   if (!record || record.revoked || expiresIn <= 0) return undefined;
@@ -614,34 +641,36 @@ async function tokenInfo(req: ParsedRequest, state: GoogleEmulatorState): Promis
   };
 }
 
+async function idToken(req: ParsedRequest, state: GoogleEmulatorState, grant: GoogleGrant, iat: number, accessToken?: string): Promise<string> {
+  const scopes = grantedScopes(grant.scope);
+  const profile = await googleProfile(state, grant.email, originOf(req));
+  return signJwt({
+    iss: ISSUER,
+    azp: grant.azp ?? grant.clientId,
+    aud: grant.clientId,
+    sub: profile.sub,
+    ...(profile.hd ? { hd: profile.hd } : {}),
+    ...(scopes.has("email") ? { email: profile.email, email_verified: true } : {}),
+    ...(accessToken ? { at_hash: Base64Url.encode(sha256(accessToken).subarray(0, 16)) } : {}),
+    ...(grant.nonce ? { nonce: grant.nonce } : {}),
+    ...(scopes.has("profile") ? { name: profile.name, picture: profile.picture, given_name: profile.givenName, family_name: profile.familyName } : {}),
+    iat,
+    exp: iat + 3600,
+  });
+}
+
 async function sendTokens(req: ParsedRequest, res: ServerResponse, state: GoogleEmulatorState, grant: GoogleGrant, refreshToken?: string): Promise<void> {
   const accessToken = randomToken("ya29.emu", 16);
   const iat = Math.floor(Date.now() / 1000);
   state.tokens[accessToken] = { email: grant.email, scope: grant.scope, revoked: false, clientId: grant.clientId, expiresAt: (iat + 3600) * 1000, ...(grant.grant ? { grant: grant.grant } : {}) };
-  const scopes = grantedScopes(grant.scope);
-  const profile = await googleProfile(state, grant.email, originOf(req));
-  const idToken = scopes.has("openid")
-    ? signJwt({
-        iss: ISSUER,
-        azp: grant.clientId,
-        aud: grant.clientId,
-        sub: profile.sub,
-        ...(profile.hd ? { hd: profile.hd } : {}),
-        ...(scopes.has("email") ? { email: profile.email, email_verified: true } : {}),
-        at_hash: Base64Url.encode(sha256(accessToken).subarray(0, 16)),
-        ...(grant.nonce ? { nonce: grant.nonce } : {}),
-        ...(scopes.has("profile") ? { name: profile.name, picture: profile.picture, given_name: profile.givenName, family_name: profile.familyName } : {}),
-        iat,
-        exp: iat + 3600,
-      })
-    : undefined;
+  const id = grantedScopes(grant.scope).has("openid") ? await idToken(req, state, grant, iat, accessToken) : undefined;
   sendJson(res, 200, {
     access_token: accessToken,
     expires_in: 3600,
     ...(refreshToken ? { refresh_token: refreshToken } : {}),
     scope: grant.scope,
     token_type: "Bearer",
-    ...(idToken ? { id_token: idToken } : {}),
+    ...(id ? { id_token: id } : {}),
   });
 }
 
@@ -716,6 +745,16 @@ async function handleToken(req: ParsedRequest, res: ServerResponse, state: Googl
   const params = readFormOrJson(req.body, req.rawBody);
   const fail = (status: number, error: string, description: string) => sendJson(res, status, { error, error_description: description });
   const grantType = params.grant_type ?? "";
+  if (grantType === JWT_BEARER) {
+    const origin = originOf(req);
+    const now = Math.floor(Date.now() / 1000);
+    const outcome = verifyAssertion(params.assertion, (email) => serviceAccount(state, email), [...TOKEN_AUDIENCES, `${origin}/token`, `${origin}/o/oauth2/token`], now);
+    if (!outcome.ok) return fail(outcome.status, outcome.error, outcome.description);
+    const [accessToken, record] = mintServiceAccountToken(outcome.account, outcome.scope, now);
+    state.serviceTokens[accessToken] = record;
+    pruneRecordCap(state.serviceTokens, 1000);
+    return sendJson(res, 200, { access_token: accessToken, expires_in: SERVICE_TOKEN_LIFETIME, token_type: "Bearer" });
+  }
   if (grantType !== "authorization_code" && grantType !== "refresh_token") return fail(400, "unsupported_grant_type", `Invalid grant_type: ${grantType}`);
   const [basicId, basicSecret] = await basicCredentials(req.headers.authorization);
   const clientId = params.client_id ?? basicId ?? "";
@@ -732,7 +771,7 @@ async function handleToken(req: ParsedRequest, res: ServerResponse, state: Googl
     const grant = ownGet(state.refreshTokens, params.refresh_token);
     if (!grant) return fail(400, "invalid_grant", "Token has been expired or revoked.");
     if (grant.clientId && grant.clientId !== clientId) return fail(400, "unauthorized_client", "Unauthorized");
-    await sendTokens(req, res, state, { email: grant.email, scope: grant.scope, clientId, ...(grant.grant ? { grant: grant.grant } : {}) });
+    await sendTokens(req, res, state, { email: grant.email, scope: grant.scope, clientId, ...(grant.grant ? { grant: grant.grant } : {}), ...(grant.azp ? { azp: grant.azp } : {}) });
     return;
   }
   const code = params.code ?? "";
@@ -740,8 +779,12 @@ async function handleToken(req: ParsedRequest, res: ServerResponse, state: Googl
   const codeEntry = ownGet(state.authCodes, code);
   if (!codeEntry) return fail(400, "invalid_grant", "Malformed auth code.");
   if (codeEntry.clientId !== clientId) return fail(400, "invalid_grant", "Bad Request");
-  if (!params.redirect_uri) return fail(400, "invalid_request", "Missing parameter: redirect_uri");
-  if (params.redirect_uri !== codeEntry.redirectUri) return fail(400, "redirect_uri_mismatch", "Bad Request");
+  if (codeEntry.redirectUri === undefined) {
+    if (params.redirect_uri && params.redirect_uri !== "postmessage" && redirectProblem(client, params.redirect_uri)) return fail(400, "redirect_uri_mismatch", "Bad Request");
+  } else {
+    if (!params.redirect_uri) return fail(400, "invalid_request", "Missing parameter: redirect_uri");
+    if (params.redirect_uri !== codeEntry.redirectUri) return fail(400, "redirect_uri_mismatch", "Bad Request");
+  }
   if (codeEntry.codeChallenge) {
     const verifier = params.code_verifier ?? "";
     const method = (codeEntry.codeChallengeMethod ?? "S256").toUpperCase();
@@ -755,13 +798,28 @@ async function handleToken(req: ParsedRequest, res: ServerResponse, state: Googl
     clientId,
     grant: randomToken("grant", 8),
     ...(codeEntry.nonce ? { nonce: codeEntry.nonce } : {}),
+    ...(codeEntry.azp ? { azp: codeEntry.azp } : {}),
   };
   const refreshToken = randomToken("1//emu", 16);
-  state.refreshTokens[refreshToken] = { email: grant.email, scope: grant.scope, clientId, ...(grant.grant ? { grant: grant.grant } : {}) };
+  state.refreshTokens[refreshToken] = { email: grant.email, scope: grant.scope, clientId, ...(grant.grant ? { grant: grant.grant } : {}), ...(grant.azp ? { azp: grant.azp } : {}) };
   await sendTokens(req, res, state, grant, refreshToken);
 }
 
+function serviceAccount(state: GoogleEmulatorState, email: string): ServiceAccountKey | undefined {
+  return email === FCM_TEST_ACCOUNT ? fcmTestAccount().key : ownGet(state.serviceAccounts, email);
+}
+
+function liveServiceToken(state: GoogleEmulatorState, token: string, now: number): ServiceAccountToken | undefined {
+  const record = ownGet(state.serviceTokens, token);
+  return record && !record.revoked && record.exp > now && serviceAccount(state, record.email)?.uniqueId === record.uniqueId ? record : undefined;
+}
+
 function revokeGrant(state: GoogleEmulatorState, token: string): boolean {
+  const minted = liveServiceToken(state, token, Math.floor(Date.now() / 1000));
+  if (minted) {
+    state.serviceTokens[token] = { ...minted, revoked: true };
+    return true;
+  }
   const access = ownGet(state.tokens, token);
   const refresh = ownGet(state.refreshTokens, token);
   if ((!access || access.revoked) && !refresh) return false;
@@ -780,7 +838,7 @@ async function handleOAuthRoutes(req: ParsedRequest, res: ServerResponse, state:
     return true;
   }
 
-  if (req.method === "POST" && req.pathname === "/token") {
+  if (req.method === "POST" && (req.pathname === "/token" || req.pathname === "/o/oauth2/token")) {
     await handleToken(req, res, state);
     return true;
   }
@@ -808,7 +866,7 @@ async function handleOAuthRoutes(req: ParsedRequest, res: ServerResponse, state:
       token_endpoint_auth_methods_supported: ["client_secret_post", "client_secret_basic"],
       claims_supported: ["aud", "email", "email_verified", "exp", "family_name", "given_name", "hd", "iat", "iss", "name", "picture", "sub"],
       code_challenge_methods_supported: ["plain", "S256"],
-      grant_types_supported: ["authorization_code", "refresh_token"],
+      grant_types_supported: ["authorization_code", "refresh_token", JWT_BEARER],
     });
     return true;
   }
@@ -1264,7 +1322,10 @@ async function handleCalendarListRoutes(req: ParsedRequest, res: ServerResponse,
     if (minAccessRole !== undefined && !calendarAccessRoles.includes(minAccessRole)) return failure(400, "invalid", "Invalid value for: minAccessRole");
     if (syncToken !== undefined && minAccessRole !== undefined) return failure(400, "invalid", "Invalid combination of parameters: syncToken and minAccessRole.");
     const since = syncToken === undefined ? undefined : calendarSyncPoint(state, syncToken);
-    if (syncToken !== undefined && since === undefined) return failure(410, "fullSyncRequired", "Sync token is no longer valid, a full sync is required.");
+    if (syncToken !== undefined && since === undefined) {
+      sendJson(res, 410, calendarError(410, "fullSyncRequired", "Sync token is no longer valid, a full sync is required.", "syncToken"));
+      return true;
+    }
     const rank = calendarAccessRoles.indexOf(minAccessRole ?? "freeBusyReader");
     const entries = [primaryCalendar(state), ...state.calendars].filter((entry) => since !== undefined ? entry.seq > since
       : calendarAccessRoles.indexOf(entry.accessRole) >= rank && (req.query.showHidden === "true" || !entry.hidden) && (req.query.showDeleted === "true" || !entry.deleted));
@@ -1273,7 +1334,7 @@ async function handleCalendarListRoutes(req: ParsedRequest, res: ServerResponse,
     const page = paginateSlice(entries, req.query.pageToken, maxResults);
     sendSelected(res, {
       kind: "calendar#calendarList", etag: `"${String(state.calendarSeq + 1)}"`, items: page.items.map(calendarListEntry),
-      ...(page.hasMore ? { nextPageToken: page.nextCursor } : { nextSyncToken: calendarSyncToken(state.calendarSeq) }),
+      ...(page.hasMore ? { nextPageToken: page.nextCursor } : { nextSyncToken: calendarSyncToken(state) }),
     });
     return true;
   }
@@ -1345,6 +1406,50 @@ async function handleCalendarRoutes(req: ParsedRequest, res: ServerResponse, sta
     return true;
   };
   if (await handleCalendarListRoutes(req, res, state)) return true;
+  const pageSize = () => {
+    const maxResults = req.query.maxResults === undefined ? 250 : Number(req.query.maxResults);
+    return Number.isInteger(maxResults) && maxResults >= 1 && maxResults <= 2500 ? maxResults : undefined;
+  };
+  const viewFor = (calendar: GoogleCalendarEntry) => (event: GoogleCalendarEvent) => calendar.accessRole === "freeBusyReader"
+    ? { kind: "calendar#event", etag: event.etag, id: event.id, status: event.status, start: event.start, end: event.end }
+    : wireEvent(event, state.email);
+
+  const instancesMatch = /^\/calendar\/v3\/calendars\/([^/]+)\/events\/([^/]+)\/instances$/.exec(req.pathname);
+  if (instancesMatch && req.method === "GET") {
+    const calendar = ownCalendar(state, decodeURIComponent(instancesMatch[1] ?? ""));
+    if (!calendar) return notFound();
+    const calendarId = calendarKey(calendar);
+    const id = decodeURIComponent(instancesMatch[2] ?? "");
+    const master = state.events.find((event) => event.calendarId === calendarId && event.id === id && event.recurringEventId === undefined);
+    if (!master) return notFound();
+    const { timeMin, timeMax, originalStart, timeZone } = req.query;
+    for (const [name, value] of [["timeMin", timeMin], ["timeMax", timeMax], ["originalStart", originalStart]] as const) {
+      if (value !== undefined && !Number.isFinite(Date.parse(value))) return invalid(`Invalid value for: ${name}`);
+    }
+    if (timeMin !== undefined && timeMax !== undefined && !(Date.parse(timeMin) < Date.parse(timeMax))) return invalid("The specified time range is empty.", "timeRangeEmpty");
+    if (!validCalendarZone(timeZone)) return invalid("Invalid time zone definition for start time.");
+    const size = pageSize();
+    if (size === undefined) return invalid(`Invalid value '${String(req.query.maxResults)}'. Values must be within the range: [1, 2500]`);
+    const through = originalStart !== undefined ? Date.parse(originalStart) + 86_400_000 : timeMax !== undefined ? Date.parse(timeMax) : Infinity;
+    const cursor = instancesCursor(req.query.pageToken);
+    const window = {
+      after: timeMin === undefined ? -Infinity : Date.parse(timeMin),
+      startAt: Math.max(originalStart === undefined ? -Infinity : Date.parse(originalStart), cursor?.at ?? -Infinity),
+      through, cap: size + 1,
+    };
+    const { items, reached } = eventInstances(state, calendarId, master, window, timeZone);
+    const matching = items
+      .filter((event) => req.query.showDeleted === "true" || event.status !== "cancelled")
+      .filter((event) => originalStart === undefined || sameOriginalStart(event, originalStart))
+      .filter((event) => eventOverlapsWindow(event, timeMin, timeMax, timeZone))
+      .filter(afterCursor(cursor))
+      .filter((event) => originalAt(event) <= reached);
+    const page = matching.slice(0, size);
+    const last = page.at(-1);
+    const next = matching.length > size && last ? { at: originalAt(last), id: last.id } : reached < Infinity ? { at: reached } : undefined;
+    sendSelected(res, { ...eventsEnvelope(calendar), items: page.map(viewFor(calendar)), ...(next ? { nextPageToken: instancesPageToken(next) } : {}) });
+    return true;
+  }
 
   const listMatch = /^\/calendar\/v3\/calendars\/([^/]+)\/events$/.exec(req.pathname);
   if (listMatch) {
@@ -1352,13 +1457,24 @@ async function handleCalendarRoutes(req: ParsedRequest, res: ServerResponse, sta
     if (!calendar) return notFound();
     const calendarId = calendarKey(calendar);
     if (req.method === "GET") {
+      const conflict = syncTokenConflict(req.url.searchParams);
+      if (conflict !== undefined) return invalid(`Invalid combination of parameters: syncToken and ${conflict}.`);
+      const syncToken = req.query.syncToken;
+      const changedAfter = syncToken === undefined ? undefined : eventsSyncPoint(state, calendarId, syncToken);
+      if (syncToken !== undefined && changedAfter === undefined) {
+        sendJson(res, 410, calendarError(410, "fullSyncRequired", "Sync token is no longer valid, a full sync is required.", "syncToken"));
+        return true;
+      }
+      const size = pageSize();
+      if (size === undefined) return invalid(`Invalid value '${String(req.query.maxResults)}'. Values must be within the range: [1, 2500]`);
       const until = req.query.timeMax ? Date.parse(req.query.timeMax) : Infinity;
       const since = req.query.timeMin ? Date.parse(req.query.timeMin) : -Infinity;
       const updatedMin = req.query.updatedMin ? Date.parse(req.query.updatedMin) : undefined;
       if (!(since < until)) return invalid("The specified time range is empty.", "timeRangeEmpty");
       if (!validCalendarZone(req.query.timeZone)) return invalid("Invalid time zone definition for start time.");
       if (updatedMin !== undefined && !Number.isFinite(updatedMin)) return invalid("Invalid value for: updatedMin");
-      const items = calendarItems(state, calendarId, req.query.singleEvents === "true", until, req.query.showDeleted === "true" || updatedMin !== undefined, req.query.timeZone)
+      const items = calendarItems(state, calendarId, req.query.singleEvents === "true", since, until, req.query.showDeleted === "true" || updatedMin !== undefined || changedAfter !== undefined, req.query.timeZone)
+        .filter((event) => changedAfter === undefined || eventChange(event) > changedAfter)
         .filter((event) => eventOverlapsWindow(event, req.query.timeMin, req.query.timeMax, req.query.timeZone))
         .filter((event) => updatedMin === undefined || Date.parse(event.updated) >= updatedMin)
         .filter((event) => matchesExtendedProperties(req, event));
@@ -1366,15 +1482,11 @@ async function handleCalendarRoutes(req: ParsedRequest, res: ServerResponse, sta
         const at = (event: GoogleCalendarEvent) => Date.parse(event.start.dateTime ?? event.start.date ?? "");
         items.sort((a, b) => at(a) - at(b) || a.id.localeCompare(b.id));
       }
-      const maxResults = asNumber(req.query.maxResults) ?? 250;
-      const page = paginateSlice(items, req.query.pageToken, maxResults);
-      const view = (event: GoogleCalendarEvent) => calendar.accessRole === "freeBusyReader"
-        ? { kind: "calendar#event", etag: event.etag, id: event.id, status: event.status, start: event.start, end: event.end }
-        : wireEvent(event, state.email);
+      const page = paginateSlice(items, req.query.pageToken, size);
       sendSelected(res, {
         ...eventsEnvelope(calendar),
-        items: page.items.map(view),
-        ...(page.hasMore ? { nextPageToken: page.nextCursor } : {}),
+        items: page.items.map(viewFor(calendar)),
+        ...(page.hasMore ? { nextPageToken: page.nextCursor } : { nextSyncToken: eventsSyncToken(state, calendarId) }),
       });
       return true;
     }
@@ -1429,7 +1541,7 @@ async function handleCalendarRoutes(req: ParsedRequest, res: ServerResponse, sta
     const calendarId = calendarKey(calendar);
     const id = decodeURIComponent(evtMatch[2] ?? "");
     const idx = state.events.findIndex((e) => e.id === id && e.calendarId === calendarId);
-    const current = idx < 0 ? resolveOccurrence(state, calendarId, id) : state.events[idx];
+    const current = idx < 0 ? resolveOccurrence(state, calendarId, id, validCalendarZone(req.query.timeZone) ? req.query.timeZone : undefined) : state.events[idx];
     if (!current) return notFound();
     if (req.method === "GET") {
       sendSelected(res, wireEvent(current, state.email), { etag: current.etag });
@@ -1556,6 +1668,51 @@ function handleGoogleControl(
   return false;
 }
 
+async function handleIdentityControl(req: ParsedRequest, res: ServerResponse, state: GoogleEmulatorState): Promise<boolean> {
+  const refuse = (error: string) => {
+    sendJson(res, 400, { ok: false, error });
+    return true;
+  };
+  if (req.method === "POST" && req.pathname === "/__control/service-accounts") {
+    const body = req.rawBody.trim() === "" ? {} : asRecord(req.body);
+    if (!body) return refuse("The body must be a JSON object");
+    const clientEmail = asString(body.client_email) ?? `sim-sa-${Hex.encode(sha256(randomToken("sa", 8))).slice(0, 8)}@sim-google-project.iam.gserviceaccount.com`;
+    if (!SERVICE_ACCOUNT_EMAIL.test(clientEmail)) return refuse("client_email must look like name@project.iam.gserviceaccount.com");
+    if (clientEmail === FCM_TEST_ACCOUNT) return refuse("client_email names the built-in FCM test account");
+    const current = ownGet(state.serviceAccounts, clientEmail);
+    if (Object.keys(state.serviceAccounts).length >= 100 && !current) return refuse("A namespace holds at most 100 service accounts");
+    if ((current?.keys.length ?? 0) >= MAX_SERVICE_ACCOUNT_KEYS) return refuse(`A service account holds at most ${String(MAX_SERVICE_ACCOUNT_KEYS)} keys`);
+    const { key, privateKeyPem } = generatedServiceAccount(clientEmail, current);
+    state.serviceAccounts[clientEmail] = key;
+    sendJson(res, 200, serviceAccountFile(key, privateKeyPem, originOf(req)));
+    return true;
+  }
+  if (req.method === "POST" && req.pathname === "/__control/service-token") {
+    const token = asString(asRecord(req.body)?.token);
+    const minted = token && token.length <= 512 ? liveServiceToken(state, token, Math.floor(Date.now() / 1000)) : undefined;
+    if (!minted) sendJson(res, 404, { ok: false, error: "No live service-account access token matches" });
+    else sendJson(res, 200, { client_email: minted.email, project_id: minted.projectId, scope: minted.scope, exp: minted.exp });
+    return true;
+  }
+  if (req.method === "POST" && req.pathname === "/__control/device-grant") {
+    const body = asRecord(req.body) ?? {};
+    const [clientId, androidClientId, loginHint, scope, nonce] = ["client_id", "android_client_id", "login_hint", "scope", "nonce"].map((key) => asString(body[key])?.trim());
+    if (!clientId || clientId.length > 256 || !oauthClient(state, clientId)) return refuse("client_id must name a known OAuth client");
+    if (androidClientId !== undefined && (!androidClientId || androidClientId.length > 256)) return refuse("android_client_id must be a client ID");
+    const account = loginHint ? googleAccounts(state).find((a) => a.email.toLowerCase() === loginHint.toLowerCase()) : undefined;
+    if (!account) return refuse("login_hint must name a known account");
+    if (!scope || scope.length > 4096) return refuse("scope is required");
+    if (nonce !== undefined && nonce.length > 512) return refuse("nonce is too long");
+    const grant: GoogleGrant = { email: account.email, scope, clientId, ...(androidClientId ? { azp: androidClientId } : {}), ...(nonce ? { nonce } : {}) };
+    const code = randomToken("4/0emu", 16);
+    state.authCodes[code] = grant;
+    pruneRecordCap(state.authCodes, 1000);
+    sendJson(res, 200, { server_auth_code: code, id_token: await idToken(req, state, grant, Math.floor(Date.now() / 1000)) });
+    return true;
+  }
+  return false;
+}
+
 export async function createGoogleEmulator(
   options: GoogleEmulatorOptions = {},
 ): Promise<RunningEmulator<GoogleEmulatorState>> {
@@ -1570,7 +1727,7 @@ export async function createGoogleEmulator(
         state.drafts = [];
       }
     },
-    onControl: handleGoogleControl,
+    onControl: async (req, res, ctx) => handleGoogleControl(req, res, ctx) || await handleIdentityControl(req, res, ctx.getState()),
     onRequest: async (req, res, ctx) => {
       const state = ctx.getState();
       if (await handleOAuthRoutes(req, res, state)) return;

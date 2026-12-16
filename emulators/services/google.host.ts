@@ -1,4 +1,4 @@
-import { generateKeyPairSync, sign, verify, type KeyObject } from "node:crypto"
+import { createPrivateKey, createPublicKey, generateKeyPairSync, sign, verify, type KeyObject } from "node:crypto"
 
 export const decodeBase64 = (text: string, alphabet: "base64" | "base64url"): Uint8Array => Buffer.from(text, alphabet)
 export const decodeBase64Text = (text: string): string => Buffer.from(text, "base64").toString("utf8")
@@ -14,5 +14,21 @@ export function verifyRsaSha256(data: Uint8Array, key: KeyObject, signature: Uin
     return verify("RSA-SHA256", data, key, signature)
   } catch {
     return false
+  }
+}
+/** @throws {never} */
+export function rsaPrivateKey(jwk: JsonWebKey): KeyObject | undefined {
+  try {
+    return createPrivateKey({ key: jwk, format: "jwk" })
+  } catch {
+    return undefined
+  }
+}
+/** @throws {never} */
+export function rsaPublicKey(n: string, e: string): KeyObject | undefined {
+  try {
+    return createPublicKey({ key: { kty: "RSA", n, e }, format: "jwk" })
+  } catch {
+    return undefined
   }
 }
