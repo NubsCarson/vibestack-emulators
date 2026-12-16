@@ -17,7 +17,7 @@ const full = name === "vibestack-emulators"
 const { entries } = JSON.parse(readFileSync(file("emulators/manifest.json"),"utf8"))
 const services = entries.filter(e => e.service !== "websites")
 assert.deepEqual(entries.filter(e => e.kind === "website").map(e => e.service),["websites"])
-assert.equal(services.length,full ? 99 : 89)
+assert.equal(services.length,full ? 100 : 90)
 assert.ok(devDependencies.vitest && devDependencies["puppeteer-core"])
 assert.match(scripts["test:browser"],/--outputFile\.json=dist\/browser\.json\b/)
 for (const path of ["qa/browser-report.mjs","test/browser.test.ts","test/compatibility.test.ts","test/music.test.ts","test/http.test.ts","test/agent.test.mjs"]) {

@@ -70,6 +70,7 @@ import { createTlsFront } from "./services/tls-front.vibe"
 import { createBeaconDbEmulator } from "./services/beacondb.vibe"
 import { createXEmulator } from "./services/x.vibe"
 import { createMailServerEmulator } from "./services/mail-server.vibe"
+import { createTelegramMtprotoEmulator } from "./services/telegram-mtproto.vibe"
 
 export const providers = {
   ...dataProviders,
@@ -145,7 +146,8 @@ export const providers = {
   "tls-front": createTlsFront,
   beacondb: createBeaconDbEmulator,
   x: createXEmulator,
-  "mail-server": createMailServerEmulator
+  "mail-server": createMailServerEmulator,
+  "telegram-mtproto": createTelegramMtprotoEmulator
 }
 
 export async function startProvider(id: string, port = 0) {

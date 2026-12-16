@@ -44,6 +44,8 @@
   "license": "MIT",
   "devDependencies": {
     "@effect/vitest": "4.1.1",
+    "@mtcute/core": "0.32.9",
+    "@mtcute/web": "0.32.9",
     "@types/node": "^26.6.12",
     "eslint": "^10.17.0",
     "puppeteer-core": "^26.1.0",

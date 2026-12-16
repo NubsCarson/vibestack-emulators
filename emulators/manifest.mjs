@@ -20,6 +20,7 @@ import { evmDevKeys, evmTokenAddress } from "./services/evm.vibe"
 import { SOLANA_DEVNET_GENESIS, solanaDevWallets, solanaTestMint } from "./services/solana.vibe"
 import { RENTAHUMAN_WEBHOOK_SECRET } from "./services/rentahuman.vibe"
 import { beaconFixtures } from "./services/beacondb.vibe"
+import { telegramServerKey } from "./services/telegram-mtproto.vibe"
 
 const root = resolve(import.meta.dirname, "..")
 const shared = "shared"
@@ -320,6 +321,16 @@ const entries = [{
     "SMTP: EHLO, AUTH PLAIN or LOGIN, MAIL FROM (must be the signed-in address), RCPT TO, DATA; mail to reserved example addresses lands in their INBOX, the rest is only recorded. GET /__control/messages lists submissions; POST /__control/messages {to, from, subject, text|html} delivers an inbound message.",
     "CalDAV at CALDAV_URL (/dav/, discovered from /.well-known/caldav) with Basic auth: PROPFIND current-user-principal, calendar-home-set and calendar collections (getctag, sync-token), REPORT calendar-query with time-range (RRULE expanded), calendar-multiget and sync-collection, GET, PUT (If-Match, If-None-Match, valid-calendar-data and no-uid-conflict preconditions), DELETE, PROPPATCH and MKCALENDAR. IMAP, SMTP and CalDAV act on the default namespace.",
     ...markerNotes("mail-server").map(marker => "Test credential " + marker + ".")].join(" ")
+}, {
+  service:"telegram-mtproto",kind:"http",baseUrlEnv:"TELEGRAM_MTPROTO_ORIGIN",port:4450,healthPath:"/__control/state",startCommand:"node emulators/providers.ts telegram-mtproto",
+  files:[...providerFiles,fixtureServer,"emulators/data/markers.ts","emulators/services/mtproto.host.ts",...["telegram-mtproto","media",shared].map(id => "emulators/services/" + id + ".ts")],
+  notes:["MTProto 2.0 test DC for Telegram user-account clients built for API layer 236, such as mtcute 0.32.x; invokeWithLayer with any other layer is answered with rpc_error 400 CONNECTION_LAYER_INVALID.",
+    "One port answers HTTP, WebSocket /apiws and /apiws_test (obfuscated intermediate, as web clients send) and raw TCP (abridged, intermediate, padded intermediate, full or obfuscated): give every DC the address 127.0.0.1 and this port, or rewrite wss://<dc>.web.telegram.org/apiws to ws://127.0.0.1:<port>/apiws. WebSocket upgrades from a non-loopback Origin are refused, a transport packet over 2 MiB closes the connection after transport error -429, and gzip_packed bodies unpack to at most 16 MiB per message (INPUT_REQUEST_TOO_LONG).",
+    "Clients must trust the emulator's RSA key from GET /mtproto/server-key.pem (fingerprint " + BigInt.asUintN(64,telegramServerKey().fingerprint).toString(16) + "), for example with mtcute addPublicKey.",
+    "Test numbers 99966XYYYY receive the code X repeated five times: 9996621234 is Avery Example, 9996620001 Riley Fictional and 9996625678 Jordan Sample, whose account has a two-step password checked by SRP; other test numbers sign up.",
+    "auth.sendCode, signIn, signUp, checkPassword, logOut, exportLoginToken, importLoginToken and acceptLoginToken (QR login, tokens valid 30 s), exportAuthorization and importAuthorization; users.getUsers and getFullUser; contacts.resolveUsername, resolvePhone, search and getContacts; messages.getDialogs, getPeerDialogs, getHistory, getMessages, search, searchGlobal, sendMessage, editMessage, deleteMessages, sendReaction, readHistory, getBotCallbackAnswer and requestWebView (initData signed with the sim_relay_bot token of the telegram emulator); account.getNotifySettings and updateNotifySettings; updates.getState and getDifference with updates pushed to live sessions; upload.getFile.",
+    "POST /__control/message {from, to or chat, text} delivers a message, POST /__control/login_token {token, user} accepts a QR token as a signed-in device and POST /__control/clock advances time. A reset forgets auth keys, so clients re-handshake and sign in again. No uploads, channels, secret chats or temp-key binding.",
+    ...markerNotes("telegram-mtproto").map(marker => "Test credential " + marker + ".")].join(" ")
 }].map(entry => {
   const files = importClosure(root,entry.files.map(source))
   return {...entry, startCommand:entry.startCommand.replace(/^node (\S+)/,(_,script) => "node --import vibelang/register " + source(script)),

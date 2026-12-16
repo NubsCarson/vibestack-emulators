@@ -1,0 +1,937 @@
+import type { ServerResponse } from "node:http";
+import { acceptWebSocket, asRecord, asString, sendBytes, sendJson, type EmulatorOptions, type ParsedRequest, type RunningEmulator } from "vibestack/emulate";
+import { createFixtureServer } from "../data/fixture-server.vibe";
+import { isMarker, markerValue } from "../data/markers.vibe";
+import { colorOf, image } from "./media.vibe";
+import { fixtureTime, handleClockControl, type FixtureClock } from "./shared.vibe";
+import { mtprotoSchema, openConnection, RpcError, rpcError, serveMtproto, serverKey, type AuthKeyRecord, type MtConnection, type MtprotoHost, type TlObject } from "./mtproto.host.ts";
+import { digestHex, fromBase64, fromBase64Url, fromHex, fromUtf8, hashOf, isBytes, long, passwordAlgo, random, randomHex, randomLong, sameBytes, srpChallenge, srpCheck, toBase64, toHex, utf8, webAppData } from "./telegram-mtproto.host.ts";
+
+const SCHEMA = `
+peerUser#59511722 user_id:int53 = Peer
+peerChat#36c6019a chat_id:int53 = Peer
+peerChannel#a2a5371e channel_id:int53 = Peer
+inputPeerEmpty#7f3b18ea = InputPeer
+inputPeerSelf#7da07ec9 = InputPeer
+inputPeerChat#35a95cb9 chat_id:int53 = InputPeer
+inputPeerUser#dde8a54c user_id:int53 access_hash:long = InputPeer
+inputPeerChannel#27bcbbfc channel_id:int53 access_hash:long = InputPeer
+inputPeerUserFromMessage#a87b0a1c peer:InputPeer msg_id:int user_id:int53 = InputPeer
+inputPeerChannelFromMessage#bd2a0840 peer:InputPeer msg_id:int channel_id:int53 = InputPeer
+inputUserEmpty#b98886cf = InputUser
+inputUserSelf#f7c1b13f = InputUser
+inputUser#f21158c6 user_id:int53 access_hash:long = InputUser
+inputUserFromMessage#1da448e2 peer:InputPeer msg_id:int user_id:int53 = InputUser
+inputChannelEmpty#ee8c1e86 = InputChannel
+inputChannel#f35aec28 channel_id:int53 access_hash:long = InputChannel
+userEmpty#d3bc4b7a id:int53 = User
+user#b1b8cc83 flags:# self:flags.10?true contact:flags.11?true mutual_contact:flags.12?true deleted:flags.13?true bot:flags.14?true bot_chat_history:flags.15?true bot_nochats:flags.16?true verified:flags.17?true restricted:flags.18?true min:flags.20?true bot_inline_geo:flags.21?true support:flags.23?true scam:flags.24?true apply_min_photo:flags.25?true fake:flags.26?true bot_attach_menu:flags.27?true premium:flags.28?true attach_menu_enabled:flags.29?true flags2:# bot_can_edit:flags2.1?true close_friend:flags2.2?true stories_hidden:flags2.3?true stories_unavailable:flags2.4?true contact_require_premium:flags2.10?true bot_business:flags2.11?true bot_has_main_app:flags2.13?true bot_forum_view:flags2.16?true bot_forum_can_manage_topics:flags2.17?true bot_can_manage_bots:flags2.18?true bot_guestchat:flags2.19?true bot_guard:flags2.20?true bot_forum_sidebar:flags2.22?true id:int53 access_hash:flags.0?long first_name:flags.1?string last_name:flags.2?string username:flags.3?string phone:flags.4?string photo:flags.5?UserProfilePhoto status:flags.6?UserStatus bot_info_version:flags.14?int restriction_reason:flags.18?Vector<RestrictionReason> bot_inline_placeholder:flags.19?string lang_code:flags.22?string emoji_status:flags.30?EmojiStatus usernames:flags2.0?Vector<Username> stories_max_id:flags2.5?RecentStory color:flags2.8?PeerColor profile_color:flags2.9?PeerColor bot_active_users:flags2.12?int bot_verification_icon:flags2.14?long send_paid_messages_stars:flags2.15?long linked_community_id:flags2.21?int53 = User
+userStatusEmpty#09d05049 = UserStatus
+userStatusOnline#edb93949 expires:int = UserStatus
+userStatusOffline#008c703f was_online:int = UserStatus
+userStatusRecently#7b197dc8 flags:# by_me:flags.0?true = UserStatus
+userProfilePhotoEmpty#4f11bae1 = UserProfilePhoto
+chatEmpty#29562865 id:int53 = Chat
+chat#41cbf256 flags:# creator:flags.0?true left:flags.2?true deactivated:flags.5?true call_active:flags.23?true call_not_empty:flags.24?true noforwards:flags.25?true id:int53 title:string photo:ChatPhoto participants_count:int date:int version:int migrated_to:flags.6?InputChannel admin_rights:flags.14?ChatAdminRights default_banned_rights:flags.18?ChatBannedRights = Chat
+chatForbidden#6592a1a7 id:int53 title:string = Chat
+chatPhotoEmpty#37c1011c = ChatPhoto
+messageEmpty#90a6ca84 flags:# id:int peer_id:flags.0?Peer = Message
+message#7600b9d3 flags:# out:flags.1?true mentioned:flags.4?true media_unread:flags.5?true silent:flags.13?true post:flags.14?true from_scheduled:flags.18?true legacy:flags.19?true edit_hide:flags.21?true pinned:flags.24?true noforwards:flags.26?true invert_media:flags.27?true flags2:# offline:flags2.1?true video_processing_pending:flags2.4?true paid_suggested_post_stars:flags2.8?true paid_suggested_post_ton:flags2.9?true id:int from_id:flags.8?Peer from_boosts_applied:flags.29?int from_rank:flags2.12?string peer_id:Peer saved_peer_id:flags.28?Peer fwd_from:flags.2?MessageFwdHeader via_bot_id:flags.11?int53 via_business_bot_id:flags2.0?int53 guestchat_via_from:flags2.19?Peer reply_to:flags.3?MessageReplyHeader date:int message:string media:flags.9?MessageMedia reply_markup:flags.6?ReplyMarkup entities:flags.7?Vector<MessageEntity> views:flags.10?int forwards:flags.10?int replies:flags.23?MessageReplies edit_date:flags.15?int post_author:flags.16?string grouped_id:flags.17?long reactions:flags.20?MessageReactions restriction_reason:flags.22?Vector<RestrictionReason> ttl_period:flags.25?int quick_reply_shortcut_id:flags.30?int effect:flags2.2?long factcheck:flags2.3?FactCheck report_delivery_until_date:flags2.5?int paid_message_stars:flags2.6?long suggested_post:flags2.7?SuggestedPost schedule_repeat_period:flags2.10?int summary_from_language:flags2.11?string rich_message:flags2.13?RichMessage = Message
+messageMediaEmpty#3ded6320 = MessageMedia
+messageMediaPhoto#e216eb63 flags:# spoiler:flags.3?true live_photo:flags.4?true photo:flags.0?Photo ttl_seconds:flags.2?int video:flags.4?Document = MessageMedia
+messageMediaDocument#52d8ccd9 flags:# nopremium:flags.3?true spoiler:flags.4?true video:flags.6?true round:flags.7?true voice:flags.8?true document:flags.0?Document alt_documents:flags.5?Vector<Document> video_cover:flags.9?Photo video_timestamp:flags.10?int ttl_seconds:flags.2?int = MessageMedia
+photoEmpty#2331b22d id:long = Photo
+photo#fb197a65 flags:# has_stickers:flags.0?true id:long access_hash:long file_reference:bytes date:int sizes:Vector<PhotoSize> video_sizes:flags.1?Vector<VideoSize> dc_id:int = Photo
+photoSize#75c78e60 type:string w:int h:int size:int = PhotoSize
+photoStrippedSize#e0b0bc2e type:string bytes:bytes = PhotoSize
+documentEmpty#36f8c871 id:long = Document
+document#8fd4c4d8 flags:# id:long access_hash:long file_reference:bytes date:int mime_type:string size:int53 thumbs:flags.0?Vector<PhotoSize> video_thumbs:flags.1?Vector<VideoSize> dc_id:int attributes:Vector<DocumentAttribute> = Document
+documentAttributeFilename#15590068 file_name:string = DocumentAttribute
+documentAttributeImageSize#6c37c15c w:int h:int = DocumentAttribute
+replyInlineMarkup#b2b15770 flags:# force_reply:flags.5?true rows:Vector<KeyboardInlineButtonRow> = ReplyMarkup
+keyboardInlineButtonRow#19420af6 buttons:Vector<KeyboardInlineButton> = KeyboardInlineButtonRow
+keyboardInlineButton#11c1a322 flags:# style:flags.10?KeyboardButtonStyle text:string type:InlineButtonType = KeyboardInlineButton
+keyboardButtonStyle#4fdd3430 flags:# bg_primary:flags.0?true bg_danger:flags.1?true bg_success:flags.2?true icon:flags.3?long = KeyboardButtonStyle
+inlineButtonTypeUrl#eca4f8d4 url:string = InlineButtonType
+inlineButtonTypeWebView#3bcab5b4 url:string = InlineButtonType
+inlineButtonTypeCallback#2955bc38 flags:# requires_password:flags.0?true data:bytes = InlineButtonType
+messageReplyHeader#ddb5ab75 flags:# reply_to_scheduled:flags.2?true forum_topic:flags.3?true quote:flags.9?true reply_to_ephemeral:flags.13?true reply_to_msg_id:flags.4?int reply_to_peer_id:flags.0?Peer reply_from:flags.5?MessageFwdHeader reply_media:flags.8?MessageMedia reply_to_top_id:flags.1?int quote_text:flags.6?string quote_entities:flags.7?Vector<MessageEntity> quote_offset:flags.10?int todo_item_id:flags.11?int poll_option:flags.12?bytes quote_rich:flags.14?Vector<RichText> = MessageReplyHeader
+inputReplyToMessage#75c1ad70 flags:# reply_to_msg_id:int top_msg_id:flags.0?int reply_to_peer_id:flags.1?InputPeer quote_text:flags.2?string quote_entities:flags.3?Vector<MessageEntity> quote_offset:flags.4?int monoforum_peer_id:flags.5?InputPeer todo_item_id:flags.6?int poll_option:flags.7?bytes quote_rich:flags.8?Vector<RichText> = InputReplyTo
+textWithEntities#751f3146 text:string entities:Vector<MessageEntity> = TextWithEntities
+messageReactions#0a339f0b flags:# min:flags.0?true can_see_list:flags.2?true reactions_as_tags:flags.3?true results:Vector<ReactionCount> recent_reactions:flags.1?Vector<MessagePeerReaction> top_reactors:flags.4?Vector<MessageReactor> = MessageReactions
+reactionCount#a3d1cb80 flags:# chosen_order:flags.0?int reaction:Reaction count:int = ReactionCount
+reactionEmoji#1b2286b8 emoticon:string = Reaction
+reactionEmpty#79f5d419 = Reaction
+reactionCustomEmoji#8935fc73 document_id:long = Reaction
+reactionPaid#523da4eb = Reaction
+peerNotifySettings#99622c0c flags:# show_previews:flags.0?Bool silent:flags.1?Bool mute_until:flags.2?int ios_sound:flags.3?NotificationSound android_sound:flags.4?NotificationSound other_sound:flags.5?NotificationSound stories_muted:flags.6?Bool stories_hide_sender:flags.7?Bool stories_ios_sound:flags.8?NotificationSound stories_android_sound:flags.9?NotificationSound stories_other_sound:flags.10?NotificationSound = PeerNotifySettings
+inputPeerNotifySettings#cacb6ae2 flags:# show_previews:flags.0?Bool silent:flags.1?Bool mute_until:flags.2?int sound:flags.3?NotificationSound stories_muted:flags.6?Bool stories_hide_sender:flags.7?Bool stories_sound:flags.8?NotificationSound = InputPeerNotifySettings
+notificationSoundDefault#97e8bebe = NotificationSound
+notificationSoundNone#6f0c34df = NotificationSound
+notificationSoundLocal#830b9ae4 title:string data:string = NotificationSound
+notificationSoundRingtone#ff6c8049 id:long = NotificationSound
+inputNotifyPeer#b8bc5b0c peer:InputPeer = InputNotifyPeer
+inputNotifyUsers#193b4417 = InputNotifyPeer
+inputNotifyChats#4a95e84e = InputNotifyPeer
+inputNotifyBroadcasts#b1db7c7e = InputNotifyPeer
+notifyPeer#9fd40bd8 peer:Peer = NotifyPeer
+notifyUsers#b4c83b4c = NotifyPeer
+notifyChats#c007cec3 = NotifyPeer
+notifyBroadcasts#d612e8ef = NotifyPeer
+peerSettings#2441c84b flags:# report_spam:flags.0?true add_contact:flags.1?true block_contact:flags.2?true share_contact:flags.3?true need_contacts_exception:flags.4?true report_geo:flags.5?true autoarchived:flags.7?true invite_members:flags.8?true request_chat_broadcast:flags.10?true business_bot_paused:flags.11?true business_bot_can_reply:flags.12?true spam:flags.21?true geo_distance:flags.6?int request_chat_title:flags.9?string request_chat_date:flags.9?int business_bot_id:flags.13?int53 business_bot_manage_url:flags.13?string charge_paid_message_stars:flags.14?long registration_month:flags.15?string phone_country:flags.16?string name_change_date:flags.17?int photo_change_date:flags.18?int bot_inviter_id:flags.19?int53 bot_owner_id:flags.20?int53 = PeerSettings
+dialog#fc89f7f3 flags:# pinned:flags.2?true unread_mark:flags.3?true view_forum_as_messages:flags.6?true peer:Peer top_message:int read_inbox_max_id:int read_outbox_max_id:int unread_count:int unread_mentions_count:int unread_reactions_count:int unread_poll_votes_count:int notify_settings:PeerNotifySettings pts:flags.0?int draft:flags.1?DraftMessage folder_id:flags.4?int ttl_period:flags.5?int spam:flags.7?true = Dialog
+messages.dialogs#2dfdd993 flags:# topics:flags.0?Vector<ForumTopic> dialogs:Vector<Dialog> messages:Vector<Message> chats:Vector<Chat> users:Vector<User> = messages.Dialogs
+messages.dialogsSlice#d1747044 flags:# count:int topics:flags.0?Vector<ForumTopic> dialogs:Vector<Dialog> messages:Vector<Message> chats:Vector<Chat> users:Vector<User> = messages.Dialogs
+messages.messages#1d73e7ea messages:Vector<Message> topics:Vector<ForumTopic> chats:Vector<Chat> users:Vector<User> = messages.Messages
+messages.messagesSlice#5f206716 flags:# inexact:flags.1?true count:int next_rate:flags.0?int offset_id_offset:flags.2?int search_flood:flags.3?SearchPostsFlood messages:Vector<Message> topics:Vector<ForumTopic> chats:Vector<Chat> users:Vector<User> = messages.Messages
+messages.peerDialogs#a749f3e5 flags:# topics:flags.0?Vector<ForumTopic> dialogs:Vector<Dialog> messages:Vector<Message> chats:Vector<Chat> users:Vector<User> state:updates.State = messages.PeerDialogs
+messages.chats#64ff9fd5 chats:Vector<Chat> = messages.Chats
+messages.affectedMessages#84d19185 pts:int pts_count:int = messages.AffectedMessages
+messages.botCallbackAnswer#36585ea4 flags:# alert:flags.1?true has_url:flags.3?true native_ui:flags.4?true message:flags.0?string url:flags.2?string cache_time:int = messages.BotCallbackAnswer
+webViewResultUrl#4d22ff98 flags:# fullsize:flags.1?true fullscreen:flags.2?true same_origin:flags.3?true query_id:flags.0?long url:string = WebViewResult
+dataJSON#7d748d04 data:string = DataJSON
+updates.state#a56c2a3e pts:int qts:int date:int seq:int unread_count:int = updates.State
+updates.differenceEmpty#5d75a138 date:int seq:int = updates.Difference
+updates.difference#b78fca40 flags:# topics:flags.0?Vector<ForumTopic> new_messages:Vector<Message> new_encrypted_messages:Vector<EncryptedMessage> other_updates:Vector<Update> chats:Vector<Chat> users:Vector<User> state:updates.State = updates.Difference
+updates.differenceSlice#07c52f53 flags:# topics:flags.0?Vector<ForumTopic> new_messages:Vector<Message> new_encrypted_messages:Vector<EncryptedMessage> other_updates:Vector<Update> chats:Vector<Chat> users:Vector<User> intermediate_state:updates.State = updates.Difference
+updates.differenceTooLong#4afe8f6d pts:int = updates.Difference
+updatesTooLong#e317af7e = Updates
+updateShort#78d4dec1 update:Update date:int = Updates
+updates#74ae4240 updates:Vector<Update> users:Vector<User> chats:Vector<Chat> date:int seq:int = Updates
+updateShortSentMessage#9015e101 flags:# out:flags.1?true id:int pts:int pts_count:int date:int media:flags.9?MessageMedia entities:flags.7?Vector<MessageEntity> ttl_period:flags.25?int = Updates
+updateShortMessage#313bc7f8 flags:# out:flags.1?true mentioned:flags.4?true media_unread:flags.5?true silent:flags.13?true id:int user_id:int53 message:string pts:int pts_count:int date:int fwd_from:flags.2?MessageFwdHeader via_bot_id:flags.11?int53 reply_to:flags.3?MessageReplyHeader entities:flags.7?Vector<MessageEntity> ttl_period:flags.25?int = Updates
+updateShortChatMessage#4d6deea5 flags:# out:flags.1?true mentioned:flags.4?true media_unread:flags.5?true silent:flags.13?true id:int from_id:int53 chat_id:int53 message:string pts:int pts_count:int date:int fwd_from:flags.2?MessageFwdHeader via_bot_id:flags.11?int53 reply_to:flags.3?MessageReplyHeader entities:flags.7?Vector<MessageEntity> ttl_period:flags.25?int = Updates
+updateNewMessage#1f2b0afd message:Message pts:int pts_count:int = Update
+updateMessageID#4e90bfd6 id:int random_id:long = Update
+updateEditMessage#e40370a3 message:Message pts:int pts_count:int = Update
+updateDeleteMessages#a20db0e5 messages:Vector<int> pts:int pts_count:int = Update
+updateReadHistoryInbox#9e84bc99 flags:# folder_id:flags.0?int peer:Peer top_msg_id:flags.1?int max_id:int still_unread_count:int pts:int pts_count:int = Update
+updateReadHistoryOutbox#2f2f21bf peer:Peer max_id:int pts:int pts_count:int = Update
+updateNotifySettings#bec268ef peer:NotifyPeer notify_settings:PeerNotifySettings = Update
+updateMessageReactions#1e297bfa flags:# peer:Peer msg_id:int top_msg_id:flags.0?int saved_peer_id:flags.1?Peer reactions:MessageReactions = Update
+updateLoginToken#564fe691 = Update
+updateUserStatus#e5bdf8de user_id:int53 status:UserStatus = Update
+messageEntityUnknown#bb92ba95 offset:int length:int = MessageEntity
+messageEntityMention#fa04579d offset:int length:int = MessageEntity
+messageEntityHashtag#6f635b0d offset:int length:int = MessageEntity
+messageEntityBotCommand#6cef8ac7 offset:int length:int = MessageEntity
+messageEntityUrl#6ed02538 offset:int length:int = MessageEntity
+messageEntityEmail#64e475c2 offset:int length:int = MessageEntity
+messageEntityBold#bd610bc9 offset:int length:int = MessageEntity
+messageEntityItalic#826f8b60 offset:int length:int = MessageEntity
+messageEntityCode#28a20571 offset:int length:int = MessageEntity
+messageEntityPre#73924be0 offset:int length:int language:string = MessageEntity
+messageEntityTextUrl#76a6d327 offset:int length:int url:string = MessageEntity
+messageEntityMentionName#dc7b1140 offset:int length:int user_id:int53 = MessageEntity
+inputMessageEntityMentionName#208e68c9 offset:int length:int user_id:InputUser = MessageEntity
+messageEntityPhone#9b69e34b offset:int length:int = MessageEntity
+messageEntityCashtag#4c4e743f offset:int length:int = MessageEntity
+messageEntityUnderline#9c4e7e8b offset:int length:int = MessageEntity
+messageEntityStrike#bf0693d4 offset:int length:int = MessageEntity
+messageEntityBankCard#761e6af4 offset:int length:int = MessageEntity
+messageEntitySpoiler#32ca960f offset:int length:int = MessageEntity
+messageEntityCustomEmoji#c8cf05f8 offset:int length:int document_id:long = MessageEntity
+messageEntityBlockquote#f1ccaaac flags:# collapsed:flags.0?true offset:int length:int = MessageEntity
+inputMessageID#a676a322 id:int = InputMessage
+inputMessageReplyTo#bad88395 id:int = InputMessage
+inputMessagePinned#86872538 = InputMessage
+inputMessagesFilterEmpty#57e2f66c = MessagesFilter
+auth.sentCode#5e002502 flags:# type:auth.SentCodeType phone_code_hash:string next_type:flags.1?auth.CodeType timeout:flags.2?int = auth.SentCode
+auth.sentCodeTypeApp#3dbb5986 length:int = auth.SentCodeType
+auth.sentCodeTypeSms#c000bba2 length:int = auth.SentCodeType
+codeSettings#ad253d78 flags:# allow_flashcall:flags.0?true current_number:flags.1?true allow_app_hash:flags.4?true allow_missed_call:flags.5?true allow_firebase:flags.7?true unknown_number:flags.9?true logout_tokens:flags.6?Vector<bytes> token:flags.8?string app_sandbox:flags.8?Bool = CodeSettings
+auth.authorization#2ea2c0d4 flags:# setup_password_required:flags.1?true otherwise_relogin_days:flags.1?int tmp_sessions:flags.0?int future_auth_token:flags.2?bytes user:User = auth.Authorization
+auth.authorizationSignUpRequired#44747e9a flags:# terms_of_service:flags.0?help.TermsOfService = auth.Authorization
+account.password#957b50fb flags:# has_recovery:flags.0?true has_secure_values:flags.1?true has_password:flags.2?true current_algo:flags.2?PasswordKdfAlgo srp_B:flags.2?bytes srp_id:flags.2?long hint:flags.3?string email_unconfirmed_pattern:flags.4?string new_algo:PasswordKdfAlgo new_secure_algo:SecurePasswordKdfAlgo secure_random:bytes pending_reset_date:flags.5?int login_email_pattern:flags.6?string = account.Password
+passwordKdfAlgoUnknown#d45ab096 = PasswordKdfAlgo
+passwordKdfAlgoSHA256SHA256PBKDF2HMACSHA512iter100000SHA256ModPow#3a912d4a salt1:bytes salt2:bytes g:int p:bytes = PasswordKdfAlgo
+securePasswordKdfAlgoUnknown#004a8537 = SecurePasswordKdfAlgo
+securePasswordKdfAlgoPBKDF2HMACSHA512iter100000#bbf2dda0 salt:bytes = SecurePasswordKdfAlgo
+inputCheckPasswordEmpty#9880f658 = InputCheckPasswordSRP
+inputCheckPasswordSRP#d27ff082 srp_id:long A:bytes M1:bytes = InputCheckPasswordSRP
+auth.loginToken#629f1980 expires:int token:bytes = auth.LoginToken
+auth.loginTokenMigrateTo#068e9916 dc_id:int token:bytes = auth.LoginToken
+auth.loginTokenSuccess#390d5c5e authorization:auth.Authorization = auth.LoginToken
+authorization#ad01d61d flags:# current:flags.0?true official_app:flags.1?true password_pending:flags.2?true encrypted_requests_disabled:flags.3?true call_requests_disabled:flags.4?true unconfirmed:flags.5?true hash:long device_model:string platform:string system_version:string api_id:int app_name:string app_version:string date_created:int date_active:int ip:string country:string region:string = Authorization
+auth.exportedAuthorization#b434e2b8 id:long bytes:bytes = auth.ExportedAuthorization
+auth.loggedOut#c3a2835f flags:# future_auth_token:flags.0?bytes = auth.LoggedOut
+config#cc1a241e flags:# default_p2p_contacts:flags.3?true preload_featured_stickers:flags.4?true revoke_pm_inbox:flags.6?true blocked_mode:flags.8?true force_try_ipv6:flags.14?true fpnv_allowed:flags.17?true date:int expires:int test_mode:Bool this_dc:int dc_options:Vector<DcOption> dc_txt_domain_name:string chat_size_max:int megagroup_size_max:int forwarded_count_max:int online_update_period_ms:int offline_blur_timeout_ms:int offline_idle_timeout_ms:int online_cloud_timeout_ms:int notify_cloud_delay_ms:int notify_default_delay_ms:int push_chat_period_ms:int push_chat_limit:int edit_time_limit:int revoke_time_limit:int revoke_pm_time_limit:int rating_e_decay:int stickers_recent_limit:int channels_read_media_period:int tmp_sessions:flags.0?int call_receive_timeout_ms:int call_ring_timeout_ms:int call_connect_timeout_ms:int call_packet_timeout_ms:int me_url_prefix:string autoupdate_url_prefix:flags.7?string gif_search_username:flags.9?string venue_search_username:flags.10?string img_search_username:flags.11?string static_maps_provider:flags.12?string caption_length_max:int message_length_max:int webfile_dc_id:int suggested_lang_code:flags.2?string lang_pack_version:flags.2?int base_lang_pack_version:flags.2?int reactions_default:flags.15?Reaction autologin_token:flags.16?string = Config
+dcOption#18b7a10d flags:# ipv6:flags.0?true media_only:flags.1?true tcpo_only:flags.2?true cdn:flags.3?true static:flags.4?true this_port_only:flags.5?true id:int ip_address:string port:int secret:flags.10?bytes = DcOption
+nearestDc#8e1a1775 country:string this_dc:int nearest_dc:int = NearestDc
+help.appConfig#dd18782e hash:int config:JSONValue = help.AppConfig
+help.appConfigNotModified#7cde641d = help.AppConfig
+jsonNull#3f6d7b68 = JSONValue
+jsonBool#c7345e6a value:Bool = JSONValue
+jsonNumber#2be0dfa4 value:double = JSONValue
+jsonString#b71e767a value:string = JSONValue
+jsonArray#f7444763 value:Vector<JSONValue> = JSONValue
+jsonObject#99c1d49d value:Vector<JSONObjectValue> = JSONValue
+jsonObjectValue#c0de1bd9 key:string value:JSONValue = JSONObjectValue
+inputClientProxy#75588b3f address:string port:int = InputClientProxy
+contacts.resolvedPeer#7f077ad9 peer:Peer chats:Vector<Chat> users:Vector<User> = contacts.ResolvedPeer
+contacts.found#b3134d9d my_results:Vector<Peer> results:Vector<Peer> chats:Vector<Chat> users:Vector<User> = contacts.Found
+contacts.contacts#eae87e42 contacts:Vector<Contact> saved_count:int users:Vector<User> = contacts.Contacts
+contact#145ade0b user_id:int53 mutual:Bool = Contact
+users.userFull#3b6d152e full_user:UserFull chats:Vector<Chat> users:Vector<User> = users.UserFull
+userFull#12c774ad flags:# blocked:flags.0?true phone_calls_available:flags.4?true phone_calls_private:flags.5?true can_pin_message:flags.7?true has_scheduled:flags.12?true video_calls_available:flags.13?true voice_messages_forbidden:flags.20?true translations_disabled:flags.23?true stories_pinned_available:flags.26?true blocked_my_stories_from:flags.27?true wallpaper_overridden:flags.28?true contact_require_premium:flags.29?true read_dates_private:flags.30?true flags2:# sponsored_enabled:flags2.7?true can_view_revenue:flags2.9?true bot_can_manage_emoji_status:flags2.10?true display_gifts_button:flags2.16?true noforwards_my_enabled:flags2.23?true noforwards_peer_enabled:flags2.24?true unofficial_security_risk:flags2.26?true id:int53 about:flags.1?string settings:PeerSettings personal_photo:flags.21?Photo profile_photo:flags.2?Photo fallback_photo:flags.22?Photo notify_settings:PeerNotifySettings bot_info:flags.3?BotInfo pinned_msg_id:flags.6?int common_chats_count:int folder_id:flags.11?int ttl_period:flags.14?int theme:flags.15?ChatTheme private_forward_name:flags.16?string bot_group_admin_rights:flags.17?ChatAdminRights bot_broadcast_admin_rights:flags.18?ChatAdminRights wallpaper:flags.24?WallPaper stories:flags.25?PeerStories business_work_hours:flags2.0?BusinessWorkHours business_location:flags2.1?BusinessLocation business_greeting_message:flags2.2?BusinessGreetingMessage business_away_message:flags2.3?BusinessAwayMessage business_intro:flags2.4?BusinessIntro birthday:flags2.5?Birthday personal_channel_id:flags2.6?int53 personal_channel_message:flags2.6?int stargifts_count:flags2.8?int starref_program:flags2.11?StarRefProgram bot_verification:flags2.12?BotVerification send_paid_messages_stars:flags2.14?long disallowed_gifts:flags2.15?DisallowedGiftsSettings stars_rating:flags2.17?StarsRating stars_my_pending_rating:flags2.18?StarsRating stars_my_pending_rating_date:flags2.18?int main_tab:flags2.20?ProfileTab saved_music:flags2.21?Document note:flags2.22?TextWithEntities bot_manager_id:flags2.25?int53 wallet_card:flags2.19?wallet.Card share_theme:flags2.27?ShareTheme bot_profile_widget:flags2.28?BotProfileWidget = UserFull
+inputDialogPeer#fcaafeb7 peer:InputPeer = InputDialogPeer
+inputDialogPeerFolder#64600527 folder_id:int = InputDialogPeer
+inputDocumentFileLocation#bad07584 id:long access_hash:long file_reference:bytes thumb_size:string = InputFileLocation
+inputPhotoFileLocation#40181ffe id:long access_hash:long file_reference:bytes thumb_size:string = InputFileLocation
+inputPeerPhotoFileLocation#37257e99 flags:# big:flags.0?true peer:InputPeer photo_id:long = InputFileLocation
+upload.file#096a18d5 type:storage.FileType mtime:int bytes:bytes = upload.File
+storage.fileUnknown#aa963b05 = storage.FileType
+storage.fileJpeg#007efe0e = storage.FileType
+storage.filePartial#40bc6f52 = storage.FileType
+invokeWithLayer#da9b0d0d {X:Type} layer:int query:!X = X
+initConnection#c1cd5ea9 {X:Type} flags:# api_id:int device_model:string system_version:string app_version:string system_lang_code:string lang_pack:string lang_code:string proxy:flags.0?InputClientProxy params:flags.1?JSONValue query:!X = X
+invokeAfterMsg#cb9f372d {X:Type} msg_id:long query:!X = X
+invokeAfterMsgs#3dc4b4f0 {X:Type} msg_ids:Vector<long> query:!X = X
+invokeWithoutUpdates#bf9459b7 {X:Type} query:!X = X
+help.getConfig#c4f9186b = Config
+help.getNearestDc#1fb33026 = NearestDc
+help.getAppConfig#61e3f854 hash:int = help.AppConfig
+auth.sendCode#a677244f phone_number:string api_id:int api_hash:string settings:CodeSettings = auth.SentCode
+auth.resendCode#cae47523 flags:# phone_number:string phone_code_hash:string reason:flags.0?string = auth.SentCode
+auth.cancelCode#1f040578 phone_number:string phone_code_hash:string = Bool
+auth.signIn#8d52a951 flags:# phone_number:string phone_code_hash:string phone_code:flags.0?string email_verification:flags.1?EmailVerification = auth.Authorization
+auth.signUp#aac7b717 flags:# no_joined_notifications:flags.0?true phone_number:string phone_code_hash:string first_name:string last_name:string = auth.Authorization
+auth.logOut#3e72ba19 = auth.LoggedOut
+auth.checkPassword#d18b4d16 password:InputCheckPasswordSRP = auth.Authorization
+account.getPassword#548a30f5 = account.Password
+auth.exportLoginToken#b7e085fe api_id:int api_hash:string except_ids:Vector<long> = auth.LoginToken
+auth.importLoginToken#95ac5ce4 token:bytes = auth.LoginToken
+auth.acceptLoginToken#e894ad4d token:bytes = Authorization
+auth.exportAuthorization#e5bfffcd dc_id:int = auth.ExportedAuthorization
+auth.importAuthorization#a57a7dad id:long bytes:bytes = auth.Authorization
+users.getUsers#0d91a548 id:Vector<InputUser> = Vector<User>
+users.getFullUser#b60f5918 id:InputUser = users.UserFull
+contacts.resolveUsername#725afbbc flags:# username:string referer:flags.0?string = contacts.ResolvedPeer
+contacts.resolvePhone#8af94344 phone:string = contacts.ResolvedPeer
+contacts.search#05f58d0f flags:# broadcasts:flags.0?true bots:flags.1?true q:string limit:int = contacts.Found
+contacts.getContacts#5dd69e12 hash:long = contacts.Contacts
+messages.getDialogs#a0f4cb4f flags:# exclude_pinned:flags.0?true folder_id:flags.1?int offset_date:int offset_id:int offset_peer:InputPeer limit:int hash:long = messages.Dialogs
+messages.getPinnedDialogs#d6b94df2 folder_id:int = messages.PeerDialogs
+messages.getPeerDialogs#e470bcfd peers:Vector<InputDialogPeer> = messages.PeerDialogs
+messages.getHistory#4423e6c5 peer:InputPeer offset_id:int offset_date:int add_offset:int limit:int max_id:int min_id:int hash:long = messages.Messages
+messages.getMessages#63c66506 id:Vector<InputMessage> = messages.Messages
+messages.getChats#49e9528f id:Vector<int53> = messages.Chats
+messages.sendMessage#fef48f62 flags:# no_webpage:flags.1?true silent:flags.5?true background:flags.6?true clear_draft:flags.7?true noforwards:flags.14?true update_stickersets_order:flags.15?true invert_media:flags.16?true allow_paid_floodskip:flags.19?true peer:InputPeer reply_to:flags.0?InputReplyTo message:string random_id:long reply_markup:flags.2?ReplyMarkup entities:flags.3?Vector<MessageEntity> schedule_date:flags.10?int schedule_repeat_period:flags.24?int send_as:flags.13?InputPeer quick_reply_shortcut:flags.17?InputQuickReplyShortcut effect:flags.18?long allow_paid_stars:flags.21?long suggested_post:flags.22?SuggestedPost rich_message:flags.23?InputRichMessage = Updates
+messages.editMessage#b106e66c flags:# no_webpage:flags.1?true invert_media:flags.16?true peer:InputPeer id:int message:flags.11?string media:flags.14?InputMedia reply_markup:flags.2?ReplyMarkup entities:flags.3?Vector<MessageEntity> schedule_date:flags.15?int schedule_repeat_period:flags.18?int quick_reply_shortcut_id:flags.17?int rich_message:flags.23?InputRichMessage = Updates
+messages.deleteMessages#e58e95d2 flags:# revoke:flags.0?true id:Vector<int> = messages.AffectedMessages
+messages.sendReaction#d30d78d4 flags:# big:flags.1?true add_to_recent:flags.2?true peer:InputPeer msg_id:int reaction:flags.0?Vector<Reaction> = Updates
+messages.readHistory#0e306d3a peer:InputPeer max_id:int = messages.AffectedMessages
+messages.searchGlobal#6126a43c flags:# broadcasts_only:flags.1?true groups_only:flags.2?true users_only:flags.3?true folder_id:flags.0?int community:flags.4?InputChannel q:string filter:MessagesFilter min_date:int max_date:int offset_rate:int offset_peer:InputPeer offset_id:int limit:int = messages.Messages
+messages.search#29ee847a flags:# peer:InputPeer q:string from_id:flags.0?InputPeer saved_peer_id:flags.2?InputPeer saved_reaction:flags.3?Vector<Reaction> top_msg_id:flags.1?int filter:MessagesFilter min_date:int max_date:int offset_id:int add_offset:int limit:int max_id:int min_id:int hash:long = messages.Messages
+messages.requestWebView#269dc2c1 flags:# from_bot_menu:flags.4?true silent:flags.5?true compact:flags.7?true fullscreen:flags.8?true peer:InputPeer bot:InputUser url:flags.1?string start_param:flags.3?string theme_params:flags.2?DataJSON platform:string reply_to:flags.0?InputReplyTo send_as:flags.13?InputPeer = WebViewResult
+messages.getBotCallbackAnswer#9342ca07 flags:# game:flags.1?true peer:InputPeer msg_id:int data:flags.0?bytes password:flags.2?InputCheckPasswordSRP = messages.BotCallbackAnswer
+account.getNotifySettings#12b3ad31 peer:InputNotifyPeer = PeerNotifySettings
+account.updateNotifySettings#84be5b93 peer:InputNotifyPeer settings:InputPeerNotifySettings = Bool
+account.updateStatus#6628562c offline:Bool = Bool
+updates.getState#edd4882a = updates.State
+updates.getDifference#19c2f763 flags:# pts:int pts_limit:flags.1?int pts_total_limit:flags.0?int date:int qts:int qts_limit:flags.2?int = updates.Difference
+upload.getFile#be5335be flags:# precise:flags.0?true cdn_supported:flags.1?true location:InputFileLocation offset:int53 limit:int = upload.File
+`;
+
+interface Account { id: number; hash: string; phone: string; first_name: string; last_name?: string; username?: string; bot?: boolean; token?: string; password?: string; hint?: string; salt1: string; salt2: string; contacts: number[] }
+interface Chat { id: number; title: string; members: number[]; date: number; creator: number }
+interface Button { text: string; callback?: string; url?: string; web_app?: string }
+type Entity = Record<string, string | number | boolean>;
+interface Msg { id: number; gid: number; peer: string; from: number; out: boolean; date: number; text: string; entities?: Entity[]; media?: string; reply_to?: number; markup?: Button[][]; edit_date?: number }
+type Kind = "new" | "edit" | "delete" | "read_in" | "read_out";
+interface Change { pts: number; count: number; kind: Kind; ids: number[]; peer?: string; max?: number }
+interface Notify { show_previews?: boolean; silent?: boolean; mute_until?: number }
+interface Box { pts: number; next: number; messages: Record<string, Msg>; log: Change[]; read_in: Record<string, number>; read_out: Record<string, number>; notify: Record<string, Notify>; randoms: string[] }
+interface StoredFile { id: string; hash: string; reference: string; kind: "document" | "photo"; name: string; mime: string; date: number; data: string; w?: number; h?: number }
+interface Key extends AuthKeyRecord { user?: number; pending?: number; login?: { token: string; expires: number; accepted?: number }; device?: { model: string; system: string; app: string; api_id: number } }
+
+export interface TelegramMtprotoState extends FixtureClock {
+  nextUser: number;
+  nextGid: number;
+  accounts: Record<string, Account>;
+  chats: Record<string, Chat>;
+  boxes: Record<string, Box>;
+  keys: Record<string, Key>;
+  codes: Record<string, { phone: string; code: string; verified?: boolean }>;
+  files: Record<string, StoredFile>;
+  reactions: Record<string, Record<string, number[]>>;
+  callbacks: { user: number; bot: number; msg_id: number; data: string; date: number }[];
+  exported: Record<string, string>;
+}
+
+type State = TelegramMtprotoState;
+interface Call { s: State; ns: string; conn: MtConnection; key: Key; q: TlObject; viewer: number }
+
+const SEED = "vibestack-emulators telegram-mtproto rsa";
+const LAYER = 236;
+const localOrigin = (origin: string | undefined) => origin === undefined || (URL.canParse(origin) && /^(?:127\.0\.0\.1|localhost|\[::1\]|.+\.localhost)$/.test(new URL(origin).hostname));
+const schema = mtprotoSchema(SCHEMA);
+export const telegramServerKey = () => serverKey(SEED);
+const REACTIONS = ["👍", "👎", "❤", "🔥", "🥰", "👏", "😁", "🤔", "🤯", "😱", "🎉", "🤩", "🙏", "👌", "😢", "💯"];
+const OPEN = new Set(["help.getConfig", "help.getNearestDc", "help.getAppConfig", "auth.sendCode", "auth.resendCode", "auth.cancelCode", "auth.signIn", "auth.signUp", "auth.checkPassword", "account.getPassword", "auth.exportLoginToken", "auth.importLoginToken", "auth.importAuthorization"]);
+
+const fail = (text: string, code = 400) => rpcError(code, text);
+const sec = (s: State) => Math.floor(fixtureTime(s) / 1000);
+const digits = (value: unknown) => String(value ?? "").replace(/\D/g, "");
+const box = (s: State, user: number): Box => (s.boxes[String(user)] ??= { pts: 0, next: 1, messages: {}, log: [], read_in: {}, read_out: {}, notify: {}, randoms: [] });
+const peerTl = (key: string) => key.startsWith("u") ? { _: "peerUser", user_id: Number(key.slice(1)) } : { _: "peerChat", chat_id: Number(key.slice(1)) };
+const lookup = (s: State, who: unknown) => Object.values(s.accounts).find((a) => String(a.id) === String(who) || (a.phone && a.phone === digits(who)) || a.username === String(who).replace(/^@/, ""));
+
+function person(id: number, phone: string, first_name: string, last_name: string | undefined, username: string): Account {
+  return { id, hash: hashOf("user " + String(id)), phone, first_name, ...(last_name ? { last_name } : {}), username, salt1: digestHex("salt1 " + String(id), 8), salt2: digestHex("salt2 " + String(id), 16), contacts: [] };
+}
+
+function change(b: Box, kind: Kind, ids: number[], extra: Partial<Change> = {}) {
+  const count = kind === "delete" ? ids.length : 1;
+  b.pts += count;
+  b.log.push({ pts: b.pts, count, kind, ids, ...extra });
+}
+
+function post(s: State, from: number, peer: string, fields: Pick<Msg, "text" | "entities" | "media" | "markup">, replyTo?: number, date = sec(s)): Map<number, Msg> {
+  const gid = s.nextGid++;
+  const target = Number(peer.slice(1));
+  const members = peer.startsWith("c") ? s.chats[String(target)]?.members ?? [] : [...new Set([from, target])];
+  const replyGid = replyTo === undefined ? undefined : box(s, from).messages[String(replyTo)]?.gid;
+  const copies = new Map<number, Msg>();
+  for (const user of members) {
+    const b = box(s, user);
+    const reply = Object.values(b.messages).find((m) => replyGid !== undefined && m.gid === replyGid)?.id;
+    const msg: Msg = { id: b.next++, gid, peer: peer.startsWith("c") || user === from ? peer : "u" + String(from), from, out: user === from, date, ...fields, ...(reply ? { reply_to: reply } : {}) };
+    b.messages[String(msg.id)] = msg;
+    change(b, "new", [msg.id]);
+    copies.set(user, msg);
+  }
+  return copies;
+}
+
+function seed(): State {
+  const s: State = { clockOffsetMs: 0, nextUser: 6000000101, nextGid: 1, accounts: {}, chats: {}, boxes: {}, keys: {}, codes: {}, files: {}, reactions: {}, callbacks: [], exported: {} };
+  const humans = [
+    person(6000000001, "9996621234", "Avery", "Example", "avery_example"),
+    { ...person(6000000002, "9996625678", "Jordan", "Sample", "jordan_sample"), password: markerValue("telegram-mtproto", "password") ?? "", hint: "book club" },
+    person(6000000003, "9996620001", "Riley", "Fictional", "riley_fictional"),
+  ];
+  const bot = { ...person(7000000001, "", "Sim Relay", undefined, "sim_relay_bot"), bot: true, token: markerValue("telegram", "bot<token>") ?? "" };
+  for (const a of [...humans, bot]) s.accounts[String(a.id)] = { ...a, contacts: a.bot ? [] : humans.map((h) => h.id).filter((id) => id !== a.id) };
+  const now = sec(s);
+  s.chats["4000001"] = { id: 4000001, title: "Example Book Club", members: humans.map((h) => h.id), date: now - 86400, creator: 6000000003 };
+  const list = Array.from({ length: 400 }, (_, i) => `${String(i + 1)}. The Example Chronicles, volume ${String(i % 12 + 1)}: a fictional title for testing downloads\n`).join("");
+  const cover = image("jpeg", 160, 120, colorOf("example cover"));
+  for (const [kind, name, mime, data, w, h] of [["document", "reading-list.txt", "text/plain", utf8(list), 0, 0], ["photo", "cover.jpg", "image/jpeg", cover, 160, 120]] as const) {
+    const id = hashOf("file " + name);
+    s.files[id] = { id, hash: hashOf("access " + name), reference: digestHex("ref " + name, 16), kind, name, mime, date: now - 3600, data: toBase64(data), ...(w ? { w, h } : {}) };
+  }
+  const [avery, jordan, riley] = humans.map((h) => h.id) as [number, number, number];
+  const lines: [number, string, string, Partial<Msg>?][] = [
+    [riley, "u" + String(avery), "Are we still on for the book club on Thursday?"],
+    [avery, "u" + String(riley), "Yes! I'll bring the reading list."],
+    [avery, "u" + String(riley), "Here it is.", { media: hashOf("file reading-list.txt") }],
+    [riley, "c4000001", "Welcome to the Example Book Club."],
+    [jordan, "c4000001", "Next month's cover.", { media: hashOf("file cover.jpg") }],
+    [bot.id, "u" + String(avery), "Choose a reminder time:", { markup: [[{ text: "Morning", callback: "remind:morning" }, { text: "Evening", callback: "remind:evening" }], [{ text: "Open planner", web_app: "https://planner.example.com/app" }]] }],
+  ];
+  lines.forEach(([from, peer, text, extra], i) => post(s, from, peer, { text, ...extra }, undefined, now - 3600 + i * 60));
+  return s;
+}
+
+function userTl(s: State, viewer: number, u: Account): TlObject {
+  const contact = s.accounts[String(viewer)]?.contacts.includes(u.id) === true;
+  return {
+    _: "user", self: u.id === viewer || undefined, contact: contact || undefined, mutual_contact: (contact && u.contacts.includes(viewer)) || undefined, bot: u.bot,
+    id: u.id, access_hash: long(u.hash), first_name: u.first_name, last_name: u.last_name, username: u.username,
+    phone: (u.id === viewer || contact) && u.phone ? u.phone : undefined, status: u.bot ? undefined : { _: "userStatusRecently" }, bot_info_version: u.bot ? 1 : undefined,
+  };
+}
+
+const chatTl = (c: Chat, viewer: number): TlObject => ({ _: "chat", creator: c.creator === viewer || undefined, id: c.id, title: c.title, photo: { _: "chatPhotoEmpty" }, participants_count: c.members.length, date: c.date, version: 1 });
+
+function mediaTl(f: StoredFile | undefined): TlObject | undefined {
+  if (!f) return undefined;
+  const common = { id: long(f.id), access_hash: long(f.hash), file_reference: fromHex(f.reference), date: f.date, dc_id: 2 };
+  const size = fromBase64(f.data).length;
+  return f.kind === "photo"
+    ? { _: "messageMediaPhoto", photo: { _: "photo", ...common, sizes: [{ _: "photoSize", type: "x", w: f.w ?? 0, h: f.h ?? 0, size }] } }
+    : { _: "messageMediaDocument", document: { _: "document", ...common, mime_type: f.mime, size, attributes: [{ _: "documentAttributeFilename", file_name: f.name }] } };
+}
+
+const reactionsTl = (map: Record<string, number[]>, viewer: number) => ({
+  _: "messageReactions",
+  results: Object.entries(map).filter(([, users]) => users.length).map(([emoticon, users]) => ({ _: "reactionCount", chosen_order: users.includes(viewer) ? 0 : undefined, reaction: { _: "reactionEmoji", emoticon }, count: users.length })),
+});
+
+function messageTl(s: State, viewer: number, m: Msg): TlObject {
+  const reactions = s.reactions[String(m.gid)];
+  return {
+    _: "message", out: m.out || undefined, id: m.id, from_id: m.peer.startsWith("c") || m.out ? peerTl("u" + String(m.from)) : undefined, peer_id: peerTl(m.peer),
+    reply_to: m.reply_to ? { _: "messageReplyHeader", reply_to_msg_id: m.reply_to } : undefined, date: m.date, message: m.text, media: m.media ? mediaTl(s.files[m.media]) : undefined,
+    reply_markup: m.markup ? {
+      _: "replyInlineMarkup",
+      rows: m.markup.map((row) => ({ _: "keyboardInlineButtonRow", buttons: row.map((b) => ({ _: "keyboardInlineButton", text: b.text, type: b.callback !== undefined ? { _: "inlineButtonTypeCallback", data: utf8(b.callback) } : b.web_app ? { _: "inlineButtonTypeWebView", url: b.web_app } : { _: "inlineButtonTypeUrl", url: b.url ?? "" } })) })),
+    } : undefined,
+    entities: m.entities?.length ? m.entities.map((e) => ({ ...e, _: String(e._) })) : undefined, edit_date: m.edit_date, reactions: reactions ? reactionsTl(reactions, viewer) : undefined,
+  };
+}
+
+function refs(s: State, viewer: number, keys: Iterable<string>) {
+  const set = new Set(keys);
+  return {
+    users: [...set].flatMap((k) => (k.startsWith("u") && s.accounts[k.slice(1)] ? [userTl(s, viewer, s.accounts[k.slice(1)] as Account)] : [])),
+    chats: [...set].flatMap((k) => (k.startsWith("c") && s.chats[k.slice(1)] ? [chatTl(s.chats[k.slice(1)] as Chat, viewer)] : [])),
+  };
+}
+const keysOf = (msgs: readonly Msg[]) => msgs.flatMap((m) => [m.peer, "u" + String(m.from)]);
+const updatesOf = (s: State, viewer: number, updates: TlObject[], keys: Iterable<string>): TlObject => ({ _: "updates", updates, ...refs(s, viewer, keys), date: sec(s), seq: 0 });
+const messagesOf = (s: State, viewer: number, msgs: Msg[], count?: number, extra: Record<string, unknown> = {}): TlObject =>
+  ({ _: count === undefined ? "messages.messages" : "messages.messagesSlice", ...(count === undefined ? {} : { count, ...extra }), messages: msgs.map((m) => messageTl(s, viewer, m)), topics: [], ...refs(s, viewer, keysOf(msgs)) });
+
+effect function peerOf(s: State, viewer: number, input: unknown): string!RpcError {
+  const p = input as TlObject;
+  const user = effect (id: unknown, hash?: unknown) => {
+    const u = s.accounts[String(id)];
+    if (!u || (hash !== undefined && long(u.hash) !== hash)) throw fail("PEER_ID_INVALID");
+    return "u" + String(u.id);
+  };
+  switch (p._) {
+    case "inputPeerSelf": case "inputUserSelf": return "u" + String(viewer);
+    case "inputPeerUser": case "inputUser": return try user(p.user_id, p.access_hash);
+    case "inputPeerUserFromMessage": case "inputUserFromMessage": return try user(p.user_id);
+    case "inputPeerChat": {
+      if (!s.chats[String(p.chat_id)]?.members.includes(viewer)) throw fail("PEER_ID_INVALID");
+      return "c" + String(p.chat_id);
+    }
+    case "inputPeerChannel": case "inputPeerChannelFromMessage": case "inputChannel": throw fail("CHANNEL_INVALID");
+  }
+  throw fail("PEER_ID_INVALID");
+}
+
+effect function ownMessage(s: State, c: Call, peer: string, id: unknown): Msg!RpcError {
+  const m = box(s, c.viewer).messages[String(id)];
+  if (!m || m.peer !== peer) throw fail("MESSAGE_ID_INVALID");
+  return m;
+}
+const copiesOf = (s: State, gid: number) => Object.entries(s.boxes).flatMap(([user, b]) => Object.values(b.messages).filter((m) => m.gid === gid).map((m) => [Number(user), b, m] as const));
+const unread = (b: Box, peer?: string) => Object.values(b.messages).filter((m) => !m.out && (peer === undefined || m.peer === peer) && m.id > (b.read_in[m.peer] ?? 0)).length;
+const stateTl = (s: State, b: Box) => ({ _: "updates.state", pts: b.pts, qts: 0, date: sec(s), seq: 0, unread_count: unread(b) });
+const notifyTl = (n?: Notify) => ({ _: "peerNotifySettings", show_previews: n?.show_previews, silent: n?.silent, mute_until: n?.mute_until });
+const NOTIFY_SCOPES: Readonly<Record<string, string>> = { inputNotifyUsers: "users", inputNotifyChats: "chats", inputNotifyBroadcasts: "broadcasts" };
+const notifyPeerTl = (key: string) => ({ users: { _: "notifyUsers" }, chats: { _: "notifyChats" }, broadcasts: { _: "notifyBroadcasts" } } as Record<string, TlObject>)[key] ?? { _: "notifyPeer", peer: peerTl(key) };
+
+effect function notifyKey(s: State, viewer: number, p: TlObject): string!RpcError {
+  if (p._ === "inputNotifyPeer") return try peerOf(s, viewer, p.peer);
+  const scope = NOTIFY_SCOPES[p._];
+  if (!scope) throw fail("PEER_ID_INVALID");
+  return scope;
+}
+
+effect function entitiesOf(s: State, viewer: number, list: unknown): (Entity[] | undefined)!RpcError {
+  if (!Array.isArray(list)) return undefined;
+  const out: Entity[] = [];
+  for (const e of list as TlObject[]) {
+    if (e._ === "messageEntityCustomEmoji") continue;
+    out.push(e._ === "inputMessageEntityMentionName"
+      ? { _: "messageEntityMentionName", offset: Number(e.offset), length: Number(e.length), user_id: Number((try peerOf(s, viewer, e.user_id)).slice(1)) }
+      : Object.fromEntries(Object.entries(e).filter(([name, v]) => name !== "flags" && (typeof v === "string" || typeof v === "number" || v === true))) as Entity);
+  }
+  return out;
+}
+
+function dialogsOf(s: State, viewer: number) {
+  const tops = new Map<string, Msg>();
+  for (const m of Object.values(box(s, viewer).messages)) if ((tops.get(m.peer)?.id ?? 0) < m.id) tops.set(m.peer, m);
+  return [...tops.values()].sort((a, b) => b.id - a.id);
+}
+const dialogTl = (b: Box, top: Msg) => ({
+  _: "dialog", peer: peerTl(top.peer), top_message: top.id, read_inbox_max_id: b.read_in[top.peer] ?? 0, read_outbox_max_id: b.read_out[top.peer] ?? 0,
+  unread_count: unread(b, top.peer), unread_mentions_count: 0, unread_reactions_count: 0, unread_poll_votes_count: 0, notify_settings: notifyTl(b.notify[top.peer]),
+});
+const dialogsResult = (s: State, viewer: number, tops: Msg[], extra: TlObject): TlObject => ({ ...extra, dialogs: tops.map((m) => dialogTl(box(s, viewer), m)), messages: tops.map((m) => messageTl(s, viewer, m)), ...refs(s, viewer, keysOf(tops)) });
+
+function page(list: Msg[], q: TlObject): Msg[] {
+  const offsetId = Number(q.offset_id ?? 0), offsetDate = Number(q.offset_date ?? 0), maxId = Number(q.max_id ?? 0), minId = Number(q.min_id ?? 0);
+  let start = offsetId ? list.findIndex((m) => m.id < offsetId) : offsetDate ? list.findIndex((m) => m.date < offsetDate) : 0;
+  if (start < 0) start = list.length;
+  start += Number(q.add_offset ?? 0);
+  const limit = Math.min(Math.max(Number(q.limit ?? 0), 0), 100);
+  return list.slice(Math.max(start, 0), Math.max(start + limit, 0)).filter((m) => (!maxId || m.id < maxId) && (!minId || m.id > minId));
+}
+
+const settle = <A>(program: A!RpcError): A | RpcError => {
+  try {
+    return runSync(Effect.catch(program, (cause) => succeed(cause)));
+  } catch {
+    return rpcError(500, "INTERNAL_SERVER_ERROR");
+  }
+};
+
+export async function createTelegramMtprotoEmulator(options: EmulatorOptions = {}): Promise<RunningEmulator<TelegramMtprotoState>> {
+  const live = new Map<string, Set<MtConnection>>();
+  const hosts = new Map<string, MtprotoHost>();
+  const srps = new Map<string, { b: bigint; B: bigint; user: number }>();
+  let port = 0;
+  const userOf = (s: State, conn: MtConnection) => (conn.keyId ? s.keys[conn.keyId]?.user : undefined);
+  const push = (ns: string, s: State, user: number, update: TlObject, except?: MtConnection) => {
+    for (const conn of live.get(ns) ?? []) if (conn !== except && userOf(s, conn) === user) conn.post(update, false);
+  };
+  const fanout = (c: { s: State; ns: string; conn?: MtConnection }, copies: Map<number, Msg>) => {
+    for (const [user, msg] of copies) push(c.ns, c.s, user, updatesOf(c.s, user, [{ _: "updateNewMessage", message: messageTl(c.s, user, msg), pts: box(c.s, user).pts, pts_count: 1 }], keysOf([msg])), c.conn);
+  };
+  const app = effect (q: TlObject) => {
+    if (!isMarker("telegram-mtproto", "RPC", q._, "api_id:api_hash", `${String(q.api_id)}:${String(q.api_hash)}`)) throw fail("API_ID_INVALID");
+  };
+  const authorize = effect (s: State, key: Key, a: Account) => {
+    if (a.password) {
+      [key.pending, key.user] = [a.id, undefined];
+      throw fail("SESSION_PASSWORD_NEEDED", 401);
+    }
+    [key.user, key.pending] = [a.id, undefined];
+    return { _: "auth.authorization", user: userTl(s, a.id, a) };
+  };
+  const codeOf = effect (s: State, q: TlObject) => {
+    const entry = s.codes[String(q.phone_code_hash)];
+    if (!q.phone_code_hash) throw fail("PHONE_CODE_HASH_EMPTY");
+    if (!entry || entry.phone !== digits(q.phone_number)) throw fail("PHONE_CODE_EXPIRED");
+    return entry;
+  };
+  const acceptToken = effect (ns: string, s: State, token: Uint8Array, user: number) => {
+    const found = Object.entries(s.keys).find(([, k]) => k.login?.token === toHex(token));
+    if (!found?.[1].login) throw fail("AUTH_TOKEN_INVALID");
+    const [id, key] = found;
+    const login = found[1].login;
+    if (login.accepted !== undefined) throw fail("AUTH_TOKEN_ALREADY_ACCEPTED");
+    if (sec(s) > login.expires) throw fail("AUTH_TOKEN_EXPIRED");
+    login.accepted = user;
+    for (const conn of live.get(ns) ?? []) if (conn.keyId === id) conn.post({ _: "updateShort", update: { _: "updateLoginToken" }, date: sec(s) }, false);
+    const d = key.device;
+    return { _: "authorization", hash: long(hashOf(id)), device_model: d?.model ?? "", platform: "", system_version: d?.system ?? "", api_id: d?.api_id ?? 0, app_name: d?.app ?? "", app_version: d?.app ?? "", date_created: key.created, date_active: sec(s), ip: "127.0.0.1", country: "", region: "" };
+  };
+
+  const methods: Record<string, (c: Call) => unknown!RpcError> = {
+    "help.getConfig": effect ({ s, key }) => ({
+      _: "config", date: sec(s), expires: sec(s) + 3600, test_mode: key.test, this_dc: 2,
+      dc_options: [1, 2, 3, 4, 5].map((id) => ({ _: "dcOption", id, ip_address: "127.0.0.1", port })), dc_txt_domain_name: "example.test",
+      chat_size_max: 200, megagroup_size_max: 200000, forwarded_count_max: 100, online_update_period_ms: 210000, offline_blur_timeout_ms: 5000, offline_idle_timeout_ms: 30000,
+      online_cloud_timeout_ms: 300000, notify_cloud_delay_ms: 30000, notify_default_delay_ms: 1500, push_chat_period_ms: 60000, push_chat_limit: 2, edit_time_limit: 172800,
+      revoke_time_limit: 2147483647, revoke_pm_time_limit: 2147483647, rating_e_decay: 2419200, stickers_recent_limit: 200, channels_read_media_period: 604800,
+      call_receive_timeout_ms: 20000, call_ring_timeout_ms: 90000, call_connect_timeout_ms: 30000, call_packet_timeout_ms: 10000, me_url_prefix: "https://t.me/",
+      caption_length_max: 1024, message_length_max: 4096, webfile_dc_id: 4,
+    }),
+    "help.getNearestDc": effect () => ({ _: "nearestDc", country: "US", this_dc: 2, nearest_dc: 2 }),
+    "help.getAppConfig": effect () => ({ _: "help.appConfig", hash: 1, config: { _: "jsonObject", value: [] } }),
+    "auth.sendCode": effect ({ s, q }) => {
+      try app(q);
+      const phone = digits(q.phone_number);
+      if (!/^99966[1-5]\d{4}$/.test(phone)) throw fail("PHONE_NUMBER_INVALID");
+      const hash = randomHex(9);
+      s.codes[hash] = { phone, code: (phone[5] ?? "").repeat(5) };
+      return { _: "auth.sentCode", type: { _: lookup(s, phone) ? "auth.sentCodeTypeApp" : "auth.sentCodeTypeSms", length: 5 }, phone_code_hash: hash };
+    },
+    "auth.resendCode": effect ({ s, q }) => ({ _: "auth.sentCode", type: { _: "auth.sentCodeTypeSms", length: (try codeOf(s, q)).code.length }, phone_code_hash: q.phone_code_hash }),
+    "auth.cancelCode": effect ({ s, q }) => {
+      try codeOf(s, q);
+      delete s.codes[String(q.phone_code_hash)];
+      return true;
+    },
+    "auth.signIn": effect ({ s, q, key }) => {
+      const entry = try codeOf(s, q);
+      if (!q.phone_code) throw fail("PHONE_CODE_EMPTY");
+      if (q.phone_code !== entry.code) throw fail("PHONE_CODE_INVALID");
+      const account = lookup(s, entry.phone);
+      if (!account) {
+        entry.verified = true;
+        return { _: "auth.authorizationSignUpRequired" };
+      }
+      delete s.codes[String(q.phone_code_hash)];
+      return try authorize(s, key, account);
+    },
+    "auth.signUp": effect ({ s, q, key }) => {
+      const entry = try codeOf(s, q);
+      if (lookup(s, entry.phone)) throw fail("PHONE_NUMBER_OCCUPIED");
+      if (!entry.verified) throw fail("PHONE_CODE_INVALID");
+      const first = String(q.first_name).trim();
+      if (!first || first.length > 64) throw fail("FIRSTNAME_INVALID");
+      const account = { ...person(s.nextUser++, entry.phone, first, String(q.last_name).trim() || undefined, ""), username: undefined };
+      s.accounts[String(account.id)] = account;
+      delete s.codes[String(q.phone_code_hash)];
+      return try authorize(s, key, account);
+    },
+    "auth.logOut": effect ({ key }) => {
+      [key.user, key.pending] = [undefined, undefined];
+      return { _: "auth.loggedOut" };
+    },
+    "account.getPassword": effect ({ s, key }) => {
+      const a = s.accounts[String(key.user ?? key.pending)];
+      if (!a) throw fail("AUTH_KEY_UNREGISTERED", 401);
+      const fresh = { new_algo: { ...passwordAlgo(a.salt1, a.salt2), salt1: random(8) }, new_secure_algo: { _: "securePasswordKdfAlgoPBKDF2HMACSHA512iter100000", salt: random(8) }, secure_random: random(32) };
+      if (!a.password) return { _: "account.password", ...fresh };
+      const { b, B, srp_B } = srpChallenge(a.password, a.salt1, a.salt2), id = randomLong();
+      srps.set(String(id), { b, B, user: a.id });
+      return { _: "account.password", has_password: true, current_algo: passwordAlgo(a.salt1, a.salt2), srp_B, srp_id: id, hint: a.hint, ...fresh };
+    },
+    "auth.checkPassword": effect ({ s, q, key }) => {
+      const input = q.password as TlObject;
+      const srp = srps.get(String(input.srp_id));
+      const a = s.accounts[String(key.pending ?? key.user)];
+      if (!a) throw fail("AUTH_KEY_UNREGISTERED", 401);
+      if (input._ !== "inputCheckPasswordSRP" || !a.password) throw fail("PASSWORD_HASH_INVALID");
+      if (srp?.user !== a.id) throw fail("SRP_ID_INVALID");
+      srps.delete(String(input.srp_id));
+      const refused = srpCheck(a.password, a.salt1, a.salt2, srp, input.A as Uint8Array, input.M1 as Uint8Array);
+      if (refused) throw fail(refused);
+      [key.user, key.pending] = [a.id, undefined];
+      return { _: "auth.authorization", user: userTl(s, a.id, a) };
+    },
+    "auth.exportLoginToken": effect ({ s, q, key }) => {
+      try app(q);
+      const accepted = key.login?.accepted;
+      if (accepted !== undefined) {
+        key.login = undefined;
+        return { _: "auth.loginTokenSuccess", authorization: try authorize(s, key, s.accounts[String(accepted)] as Account) };
+      }
+      key.login = { token: randomHex(32), expires: sec(s) + 30 };
+      return { _: "auth.loginToken", expires: key.login.expires, token: fromHex(key.login.token) };
+    },
+    "auth.importLoginToken": effect ({ s, q, key }) => {
+      const found = Object.values(s.keys).find((k) => k.login?.token === toHex(q.token as Uint8Array));
+      const login = found?.login;
+      if (!found || !login) throw fail("AUTH_TOKEN_INVALID");
+      if (login.accepted === undefined) {
+        if (sec(s) > login.expires) throw fail("AUTH_TOKEN_EXPIRED");
+        return { _: "auth.loginToken", expires: login.expires, token: q.token };
+      }
+      found.login = undefined;
+      return { _: "auth.loginTokenSuccess", authorization: try authorize(s, key, s.accounts[String(login.accepted)] as Account) };
+    },
+    "auth.acceptLoginToken": effect ({ s, ns, q, viewer }) => try acceptToken(ns, s, q.token as Uint8Array, viewer),
+    "auth.exportAuthorization": effect ({ s, q, viewer }) => {
+      if (!(Number(q.dc_id) >= 1 && Number(q.dc_id) <= 5)) throw fail("DC_ID_INVALID");
+      const bytes = random(32);
+      s.exported[String(viewer)] = toHex(bytes);
+      return { _: "auth.exportedAuthorization", id: long(viewer), bytes };
+    },
+    "auth.importAuthorization": effect ({ s, q, key }) => {
+      const id = String(q.id);
+      if (!s.exported[id] || s.exported[id] !== toHex(q.bytes as Uint8Array)) throw fail("AUTH_BYTES_INVALID");
+      delete s.exported[id];
+      [key.user, key.pending] = [Number(id), undefined];
+      return { _: "auth.authorization", user: userTl(s, Number(id), s.accounts[id] as Account) };
+    },
+    "users.getUsers": effect ({ s, q, viewer }) => {
+      const users: TlObject[] = [];
+      for (const input of q.id as unknown[]) {
+        const peer = peerOf(s, viewer, input) catch () => undefined;
+        if (peer) users.push(userTl(s, viewer, s.accounts[peer.slice(1)] as Account));
+      }
+      return users;
+    },
+    "users.getFullUser": effect ({ s, q, viewer }) => {
+      const peer = try peerOf(s, viewer, q.id), u = s.accounts[peer.slice(1)] as Account;
+      const common = Object.values(s.chats).filter((c) => c.members.includes(viewer) && c.members.includes(u.id)).length;
+      return {
+        _: "users.userFull", chats: [], users: [userTl(s, viewer, u)],
+        full_user: { _: "userFull", id: u.id, about: u.bot ? "A fictional relay bot for local testing." : undefined, settings: { _: "peerSettings" }, notify_settings: notifyTl(box(s, viewer).notify[peer]), common_chats_count: common },
+      };
+    },
+    "contacts.resolveUsername": effect ({ s, q, viewer }) => {
+      const name = String(q.username);
+      if (!/^[a-zA-Z]\w{3,31}$/.test(name)) throw fail("USERNAME_INVALID");
+      const u = Object.values(s.accounts).find((a) => a.username?.toLowerCase() === name.toLowerCase());
+      if (!u) throw fail("USERNAME_NOT_OCCUPIED");
+      return { _: "contacts.resolvedPeer", peer: peerTl("u" + String(u.id)), chats: [], users: [userTl(s, viewer, u)] };
+    },
+    "contacts.resolvePhone": effect ({ s, q, viewer }) => {
+      const u = Object.values(s.accounts).find((a) => a.phone && a.phone === digits(q.phone));
+      if (!u) throw fail("PHONE_NOT_OCCUPIED");
+      return { _: "contacts.resolvedPeer", peer: peerTl("u" + String(u.id)), chats: [], users: [userTl(s, viewer, u)] };
+    },
+    "contacts.search": effect ({ s, q, viewer }) => {
+      const term = String(q.q).trim().toLowerCase().replace(/^@/, "");
+      if (!term) throw fail("QUERY_TOO_SHORT");
+      const limit = Math.min(Math.max(Number(q.limit), 1), 100);
+      const me = s.accounts[String(viewer)];
+      const users = Object.values(s.accounts).filter((a) => a.id !== viewer && [a.username, a.first_name, a.last_name, `${a.first_name} ${a.last_name ?? ""}`].some((v) => v?.toLowerCase().startsWith(term))).slice(0, limit);
+      const chats = Object.values(s.chats).filter((c) => c.members.includes(viewer) && c.title.toLowerCase().includes(term));
+      const mine = [...users.filter((u) => me?.contacts.includes(u.id)).map((u) => "u" + String(u.id)), ...chats.map((c) => "c" + String(c.id))];
+      const others = users.filter((u) => !me?.contacts.includes(u.id)).map((u) => "u" + String(u.id));
+      return { _: "contacts.found", my_results: mine.map(peerTl), results: others.map(peerTl), ...refs(s, viewer, [...mine, ...others]) };
+    },
+    "contacts.getContacts": effect ({ s, viewer }) => {
+      const list = s.accounts[String(viewer)]?.contacts ?? [];
+      return { _: "contacts.contacts", contacts: list.map((id) => ({ _: "contact", user_id: id, mutual: s.accounts[String(id)]?.contacts.includes(viewer) === true })), saved_count: 0, users: refs(s, viewer, list.map((id) => "u" + String(id))).users };
+    },
+    "messages.getDialogs": effect ({ s, q, viewer }) => {
+      const all = Number(q.folder_id ?? 0) === 1 ? [] : dialogsOf(s, viewer);
+      const offsetId = Number(q.offset_id), offsetDate = Number(q.offset_date);
+      const after = all.filter((m) => (offsetId ? m.id < offsetId : !offsetDate || m.date < offsetDate));
+      const limit = Math.min(Math.max(Number(q.limit), 1), 100);
+      const tops = after.slice(0, limit);
+      return dialogsResult(s, viewer, tops, tops.length === all.length ? { _: "messages.dialogs" } : { _: "messages.dialogsSlice", count: all.length });
+    },
+    "messages.getPinnedDialogs": effect ({ s, viewer }) => ({ _: "messages.peerDialogs", dialogs: [], messages: [], chats: [], users: [], state: stateTl(s, box(s, viewer)) }),
+    "messages.getPeerDialogs": effect ({ s, q, viewer }) => {
+      const peers: string[] = [];
+      for (const p of q.peers as TlObject[]) peers.push(try peerOf(s, viewer, p.peer));
+      const tops = dialogsOf(s, viewer).filter((m) => peers.includes(m.peer));
+      return dialogsResult(s, viewer, tops, { _: "messages.peerDialogs", state: stateTl(s, box(s, viewer)) });
+    },
+    "messages.getHistory": effect ({ s, q, viewer }) => {
+      const peer = try peerOf(s, viewer, q.peer);
+      const list = Object.values(box(s, viewer).messages).filter((m) => m.peer === peer).sort((a, b) => b.id - a.id);
+      const result = page(list, q);
+      return messagesOf(s, viewer, result, result.length === list.length ? undefined : list.length);
+    },
+    "messages.search": effect ({ s, q, viewer }) => {
+      const peer = try peerOf(s, viewer, q.peer), term = String(q.q).toLowerCase();
+      const from = q.from_id ? try peerOf(s, viewer, q.from_id) : undefined;
+      const list = Object.values(box(s, viewer).messages).filter((m) => m.peer === peer && m.text.toLowerCase().includes(term) && (!from || "u" + String(m.from) === from)).sort((a, b) => b.id - a.id);
+      const result = page(list, q);
+      return messagesOf(s, viewer, result, result.length === list.length ? undefined : list.length);
+    },
+    "messages.searchGlobal": effect ({ s, q, viewer }) => {
+      const term = String(q.q).trim().toLowerCase();
+      if (!term) throw fail("SEARCH_QUERY_EMPTY");
+      const rate = Number(q.offset_rate), offsetId = Number(q.offset_id);
+      const list = Object.values(box(s, viewer).messages).filter((m) => m.text.toLowerCase().includes(term) && !q.broadcasts_only && (!q.users_only || m.peer.startsWith("u")) && (!q.groups_only || m.peer.startsWith("c")))
+        .sort((a, b) => b.date - a.date || b.id - a.id);
+      const result = list.filter((m) => !rate || m.date < rate || (m.date === rate && m.id < offsetId)).slice(0, Math.min(Math.max(Number(q.limit), 1), 100));
+      return messagesOf(s, viewer, result, result.length === list.length ? undefined : list.length, { next_rate: result.at(-1)?.date });
+    },
+    "messages.getMessages": effect ({ s, q, viewer }) => {
+      const b = box(s, viewer);
+      const ids = (q.id as TlObject[]).map((m) => (m._ === "inputMessageReplyTo" ? b.messages[String(m.id)]?.reply_to ?? 0 : m._ === "inputMessageID" ? Number(m.id) : 0));
+      const found = ids.flatMap((id) => (b.messages[String(id)] ? [b.messages[String(id)] as Msg] : []));
+      return { ...messagesOf(s, viewer, found), messages: ids.map((id) => (b.messages[String(id)] ? messageTl(s, viewer, b.messages[String(id)] as Msg) : { _: "messageEmpty", id })) };
+    },
+    "messages.getChats": effect ({ s, q, viewer }) => ({ _: "messages.chats", chats: (q.id as number[]).flatMap((id) => (s.chats[String(id)]?.members.includes(viewer) ? [chatTl(s.chats[String(id)] as Chat, viewer)] : [])) }),
+    "messages.sendMessage": effect (c) => {
+      const { s, q, viewer } = c;
+      const peer = try peerOf(s, viewer, q.peer), text = String(q.message);
+      if (!text.trim()) throw fail("MESSAGE_EMPTY");
+      if ([...text].length > 4096) throw fail("MESSAGE_TOO_LONG");
+      const b = box(s, viewer), random = String(q.random_id);
+      if (b.randoms.includes(random)) throw fail("RANDOM_ID_DUPLICATE");
+      b.randoms = [...b.randoms.slice(-99), random];
+      const reply = q.reply_to as TlObject | undefined;
+      const copies = post(s, viewer, peer, { text, entities: try entitiesOf(s, viewer, q.entities) }, reply?._ === "inputReplyToMessage" ? Number(reply.reply_to_msg_id) : undefined);
+      fanout(c, copies);
+      const own = copies.get(viewer) as Msg;
+      if (peer.startsWith("u") && peer !== "u" + String(viewer)) return { _: "updateShortSentMessage", out: true, id: own.id, pts: b.pts, pts_count: 1, date: own.date, entities: own.entities?.length ? messageTl(s, viewer, own).entities : undefined };
+      return updatesOf(s, viewer, [{ _: "updateMessageID", id: own.id, random_id: q.random_id }, { _: "updateNewMessage", message: messageTl(s, viewer, own), pts: b.pts, pts_count: 1 }], keysOf([own]));
+    },
+    "messages.editMessage": effect (c) => {
+      const { s, q, viewer } = c;
+      const peer = try peerOf(s, viewer, q.peer), msg = try ownMessage(s, c, peer, q.id);
+      if (!msg.out) throw fail("MESSAGE_AUTHOR_REQUIRED");
+      const text = q.message === undefined ? msg.text : String(q.message);
+      const entities = q.entities === undefined ? msg.entities : try entitiesOf(s, viewer, q.entities);
+      if (text === msg.text && JSON.stringify(entities ?? []) === JSON.stringify(msg.entities ?? [])) throw fail("MESSAGE_NOT_MODIFIED");
+      if (!text.trim() && !msg.media) throw fail("MESSAGE_EMPTY");
+      let own: TlObject = { _: "updates" };
+      for (const [user, b, copy] of copiesOf(s, msg.gid)) {
+        Object.assign(copy, { text, entities, edit_date: sec(s) });
+        change(b, "edit", [copy.id]);
+        const update = { _: "updateEditMessage", message: messageTl(s, user, copy), pts: b.pts, pts_count: 1 };
+        if (user === viewer) own = update;
+        push(c.ns, s, user, updatesOf(s, user, [update], keysOf([copy])), c.conn);
+      }
+      return updatesOf(s, viewer, [own], keysOf([msg]));
+    },
+    "messages.deleteMessages": effect (c) => {
+      const { s, q, viewer } = c;
+      const b = box(s, viewer), byUser = new Map<number, [Box, number[]]>();
+      for (const id of q.id as number[]) {
+        const m = b.messages[String(id)];
+        if (!m) continue;
+        for (const [user, other, copy] of q.revoke && (m.peer.startsWith("u") || m.out) ? copiesOf(s, m.gid) : [[viewer, b, m] as const]) {
+          const entry = byUser.get(user) ?? byUser.set(user, [other, []]).get(user);
+          entry?.[1].push(copy.id);
+        }
+      }
+      for (const [user, [other, ids]] of byUser) {
+        for (const id of ids) delete other.messages[String(id)];
+        change(other, "delete", ids);
+        push(c.ns, s, user, updatesOf(s, user, [{ _: "updateDeleteMessages", messages: ids, pts: other.pts, pts_count: ids.length }], []), c.conn);
+      }
+      return { _: "messages.affectedMessages", pts: b.pts, pts_count: byUser.get(viewer)?.[1].length ?? 0 };
+    },
+    "messages.sendReaction": effect (c) => {
+      const { s, q, viewer } = c;
+      const peer = try peerOf(s, viewer, q.peer), msg = try ownMessage(s, c, peer, q.msg_id);
+      const list = (q.reaction as TlObject[] | undefined)?.filter((r) => r._ !== "reactionEmpty") ?? [];
+      if (list.length > 1) throw fail("REACTIONS_TOO_MANY");
+      const emoji = list[0];
+      if (emoji && (emoji._ !== "reactionEmoji" || !REACTIONS.includes(String(emoji.emoticon)))) throw fail("REACTION_INVALID");
+      const map = (s.reactions[String(msg.gid)] ??= {});
+      for (const users of Object.values(map)) users.splice(users.indexOf(viewer) >>> 0, users.includes(viewer) ? 1 : 0);
+      if (emoji) (map[String(emoji.emoticon)] ??= []).push(viewer);
+      let own: TlObject = { _: "updates" };
+      for (const [user, , copy] of copiesOf(s, msg.gid)) {
+        const update = { _: "updateMessageReactions", peer: peerTl(copy.peer), msg_id: copy.id, reactions: reactionsTl(map, user) };
+        if (user === viewer) own = update;
+        push(c.ns, s, user, updatesOf(s, user, [update], [copy.peer]), c.conn);
+      }
+      return updatesOf(s, viewer, [own], [peer]);
+    },
+    "messages.readHistory": effect (c) => {
+      const { s, q, viewer } = c;
+      const peer = try peerOf(s, viewer, q.peer), b = box(s, viewer);
+      const inbound = Object.values(b.messages).filter((m) => m.peer === peer);
+      const top = Math.max(0, ...inbound.map((m) => m.id));
+      const max = Math.max(b.read_in[peer] ?? 0, Math.min(Number(q.max_id) || top, top));
+      b.read_in[peer] = max;
+      change(b, "read_in", [], { peer, max });
+      push(c.ns, s, viewer, updatesOf(s, viewer, [{ _: "updateReadHistoryInbox", peer: peerTl(peer), max_id: max, still_unread_count: unread(b, peer), pts: b.pts, pts_count: 1 }], [peer]), c.conn);
+      const lastGid = Math.max(0, ...inbound.filter((m) => m.id <= max).map((m) => m.gid));
+      if (peer.startsWith("u") && peer !== "u" + String(viewer)) {
+        const other = Number(peer.slice(1)), ob = box(s, other), back = "u" + String(viewer);
+        const outMax = Math.max(0, ...Object.values(ob.messages).filter((m) => m.peer === back && m.out && m.gid <= lastGid).map((m) => m.id));
+        if (outMax > (ob.read_out[back] ?? 0)) {
+          ob.read_out[back] = outMax;
+          change(ob, "read_out", [], { peer: back, max: outMax });
+          push(c.ns, s, other, updatesOf(s, other, [{ _: "updateReadHistoryOutbox", peer: peerTl(back), max_id: outMax, pts: ob.pts, pts_count: 1 }], [back]));
+        }
+      }
+      return { _: "messages.affectedMessages", pts: b.pts, pts_count: 1 };
+    },
+    "messages.requestWebView": effect ({ s, q, viewer }) => {
+      try peerOf(s, viewer, q.peer);
+      const bot = s.accounts[(try peerOf(s, viewer, q.bot)).slice(1)];
+      if (!bot?.bot) throw fail("BOT_INVALID");
+      const url = typeof q.url === "string" ? q.url : "";
+      if (!/^https?:\/\/[^\s#]+$/.test(url)) throw fail("URL_INVALID");
+      const me = s.accounts[String(viewer)] as Account;
+      const { queryId, data } = webAppData(bot.token ?? "", {
+        user: JSON.stringify({ id: me.id, first_name: me.first_name, last_name: me.last_name, username: me.username, language_code: "en", allows_write_to_pm: true }), auth_date: String(sec(s)),
+        ...(q.start_param ? { start_param: String(q.start_param) } : {}),
+      });
+      const theme = q.theme_params as TlObject | undefined;
+      const fragment = new URLSearchParams({ tgWebAppData: data.toString(), tgWebAppVersion: "9.1", tgWebAppPlatform: String(q.platform), ...(theme ? { tgWebAppThemeParams: String(theme.data) } : {}) });
+      return { _: "webViewResultUrl", query_id: queryId, url: url + "#" + fragment.toString() };
+    },
+    "messages.getBotCallbackAnswer": effect (c) => {
+      const { s, q, viewer } = c;
+      const msg = try ownMessage(s, c, try peerOf(s, viewer, q.peer), q.msg_id);
+      const data = isBytes(q.data) ? fromUtf8(q.data) : undefined;
+      const button = msg.markup?.flat().find((b) => b.callback !== undefined && b.callback === data);
+      if (!button || data === undefined) throw fail("DATA_INVALID");
+      s.callbacks.push({ user: viewer, bot: msg.from, msg_id: msg.id, data, date: sec(s) });
+      return { _: "messages.botCallbackAnswer", message: `${button.text} selected`, cache_time: 0 };
+    },
+    "account.getNotifySettings": effect ({ s, q, viewer }) => notifyTl(box(s, viewer).notify[try notifyKey(s, viewer, q.peer as TlObject)]),
+    "account.updateNotifySettings": effect (c) => {
+      const { s, q, viewer } = c;
+      const key = try notifyKey(s, viewer, q.peer as TlObject), input = q.settings as TlObject;
+      const next: Notify = Object.fromEntries(Object.entries({ show_previews: input.show_previews, silent: input.silent, mute_until: input.mute_until }).filter(([, v]) => v !== undefined));
+      box(s, viewer).notify[key] = next;
+      push(c.ns, s, viewer, updatesOf(s, viewer, [{ _: "updateNotifySettings", peer: notifyPeerTl(key), notify_settings: notifyTl(next) }], []), c.conn);
+      return true;
+    },
+    "account.updateStatus": effect () => true,
+    "updates.getState": effect ({ s, viewer }) => stateTl(s, box(s, viewer)),
+    "updates.getDifference": effect ({ s, q, viewer }) => {
+      const b = box(s, viewer), from = Number(q.pts);
+      if (from >= b.pts) return { _: "updates.differenceEmpty", date: sec(s), seq: 0 };
+      const changes = b.log.filter((ch) => ch.pts > from);
+      const fresh = changes.filter((ch) => ch.kind === "new").flatMap((ch) => (b.messages[String(ch.ids[0])] ? [b.messages[String(ch.ids[0])] as Msg] : []));
+      const other = changes.flatMap((ch): TlObject[] => {
+        const m = b.messages[String(ch.ids[0])];
+        if (ch.kind === "edit") return m ? [{ _: "updateEditMessage", message: messageTl(s, viewer, m), pts: ch.pts, pts_count: ch.count }] : [];
+        if (ch.kind === "delete") return [{ _: "updateDeleteMessages", messages: ch.ids, pts: ch.pts, pts_count: ch.count }];
+        if (ch.kind === "read_in") return [{ _: "updateReadHistoryInbox", peer: peerTl(ch.peer ?? ""), max_id: ch.max ?? 0, still_unread_count: unread(b, ch.peer), pts: ch.pts, pts_count: ch.count }];
+        if (ch.kind === "read_out") return [{ _: "updateReadHistoryOutbox", peer: peerTl(ch.peer ?? ""), max_id: ch.max ?? 0, pts: ch.pts, pts_count: ch.count }];
+        return [];
+      });
+      return { _: "updates.difference", new_messages: fresh.map((m) => messageTl(s, viewer, m)), new_encrypted_messages: [], other_updates: other, ...refs(s, viewer, [...keysOf(fresh), ...changes.flatMap((ch) => (ch.peer ? [ch.peer] : []))]), state: stateTl(s, b) };
+    },
+    "upload.getFile": effect ({ s, q }) => {
+      const offset = Number(q.offset), limit = Number(q.limit), MB = 1048576;
+      if (!(limit > 0 && limit <= MB && limit % 1024 === 0) || (!q.precise && (MB % limit !== 0 || Math.floor(offset / MB) !== Math.floor((offset + limit - 1) / MB)))) throw fail("LIMIT_INVALID");
+      if (offset < 0 || offset % 1024 !== 0) throw fail("OFFSET_INVALID");
+      const location = q.location as TlObject;
+      const file = ["inputDocumentFileLocation", "inputPhotoFileLocation"].includes(location._) ? s.files[String(location.id)] : undefined;
+      if (!file || long(file.hash) !== location.access_hash || (file.kind === "photo") !== (location._ === "inputPhotoFileLocation")) throw fail("LOCATION_INVALID");
+      if (!sameBytes(location.file_reference, fromHex(file.reference))) throw fail("FILE_REFERENCE_EXPIRED");
+      return { _: "upload.file", type: { _: file.kind === "photo" ? "storage.fileJpeg" : "storage.filePartial" }, mtime: file.date, bytes: fromBase64(file.data).subarray(offset, offset + limit) };
+    },
+  };
+
+  const dispatch = effect (ns: string, s: State, conn: MtConnection, q: TlObject) => {
+    const key = conn.keyId ? s.keys[conn.keyId] : undefined;
+    const handler = methods[q._];
+    if (!key) throw fail("AUTH_KEY_UNREGISTERED", 401);
+    if (conn.client) key.device = { model: String(conn.client.device_model), system: String(conn.client.system_version), app: String(conn.client.app_version), api_id: Number(conn.client.api_id) };
+    if (!handler) throw fail("INPUT_METHOD_INVALID");
+    if (!OPEN.has(q._) && key.user === undefined) throw fail(key.pending === undefined ? "AUTH_KEY_UNREGISTERED" : "SESSION_PASSWORD_NEEDED", 401);
+    return try handler({ s, ns, conn, key, q, viewer: key.user ?? 0 });
+  };
+
+  const hostFor = (ns: string, state: () => State): MtprotoHost => hosts.get(ns) ?? hosts.set(ns, {
+    seed: SEED,
+    layer: LAYER,
+    now: () => fixtureTime(state()),
+    key: (id) => state().keys[id],
+    saveKey: (id, record) => { state().keys[id] = record; },
+    dropKey: (id) => { delete state().keys[id]; },
+    call: (conn, q) => settle(dispatch(ns, state(), conn, q)),
+  }).get(ns) as MtprotoHost;
+  const open = (ns: string, state: () => State, write: (bytes: Uint8Array) => void, close: () => void) => {
+    const conns = live.get(ns) ?? live.set(ns, new Set()).get(ns) ?? new Set<MtConnection>();
+    const conn: MtConnection = openConnection(hostFor(ns, state), schema, write, () => {
+      conns.delete(conn);
+      close();
+    });
+    conns.add(conn);
+    return conn;
+  };
+
+  async function control(req: ParsedRequest, res: ServerResponse, s: State, ns: string): Promise<boolean> {
+    if (handleClockControl(req, res, s)) return true;
+    const body = asRecord(req.body) ?? {};
+    const refuse = (error: string) => sendJson(res, 400, { ok: false, error });
+    if (req.method === "POST" && req.pathname === "/__control/message") {
+      const from = lookup(s, body.from), to = body.chat === undefined ? lookup(s, body.to) : undefined, chat = s.chats[String(body.chat)];
+      const text = asString(body.text) ?? "";
+      if (!from) return refuse("unknown from"), true;
+      if (!to && !chat?.members.includes(from.id)) return refuse("unknown to or chat"), true;
+      if (!text.trim()) return refuse("text is empty"), true;
+      const copies = post(s, from.id, to ? "u" + String(to.id) : "c" + String(chat?.id), { text });
+      fanout({ s, ns }, copies);
+      return sendJson(res, 200, { ok: true, messages: Object.fromEntries([...copies].map(([user, m]) => [String(user), m.id])) }), true;
+    }
+    if (req.method === "POST" && req.pathname === "/__control/login_token") {
+      const user = lookup(s, body.user), token = fromBase64Url(String(body.token ?? "").replace(/^tg:\/\/login\?token=/, ""));
+      if (!user) return refuse("unknown user"), true;
+      const accepted = runSync(Effect.catch(acceptToken(ns, s, token, user.id), (cause) => succeed(cause)));
+      if (accepted instanceof RpcError) return refuse(accepted.message), true;
+      return sendJson(res, 200, { ok: true, authorization: { device_model: accepted.device_model } }), true;
+    }
+    return false;
+  }
+
+  const inner = await createFixtureServer<State>({
+    options: { ...options, host: "127.0.0.1", port: 0 },
+    createInitial: seed,
+    serializeState: (s) => ({ ...s, keys: Object.fromEntries(Object.entries(s.keys).map(([id, key]) => [id, Object.fromEntries(Object.entries(key).filter(([field]) => !["key", "salt", "login"].includes(field)))])) }),
+    deserializeState: (raw) => ({ ...(raw as State), keys: {} }),
+    onControl: (req, res, ctx) => control(req, res, ctx.getState(), ctx.namespace),
+    onRequest: (req, res) => {
+      if (req.method === "GET" && req.pathname === "/mtproto/server-key.pem") return sendBytes(res, 200, utf8(telegramServerKey().pem), "application/x-pem-file");
+      sendJson(res, 404, { ok: false, error: "MTProto speaks over TCP and WebSocket /apiws on this port" });
+    },
+    onUpgrade: (req, socket, head, ctx) => {
+      const path = new URL(req.url ?? "/", "http://127.0.0.1").pathname;
+      if (path !== "/apiws" && path !== "/apiws_test") return void socket.destroy();
+      if (!localOrigin(req.headers.origin)) return void socket.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n");
+      const protocol = String(req.headers["sec-websocket-protocol"] ?? "").split(",").map((p) => p.trim()).includes("binary") ? "binary" : undefined;
+      let conn: MtConnection | undefined;
+      const ws = acceptWebSocket(req, socket, { head, ...(protocol ? { protocol } : {}), onBinary: (data) => conn?.feed(data), onClose: () => conn?.close() });
+      conn = open(ctx.namespace, () => ctx.getState(ctx.namespace), (bytes) => ws.sendBinary(bytes), () => { if (ws.isOpen) ws.close(1000, ""); });
+    },
+  });
+  const server = await serveMtproto(inner, options.host ?? "127.0.0.1", options.port ?? 0, (write, close) => {
+    const ns = inner.defaultNamespace;
+    const conn = open(ns, () => inner.getState(ns), write, close);
+    return { feed: (chunk) => conn.feed(chunk), end: () => conn.close() };
+  });
+  port = server.port;
+  return server;
+}
