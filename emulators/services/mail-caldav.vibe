@@ -3,7 +3,7 @@ import { sendBytes, type ParsedRequest } from "vibestack/emulate";
 import { calendarObject, crlf, LIMITS, signIn, type Calendar, type CalendarObject, type Namespaces } from "./mail-store.vibe";
 import { byteLength, decode, utf8 } from "./mail.host.ts";
 import { decoded, now } from "./mail.vibe";
-import { icalDate, icalRule, icalUtc, icalWall, ianaZone, occurrences, toInstant } from "./recurrence.vibe";
+import { icalDate, icalRule, icalUtc, icalWall, ianaZone, LAST, occurrences, toInstant } from "./recurrence.vibe";
 
 interface XmlNode {
   ns: string;
@@ -178,6 +178,8 @@ function instantOf(params: Record<string, string>, value: string): number | unde
   return parsed.utc || parsed.date || !params.TZID ? parsed.wall : toInstant(parsed.wall, ianaZone(params.TZID));
 }
 
+const ending = (at: number, span: number) => Math.max(at, Math.min(at + span, LAST));
+
 function rdate(params: Record<string, string>, value: string): { at: number; span?: number }[] {
   const [first = "", second] = value.split("/");
   const at = instantOf(params, first);
@@ -185,7 +187,7 @@ function rdate(params: Record<string, string>, value: string): { at: number; spa
   if (second === undefined) return [{ at }];
   const end = icalWall(second) ? instantOf(params, second) : undefined;
   const span = end === undefined ? durationMs(second) : end - at;
-  return span === undefined ? [] : [{ at, span: Math.max(0, span) }];
+  return span === undefined ? [] : [{ at, span: ending(at, span) - at }];
 }
 
 function durationMs(text: string): number | undefined {
@@ -204,7 +206,7 @@ function timing(event: Vevent) {
   const until = end ? instantOf(end.params, end.value) : undefined;
   const duration = until !== undefined ? until - at : durationMs(event.props.get("DURATION")?.value ?? "") ?? (parsed.date ? DAY : 0);
   const zone = start.params.TZID && !parsed.utc ? ianaZone(start.params.TZID) : "UTC";
-  return { at, wall: parsed.wall, duration: Math.max(0, duration), date: parsed.date, zone };
+  return { at, wall: parsed.wall, duration: ending(at, duration) - at, date: parsed.date, zone };
 }
 
 const hits = (at: number, duration: number, from: number, to: number) => at < to && (at + duration > from || at >= from);
@@ -228,7 +230,7 @@ function instances(events: readonly Vevent[], from: number, to: number, max: num
       const generated = rule ? occurrences(time.wall, Math.max(time.duration, 1), time.zone, rule, from, to, max + excluded.size + 1).map((w) => toInstant(w, time.zone)) : [time.at];
       const starts = new Map<number, number>([...generated.map((at): [number, number] => [at, time.duration]), ...master.rdates.map((r): [number, number] => [r.at, r.span ?? time.duration])]);
       for (const [at, duration] of [...starts].sort(([a], [b]) => a - b)) {
-        if (!excluded.has(at) && hits(at, duration, from, to)) out.push({ event: master, start: at, end: at + duration, date: time.date, recurrence: at });
+        if (!excluded.has(at) && hits(at, duration, from, to)) out.push({ event: master, start: at, end: ending(at, duration), date: time.date, recurrence: at });
       }
     }
   }
@@ -319,6 +321,7 @@ function validEvents(text: string): { uid: string } | string {
   if (uids.size !== 1 || !uid || events.some((e) => !e.props.has("DTSTART") || instantOf(e.props.get("DTSTART")?.params ?? {}, e.props.get("DTSTART")?.value ?? "") === undefined)) {
     return "valid-calendar-object-resource";
   }
+  if (events.some((e) => e.props.has("RRULE") && !icalRule(e.props.get("RRULE")?.value ?? "", "UTC"))) return "valid-calendar-data";
   return { uid };
 }
 
@@ -399,6 +402,28 @@ export function handleCalDav(req: ParsedRequest, res: ServerResponse, spaces: Na
     xml(207, multistatus(rows.map(([href, props]) => propResponse(href, props, requested)).join("")));
     return true;
   }
+  if (req.method === "REPORT" && area === "calendars" && (parts.length === 3 || parts.length === 4) && body && nodeKey(body) === key(C, "free-busy-query")) {
+    const depth = (req.headers.depth ?? "0").toLowerCase();
+    const scope = parts.length === 4 ? calendar && [calendar] : depth === "0" ? [] : user.calendars;
+    const ranges = body.children.filter((c) => nodeKey(c) === key(C, "time-range"));
+    const [start, end] = [ranges[0]?.attrs.start, ranges[0]?.attrs.end];
+    const [from, to] = [start === undefined ? -Infinity : icalWall(start), end === undefined ? Infinity : icalWall(end)];
+    const bound = (edge: typeof from) => (typeof edge === "number" ? edge : edge?.utc ? edge.wall : undefined);
+    const [lower, upper] = [bound(from), bound(to)];
+    if (!scope) send(404, "Not Found\n");
+    else if (!["0", "1", "infinity"].includes(depth)) send(400, "Bad Request\n");
+    else if (ranges.length !== 1 || (start === undefined && end === undefined) || lower === undefined || upper === undefined || upper <= lower) xml(400, xmlError("<c:valid-filter/>"));
+    else {
+      const list: Instance[] = [];
+      for (const o of scope.flatMap((c) => c.objects)) {
+        if (list.length > EXPANSION_LIMIT) break;
+        list.push(...instances(parseIcs(o.ics)?.events ?? [], lower, upper, EXPANSION_LIMIT - list.length));
+      }
+      if (list.length > EXPANSION_LIMIT) xml(403, xmlError("<d:number-of-matches-within-limits/>"));
+      else send(200, freeBusy(list, lower, upper), "text/calendar; charset=utf-8");
+    }
+    return true;
+  }
   if (area !== "calendars" || parts.length < 4) {
     send(405, "Method Not Allowed\n", "text/plain; charset=utf-8", { allow: "PROPFIND" });
     return true;
@@ -467,25 +492,6 @@ export function handleCalDav(req: ParsedRequest, res: ServerResponse, spaces: Na
       const data = requested?.includes(DATA) ? render(o) : o.ics;
       return data === undefined ? undefined : propResponse(objectHref(calendar, o), objectProps(o, data), requested);
     };
-    if (report === key(C, "free-busy-query")) {
-      const ranges = body?.children.filter((c) => nodeKey(c) === key(C, "time-range")) ?? [];
-      const [start, end] = [ranges[0]?.attrs.start, ranges[0]?.attrs.end];
-      const [from, to] = [start === undefined ? -Infinity : icalWall(start), end === undefined ? Infinity : icalWall(end)];
-      const bound = (edge: typeof from) => (typeof edge === "number" ? edge : edge?.utc ? edge.wall : undefined);
-      const [lower, upper] = [bound(from), bound(to)];
-      if (ranges.length !== 1 || (start === undefined && end === undefined) || lower === undefined || upper === undefined || upper <= lower) {
-        xml(400, xmlError("<c:valid-filter/>"));
-        return true;
-      }
-      const list: Instance[] = [];
-      for (const o of calendar.objects) {
-        if (list.length > EXPANSION_LIMIT) break;
-        list.push(...instances(parseIcs(o.ics)?.events ?? [], lower, upper, EXPANSION_LIMIT - list.length));
-      }
-      if (list.length > EXPANSION_LIMIT) tooMany();
-      else send(200, freeBusy(list, lower, upper), "text/calendar; charset=utf-8");
-      return true;
-    }
     if (report === key(C, "calendar-query")) {
       const range = descendants(body, "time-range")[0];
       const limit = (value: string | undefined, fallback: number) => {

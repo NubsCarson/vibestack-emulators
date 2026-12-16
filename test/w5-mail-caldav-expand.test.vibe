@@ -112,3 +112,81 @@ it.live("a CalDAV calendar expands recurring events, limits overridden instances
   try assert((try dav(team, "REPORT", `<c:free-busy-query ${C}>${range("19900101T000000Z", "20900101T000000Z")}</c:free-busy-query>`)).status, (actual) => expect(actual).toBe(403))
   try assert((try report(`<c:calendar-data><c:expand start="20270104T000000Z" end="20270105T000000Z"/></c:calendar-data>`, range("20270104T000000Z", "20270105T000000Z"))).status, (actual) => expect(actual).toBe(207))
 }), 60000)
+
+it.live("a CalDAV calendar expands every instance of long and sub-daily series, bounds huge durations and answers free-busy across the calendar home", () => scoped(effect {
+  const server = try provider("mail-server")
+  const auth = "Basic " + toText(toBytes("casey.morgan@example.com:sim-mail-app-password"), "base64")
+  const dav = effect (path: string, method: string, body?: string, headers: Record<string, string> = {}) => {
+    const response = try http(server.origin + path, { method, headers: { authorization: auth, "content-type": "application/xml; charset=utf-8", ...headers }, ...(body === undefined ? {} : { body }) })
+    return { status: response.status, type: response.headers.get("content-type") ?? "", text: try readText(response) }
+  }
+  const home = "/dav/calendars/casey.morgan@example.com/"
+  const put = effect (path: string, lines: string[]) => try dav(home + path, "PUT", ics(lines), { "content-type": "text/calendar; charset=utf-8" })
+  const expand = (calendar: string, start: string, end: string) => dav(home + calendar, "REPORT", `<c:calendar-query ${C}><d:prop><c:calendar-data><c:expand start="${start}" end="${end}"/></c:calendar-data></d:prop><c:filter><c:comp-filter name="VCALENDAR"><c:comp-filter name="VEVENT"><c:time-range start="${start}" end="${end}"/></c:comp-filter></c:comp-filter></c:filter></c:calendar-query>`, { depth: "1" })
+  const busy = (path: string, range: string, depth = "1") => dav(path, "REPORT", `<c:free-busy-query ${C}><c:time-range ${range}/></c:free-busy-query>`, { depth })
+  const lines = (text: string) => text.split("\r\n").filter((line) => line.startsWith("FREEBUSY"))
+  for (const name of ["endless/", "count/", "rules/", "edge/"]) try assert((try dav(home + name, "MKCALENDAR")).status, (actual) => expect(actual).toBe(201))
+
+  try assert((try put("endless/inf.ics", event("inf@example.com", ["DTSTART:20270101T090000Z", "DTEND:20270101T100000Z", "RRULE:FREQ=DAILY", "SUMMARY:Every day"]))).status, (actual) => expect(actual).toBe(201))
+  const twenty = try expand("endless/", "20270101T000000Z", "20470101T000000Z")
+  const days = vevents(calendarData(twenty.text, home + "endless/inf.ics"))
+  try Effect.try(() => expect([twenty.status, days.length, field(days[0] ?? "", "DTSTART"), field(days.at(-1) ?? "", "DTSTART")]).toEqual([207, 7305, "20270101T090000Z", "20461231T090000Z"]))
+  const thirty = try expand("endless/", "20270101T000000Z", "20570101T000000Z")
+  try Effect.try(() => expect([thirty.status, thirty.text.includes("<d:number-of-matches-within-limits/>")]).toEqual([403, true]))
+  const open = try busy(home + "endless/", `start="20270101T000000Z"`)
+  try Effect.try(() => expect([open.status, open.text.includes("<d:number-of-matches-within-limits/>")]).toEqual([403, true]))
+  const decades = try busy(home + "endless/", `start="20270101T000000Z" end="20470101T000000Z"`)
+  try Effect.try(() => expect([decades.status, lines(decades.text).length, lines(decades.text).at(-1)]).toEqual([200, 7305, "FREEBUSY:20461231T090000Z/20461231T100000Z"]))
+
+  try assert((try put("count/counted.ics", event("counted@example.com", ["DTSTART:20300101T090000Z", "DTEND:20300101T093000Z", "RRULE:FREQ=DAILY;COUNT=6000"]))).status, (actual) => expect(actual).toBe(201))
+  const counted = vevents(calendarData((try expand("count/", "20300101T000000Z", "20470101T000000Z")).text, home + "count/counted.ics"))
+  try Effect.try(() => expect([counted.length, field(counted.at(-1) ?? "", "RECURRENCE-ID")]).toEqual([6000, "20460605T090000Z"]))
+
+  const series = [
+    ["hourly", "DTSTART:20270301T090000Z", "DTEND:20270301T093000Z", "RRULE:FREQ=HOURLY;COUNT=5"],
+    ["bymonthday", "DTSTART:20270101T090000Z", "DTEND:20270101T100000Z", "RRULE:FREQ=MONTHLY;BYMONTHDAY=1,15;COUNT=6"],
+    ["lastweekday", "DTSTART:20270129T170000Z", "DTEND:20270129T173000Z", "RRULE:FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1;COUNT=3"],
+    ["twice", "DTSTART:20270301T090000Z", "DTEND:20270301T093000Z", "RRULE:FREQ=DAILY;BYHOUR=9,15;COUNT=4"],
+  ]
+  for (const [name = "", ...props] of series) try assert((try put(`rules/${name}.ics`, event(`${name}@example.com`, props))).status, (actual) => expect(actual).toBe(201))
+  const rules = try expand("rules/", "20270101T000000Z", "20270401T000000Z")
+  try Effect.try(() => expect(rules.text).not.toContain("RRULE"))
+  const starts = (name: string) => vevents(calendarData(rules.text, `${home}rules/${name}.ics`)).map((block) => [field(block, "RECURRENCE-ID"), field(block, "DTEND")])
+  try Effect.try(() => expect(starts("hourly")).toEqual([["20270301T090000Z", "20270301T093000Z"], ["20270301T100000Z", "20270301T103000Z"], ["20270301T110000Z", "20270301T113000Z"],
+    ["20270301T120000Z", "20270301T123000Z"], ["20270301T130000Z", "20270301T133000Z"]]))
+  try Effect.try(() => expect(starts("bymonthday").map(([id]) => id)).toEqual(["20270101T090000Z", "20270115T090000Z", "20270201T090000Z", "20270215T090000Z", "20270301T090000Z", "20270315T090000Z"]))
+  try Effect.try(() => expect(starts("lastweekday").map(([id]) => id)).toEqual(["20270129T170000Z", "20270226T170000Z", "20270331T170000Z"]))
+  try Effect.try(() => expect(starts("twice").map(([id]) => id)).toEqual(["20270301T090000Z", "20270301T150000Z", "20270302T090000Z", "20270302T150000Z"]))
+  const third = try dav(home + "rules/", "REPORT", `<c:calendar-query ${C}><d:prop><d:getetag/></d:prop><c:filter><c:comp-filter name="VCALENDAR"><c:comp-filter name="VEVENT"><c:time-range start="20270301T110000Z" end="20270301T113000Z"/></c:comp-filter></c:comp-filter></c:filter></c:calendar-query>`, { depth: "1" })
+  try Effect.try(() => expect([third.text.includes(`${home}rules/hourly.ics`), third.text.includes(`${home}rules/twice.ics`)]).toEqual([true, false]))
+  try assert((try busy(home + "rules/", `start="20270301T000000Z" end="20270302T000000Z"`)).text, (actual) => expect(lines(actual)).toEqual([
+    "FREEBUSY:20270301T090000Z/20270301T103000Z", "FREEBUSY:20270301T110000Z/20270301T113000Z", "FREEBUSY:20270301T120000Z/20270301T123000Z",
+    "FREEBUSY:20270301T130000Z/20270301T133000Z", "FREEBUSY:20270301T150000Z/20270301T153000Z",
+  ]))
+  for (const rule of ["FREQ=YEARLY;BYWEEKNO=20", "FREQ=FORTNIGHTLY", "FREQ=WEEKLY;BYMONTHDAY=1", "FREQ=DAILY;BYDAY=1MO", "FREQ=MONTHLY;BYMONTHDAY=1,32"]) {
+    const refused = try put("rules/refused.ics", event("refused@example.com", ["DTSTART:20270301T090000Z", `RRULE:${rule}`]))
+    try Effect.try(() => expect([refused.status, refused.text.includes("<c:valid-calendar-data/>")]).toEqual([403, true]))
+  }
+  try assert((try dav(home + "rules/refused.ics", "GET")).status, (actual) => expect(actual).toBe(404))
+
+  const window = `start="20270302T000000Z" end="20270303T000000Z"`
+  for (const depth of ["1", "infinity"]) {
+    const all = try busy(home, window, depth)
+    try Effect.try(() => expect([all.status, all.type, lines(all.text)]).toEqual([200, "text/calendar; charset=utf-8", ["FREEBUSY:20270302T090000Z/20270302T100000Z", "FREEBUSY:20270302T150000Z/20270302T153000Z"]]))
+  }
+  try assert((try busy(home + "rules/", window)).text, (actual) => expect(lines(actual)).toEqual(["FREEBUSY:20270302T090000Z/20270302T093000Z", "FREEBUSY:20270302T150000Z/20270302T153000Z"]))
+  const shallow = try busy(home, window, "0")
+  try Effect.try(() => expect([shallow.status, shallow.text.includes("BEGIN:VFREEBUSY"), lines(shallow.text)]).toEqual([200, true, []]))
+  try assert((try busy(home, window, "2")).status, (actual) => expect(actual).toBe(400))
+  try assert((try busy(home + "missing/", window)).status, (actual) => expect(actual).toBe(404))
+
+  try assert((try put("edge/big.ics", event("big@example.com", ["DTSTART:20270101T090000Z", "DTEND:20270101T100000Z", "RDATE;VALUE=PERIOD:20270102T090000Z/P99999999999W"]))).status, (actual) => expect(actual).toBe(201))
+  try assert((try put("edge/big2.ics", event("big2@example.com", ["DTSTART:20270101T090000Z", "DURATION:P99999999999W"]))).status, (actual) => expect(actual).toBe(201))
+  const huge = try expand("edge/", "20270101T000000Z", "20270401T000000Z")
+  try Effect.try(() => expect(huge.status).toBe(207))
+  try Effect.try(() => expect(vevents(calendarData(huge.text, home + "edge/big.ics")).map((block) => [field(block, "RECURRENCE-ID"), field(block, "DTSTART"), field(block, "DTEND")])).toEqual([
+    ["20270101T090000Z", "20270101T090000Z", "20270101T100000Z"], ["20270102T090000Z", "20270102T090000Z", "99991231T235959Z"],
+  ]))
+  const forever = try busy(home + "edge/", `start="20270101T000000Z"`)
+  try Effect.try(() => expect([forever.status, forever.text.includes("DTEND:"), lines(forever.text)]).toEqual([200, false, ["FREEBUSY:20270101T090000Z/99991231T235959Z"]]))
+}), 120000)
