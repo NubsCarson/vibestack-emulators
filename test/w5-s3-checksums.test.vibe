@@ -1,0 +1,262 @@
+// spec/index.md, "Story: Enter a simulation"
+import { expect, it } from "@effect/vitest"
+import { assert } from "./journeys.vibe"
+import { digest } from "./journeys.host.ts"
+import { s3, type Reply } from "./cloud-infra.host.ts"
+import { base64, byteLength, composite, crc32, crc32c, crc64nvme, hex, sha256 } from "./w5-s3-checksums.host.ts"
+import { startProvider } from "../emulators/providers.vibe"
+
+const codes = (reply: Reply) => [...reply.text.matchAll(/<Code>([^<]*)<\/Code>/g)].map(m => m[1])
+const keysOf = (reply: Reply) => [...reply.text.matchAll(/<Key>([^<]*)<\/Key>/g)].map(m => m[1])
+const md5 = (body: string) => ({ "content-md5": digest("md5", body, "base64") })
+
+it.live("S3 verifies CRC32C and CRC64NVME checksums on PutObject, UploadPart and DeleteObjects and returns a stored CRC64NVME in checksum mode", () => effect {
+  const server = try tryPromise(() => startProvider("s3"))
+  const { origin } = server
+  try ensuring(effect {
+    const ns = "s3-crc-checksums"
+    const call = (method: string, path: string, body = "", headers: Record<string, string> = {}) => tryPromise(() => s3(origin, { method, path, body, headers, ns }))
+    const nine = "123456789"
+    const c32 = base64(crc32c(nine))
+    const c64 = base64(crc64nvme(nine))
+    try Effect.try(() => expect([hex(crc32c(nine)), hex(crc64nvme(nine))]).toEqual(["e3069283", "ae8b14860a799888"]))
+    try assert(try call("PUT", "/sums"), (actual) => expect(actual.status).toBe(200))
+
+    const put = try call("PUT", "/sums/nine.txt", nine, { "x-amz-checksum-crc32c": c32 })
+    try Effect.try(() => expect([put.status, put.headers["x-amz-checksum-crc32c"]]).toEqual([200, "4waSgw=="]))
+    const wrong32 = try call("PUT", "/sums/wrong.txt", nine, { "x-amz-checksum-crc32c": base64(crc32c("12345678")) })
+    try Effect.try(() => {
+      expect([wrong32.status, codes(wrong32)]).toEqual([400, ["BadDigest"]])
+      expect(wrong32.text).toContain("The CRC32C you specified did not match the calculated checksum.")
+    })
+    try assert(try call("GET", "/sums/wrong.txt"), (actual) => expect(codes(actual)).toEqual(["NoSuchKey"]))
+
+    const nvme = try call("PUT", "/sums/nvme.txt", nine, { "x-amz-checksum-crc64nvme": c64 })
+    try Effect.try(() => expect([nvme.status, nvme.headers["x-amz-checksum-crc64nvme"]]).toEqual([200, "rosUhgp5mIg="]))
+    const wrong64 = try call("PUT", "/sums/nvme.txt", "123456780", { "x-amz-checksum-crc64nvme": c64 })
+    try Effect.try(() => {
+      expect([wrong64.status, codes(wrong64)]).toEqual([400, ["BadDigest"]])
+      expect(wrong64.text).toContain("The CRC64NVME you specified did not match the calculated checksum.")
+    })
+    const checked = try call("GET", "/sums/nvme.txt", "", { "x-amz-checksum-mode": "ENABLED" })
+    try Effect.try(() => expect([checked.status, checked.text, checked.headers["x-amz-checksum-crc64nvme"]]).toEqual([200, nine, c64]))
+    try assert(try call("GET", "/sums/nvme.txt"), (actual) => expect([actual.text, actual.headers["x-amz-checksum-crc64nvme"]]).toEqual([nine, undefined]))
+    try assert(try call("HEAD", "/sums/nvme.txt", "", { "x-amz-checksum-mode": "ENABLED" }), (actual) => expect(actual.headers["x-amz-checksum-crc64nvme"]).toBe(c64))
+
+    const started = try call("POST", "/sums/parts.bin?uploads")
+    const uploadId = /<UploadId>([^<]+)<\/UploadId>/.exec(started.text)?.[1] ?? ""
+    const part = try call("PUT", `/sums/parts.bin?partNumber=1&uploadId=${uploadId}`, nine, { "x-amz-checksum-crc32c": c32 })
+    try Effect.try(() => expect([part.status, part.headers["x-amz-checksum-crc32c"]]).toEqual([200, c32]))
+    const badPart = try call("PUT", `/sums/parts.bin?partNumber=2&uploadId=${uploadId}`, nine, { "x-amz-checksum-crc64nvme": base64(crc64nvme("987654321")) })
+    try Effect.try(() => expect([badPart.status, codes(badPart)]).toEqual([400, ["BadDigest"]]))
+    const etag = String(part.headers.etag)
+    const withRefused = `<CompleteMultipartUpload><Part><PartNumber>1</PartNumber><ETag>${etag}</ETag></Part><Part><PartNumber>2</PartNumber><ETag>${etag}</ETag></Part></CompleteMultipartUpload>`
+    try assert(try call("POST", `/sums/parts.bin?uploadId=${uploadId}`, withRefused), (actual) => expect(codes(actual)).toEqual(["InvalidPart"]))
+    const complete = `<CompleteMultipartUpload><Part><PartNumber>1</PartNumber><ETag>${etag}</ETag></Part></CompleteMultipartUpload>`
+    try assert(try call("POST", `/sums/parts.bin?uploadId=${uploadId}`, complete), (actual) => expect(actual.status).toBe(200))
+    try assert(try call("GET", "/sums/parts.bin"), (actual) => expect([actual.status, actual.text]).toEqual([200, nine]))
+    try assert(try call("GET", "/sums/parts.bin", "", { "x-amz-checksum-mode": "ENABLED" }), (actual) => expect(actual.headers["x-amz-checksum-crc32c"]).toBeUndefined())
+
+    const deleteNine = `<Delete><Object><Key>nine.txt</Key></Object></Delete>`
+    const refused = try call("POST", "/sums?delete", deleteNine, { "x-amz-checksum-crc32c": base64(crc32c(deleteNine + " ")) })
+    try Effect.try(() => expect([refused.status, codes(refused)]).toEqual([400, ["BadDigest"]]))
+    const refused64 = try call("POST", "/sums?delete", deleteNine, { "x-amz-checksum-crc64nvme": base64(crc64nvme(deleteNine + " ")) })
+    try Effect.try(() => expect([refused64.status, codes(refused64)]).toEqual([400, ["BadDigest"]]))
+    try assert(try call("GET", "/sums?list-type=2"), (actual) => expect(keysOf(actual)).toEqual(["nine.txt", "nvme.txt", "parts.bin"]))
+    const deleted = try call("POST", "/sums?delete", deleteNine, { "x-amz-checksum-crc32c": base64(crc32c(deleteNine)) })
+    try Effect.try(() => expect([deleted.status, keysOf(deleted)]).toEqual([200, ["nine.txt"]]))
+    const deleteNvme = `<Delete><Object><Key>nvme.txt</Key></Object></Delete>`
+    const deleted64 = try call("POST", "/sums?delete", deleteNvme, { "x-amz-checksum-crc64nvme": base64(crc64nvme(deleteNvme)) })
+    try Effect.try(() => expect([deleted64.status, keysOf(deleted64)]).toEqual([200, ["nvme.txt"]]))
+    try assert(try call("GET", "/sums?list-type=2"), (actual) => expect(keysOf(actual)).toEqual(["parts.bin"]))
+  }, orDie(effect { try tryPromise(() => server.stop()) }))
+}, 60000)
+
+it.live("S3 DeleteObjects accepts the largest documented request and refuses only bodies above the cap derived from 1000 keys of 1024 bytes", () => effect {
+  const server = try tryPromise(() => startProvider("s3"))
+  const { origin } = server
+  try ensuring(effect {
+    const ns = "s3-delete-cap"
+    const call = (method: string, path: string, body = "", headers: Record<string, string> = {}) => tryPromise(() => s3(origin, { method, path, body, headers, ns }))
+    const cap = 1000 * (1024 * "&#1114111;".length + 2048) + 1024
+    const ampersands = "&".repeat(1024)
+    try assert(try call("PUT", "/widest"), (actual) => expect(actual.status).toBe(200))
+    try assert(try call("PUT", "/widest/" + encodeURIComponent(ampersands), "x"), (actual) => expect(actual.status).toBe(200))
+    try assert(try call("PUT", "/widest/kept.txt", "x"), (actual) => expect(actual.status).toBe(200))
+
+    const widest = `<?xml version="1.0" encoding="UTF-8"?><Delete xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><Quiet>true</Quiet>` +
+      `<Object><Key>${"&amp;".repeat(1024)}</Key></Object>`.repeat(1000) + "</Delete>"
+    const accepted = try call("POST", "/widest?delete", widest, md5(widest))
+    try Effect.try(() => {
+      expect(byteLength(widest)).toBeGreaterThan(4 * 1024 * 1024)
+      expect([accepted.status, codes(accepted), accepted.text.includes("<Deleted>")]).toEqual([200, [], false])
+    })
+    try assert(try call("GET", "/widest?list-type=2"), (actual) => expect(keysOf(actual)).toEqual(["kept.txt"]))
+
+    try assert(try call("PUT", "/widest/" + encodeURIComponent(ampersands), "x"), (actual) => expect(actual.status).toBe(200))
+    const numeric = `<Delete><Quiet>true</Quiet>` + `<Object><Key>${"&#0000038;".repeat(1024)}</Key></Object>`.repeat(1000) + "</Delete>"
+    const decoded = try call("POST", "/widest?delete", numeric, md5(numeric))
+    try Effect.try(() => {
+      expect(byteLength(numeric)).toBeGreaterThan(10 * 1024 * 1024 * 0.95)
+      expect([decoded.status, codes(decoded)]).toEqual([200, []])
+    })
+    try assert(try call("GET", "/widest?list-type=2"), (actual) => expect(keysOf(actual)).toEqual(["kept.txt"]))
+
+    const nested = "<Delete>" + "<Object>".repeat(150) + "<Key>kept.txt</Key>" + "</Object>".repeat(150) + "</Delete>"
+    const malformed = try call("POST", "/widest?delete", nested, md5(nested))
+    try Effect.try(() => expect([malformed.status, codes(malformed)]).toEqual([400, ["MalformedXML"]]))
+    try assert(try call("GET", "/widest?list-type=2"), (actual) => expect(keysOf(actual)).toEqual(["kept.txt"]))
+
+    const padded = (size: number) => {
+      const head = "<Delete><Object><Key>kept.txt</Key></Object>"
+      return head + " ".repeat(size - head.length - "</Delete>".length) + "</Delete>"
+    }
+    const atCap = padded(cap)
+    const over = padded(cap + 1)
+    const refused = try call("POST", "/widest?delete", over, md5(over))
+    try Effect.try(() => expect([byteLength(over), refused.status, codes(refused)]).toEqual([cap + 1, 400, ["MalformedXML"]]))
+    try assert(try call("GET", "/widest?list-type=2"), (actual) => expect(keysOf(actual)).toEqual(["kept.txt"]))
+    const fits = try call("POST", "/widest?delete", atCap, md5(atCap))
+    try Effect.try(() => expect([byteLength(atCap), fits.status, keysOf(fits)]).toEqual([cap, 200, ["kept.txt"]]))
+    try assert(try call("GET", "/widest?list-type=2"), (actual) => expect(keysOf(actual)).toEqual([]))
+  }, orDie(effect { try tryPromise(() => server.stop()) }))
+}, 120000)
+
+it.live("S3 CompleteMultipartUpload checks and stores the whole-object checksum the upload was created with and accepts one it was not", () => effect {
+  const server = try tryPromise(() => startProvider("s3"))
+  const { origin } = server
+  try ensuring(effect {
+    const ns = "s3-complete-checksums"
+    const call = (method: string, path: string, body = "", headers: Record<string, string> = {}) => tryPromise(() => s3(origin, { method, path, body, headers, ns }))
+    const nine = "123456789"
+    const c64 = base64(crc64nvme(nine))
+    const start = effect (key: string, headers: Record<string, string> = {}) => {
+      const started = try call("POST", `/whole/${key}?uploads`, "", headers)
+      return { started, id: /<UploadId>([^<]+)<\/UploadId>/.exec(started.text)?.[1] ?? "" }
+    }
+    const upload = effect (key: string, id: string, number: number, body: string, headers: Record<string, string> = {}) => {
+      const part = try call("PUT", `/whole/${key}?partNumber=${String(number)}&uploadId=${id}`, body, headers)
+      try Effect.try(() => expect(part.status).toBe(200))
+      return `<Part><PartNumber>${String(number)}</PartNumber><ETag>${String(part.headers.etag)}</ETag></Part>`
+    }
+    const finish = (key: string, id: string, parts: readonly string[], headers: Record<string, string> = {}) =>
+      call("POST", `/whole/${key}?uploadId=${id}`, `<CompleteMultipartUpload>${parts.join("")}</CompleteMultipartUpload>`, headers)
+    try assert(try call("PUT", "/whole"), (actual) => expect(actual.status).toBe(200))
+
+    const nvme = try start("nvme.bin", { "x-amz-checksum-algorithm": "CRC64NVME", "x-amz-checksum-type": "FULL_OBJECT" })
+    try Effect.try(() => expect([nvme.started.status, nvme.started.headers["x-amz-checksum-algorithm"], nvme.started.headers["x-amz-checksum-type"]]).toEqual([200, "CRC64NVME", "FULL_OBJECT"]))
+    const nvmeParts = [try upload("nvme.bin", nvme.id, 1, nine, { "x-amz-checksum-crc64nvme": c64 })]
+    const wrong = try finish("nvme.bin", nvme.id, nvmeParts, { "x-amz-checksum-crc64nvme": base64(crc64nvme("987654321")), "x-amz-checksum-type": "FULL_OBJECT" })
+    try Effect.try(() => {
+      expect([wrong.status, codes(wrong)]).toEqual([400, ["BadDigest"]])
+      expect(wrong.text).toContain("The CRC64NVME you specified did not match the calculated checksum.")
+    })
+    try assert(try finish("nvme.bin", nvme.id, nvmeParts, { "x-amz-checksum-crc64nvme": c64, "x-amz-checksum-type": "COMPOSITE" }), (actual) => expect(codes(actual)).toEqual(["BadDigest"]))
+    try assert(try finish("nvme.bin", nvme.id, nvmeParts, { "x-amz-checksum-crc32c": base64(crc32c(nine)) }), (actual) => expect(codes(actual)).toEqual(["InvalidRequest"]))
+    try assert(try call("GET", "/whole/nvme.bin"), (actual) => expect(codes(actual)).toEqual(["NoSuchKey"]))
+    const done = try finish("nvme.bin", nvme.id, nvmeParts, { "x-amz-checksum-crc64nvme": c64, "x-amz-checksum-type": "FULL_OBJECT" })
+    try Effect.try(() => {
+      expect(done.status).toBe(200)
+      expect(done.text).toMatch(new RegExp(`-1&quot;</ETag><ChecksumCRC64NVME>${c64.replace("+", "\\+")}</ChecksumCRC64NVME><ChecksumType>FULL_OBJECT</ChecksumType></CompleteMultipartUploadResult>$`))
+    })
+    const stored = try call("GET", "/whole/nvme.bin", "", { "x-amz-checksum-mode": "ENABLED" })
+    try Effect.try(() => expect([stored.status, stored.text, stored.headers["x-amz-checksum-crc64nvme"], stored.headers["x-amz-checksum-type"]]).toEqual([200, nine, c64, "FULL_OBJECT"]))
+    try assert(try call("HEAD", "/whole/nvme.bin", "", { "x-amz-checksum-mode": "ENABLED" }), (actual) => expect(actual.headers["x-amz-checksum-crc64nvme"]).toBe(c64))
+    try assert(try call("GET", "/whole/nvme.bin"), (actual) => expect(actual.headers["x-amz-checksum-crc64nvme"]).toBeUndefined())
+
+    const bare = try start("bare.bin")
+    try Effect.try(() => expect([bare.started.status, bare.started.headers["x-amz-checksum-algorithm"]]).toEqual([200, undefined]))
+    const bareParts = [try upload("bare.bin", bare.id, 1, nine)]
+    const unchecked = try finish("bare.bin", bare.id, bareParts, { "x-amz-checksum-crc32c": base64(crc32c("987654321")) })
+    try Effect.try(() => expect([unchecked.status, unchecked.text.includes("<ChecksumCRC32C>")]).toEqual([200, false]))
+    try assert(try call("GET", "/whole/bare.bin", "", { "x-amz-checksum-mode": "ENABLED" }), (actual) => expect([actual.text, actual.headers["x-amz-checksum-crc32c"]]).toEqual([nine, undefined]))
+    const plain = try start("plain.bin")
+    const plainParts = [try upload("plain.bin", plain.id, 1, nine)]
+    try assert(try finish("plain.bin", plain.id, plainParts, { "x-amz-checksum-crc32c": "4waSgw==" }), (actual) => expect(actual.status).toBe(200))
+
+    const large = "a".repeat(5 * 1024 * 1024)
+    const full = try start("full.bin", { "x-amz-checksum-algorithm": "CRC32", "x-amz-checksum-type": "FULL_OBJECT" })
+    const fullParts = [try upload("full.bin", full.id, 1, large), try upload("full.bin", full.id, 2, nine)]
+    try assert(try finish("full.bin", full.id, fullParts, { "x-amz-checksum-crc32": base64(crc32(nine)) }), (actual) => expect(codes(actual)).toEqual(["BadDigest"]))
+    const whole = try finish("full.bin", full.id, fullParts, { "x-amz-checksum-crc32": base64(crc32(large + nine)) })
+    try Effect.try(() => expect([whole.status, whole.text.includes(`<ChecksumCRC32>${base64(crc32(large + nine))}</ChecksumCRC32><ChecksumType>FULL_OBJECT</ChecksumType>`)]).toEqual([200, true]))
+
+    const sha = try start("sha.bin", { "x-amz-checksum-algorithm": "SHA256" })
+    try Effect.try(() => expect(sha.started.headers["x-amz-checksum-type"]).toBe("COMPOSITE"))
+    const shaParts = [try upload("sha.bin", sha.id, 1, large), try upload("sha.bin", sha.id, 2, nine)]
+    const combined = composite([large, nine], sha256)
+    const shaDone = try finish("sha.bin", sha.id, shaParts)
+    try Effect.try(() => expect([shaDone.status, shaDone.text.includes(`<ChecksumSHA256>${combined}</ChecksumSHA256><ChecksumType>COMPOSITE</ChecksumType>`)]).toEqual([200, true]))
+    const shaStored = try call("HEAD", "/whole/sha.bin", "", { "x-amz-checksum-mode": "ENABLED" })
+    try Effect.try(() => expect([shaStored.headers["x-amz-checksum-sha256"], shaStored.headers["x-amz-checksum-type"]]).toEqual([combined, "COMPOSITE"]))
+
+    for (const [headers, code] of [
+      [{ "x-amz-checksum-algorithm": "CRC64NVME", "x-amz-checksum-type": "COMPOSITE" }, "InvalidRequest"],
+      [{ "x-amz-checksum-algorithm": "SHA1", "x-amz-checksum-type": "FULL_OBJECT" }, "InvalidRequest"],
+      [{ "x-amz-checksum-type": "FULL_OBJECT" }, "InvalidRequest"],
+      [{ "x-amz-checksum-algorithm": "CRC99" }, "InvalidRequest"],
+      [{ "x-amz-checksum-algorithm": "SHA512" }, "NotImplemented"],
+    ] as const) {
+      try assert(try call("POST", "/whole/refused.bin?uploads", "", headers), (actual) => expect(codes(actual)).toEqual([code]))
+    }
+  }, orDie(effect { try tryPromise(() => server.stop()) }))
+}, 120000)
+
+it.live("S3 refuses malformed, multiple and unannounced checksum headers before storing anything", () => effect {
+  const server = try tryPromise(() => startProvider("s3"))
+  const { origin } = server
+  try ensuring(effect {
+    const ns = "s3-checksum-headers"
+    const call = (method: string, path: string, body = "", headers: Record<string, string> = {}) => tryPromise(() => s3(origin, { method, path, body, headers, ns }))
+    const nine = "123456789"
+    try assert(try call("PUT", "/heads"), (actual) => expect(actual.status).toBe(200))
+    for (const [headers, message] of [
+      [{ "x-amz-checksum-crc64nvme": "notbase64!!" }, "Value for x-amz-checksum-crc64nvme header is invalid."],
+      [{ "x-amz-checksum-crc32c": "AAAA" }, "Value for x-amz-checksum-crc32c header is invalid."],
+      [{ "x-amz-checksum-sha256": base64(crc32(nine)) }, "Value for x-amz-checksum-sha256 header is invalid."],
+      [{ "x-amz-checksum-crc32c": base64(crc32c(nine)), "x-amz-checksum-crc64nvme": base64(crc64nvme(nine)) }, "Expecting a single x-amz-checksum- header."],
+      [{ "x-amz-sdk-checksum-algorithm": "CRC32", "x-amz-checksum-crc64nvme": base64(crc64nvme(nine)) }, "x-amz-sdk-checksum-algorithm specified, but no corresponding x-amz-checksum-* or x-amz-trailer headers were found."],
+    ] as const) {
+      const refused = try call("PUT", "/heads/nine.txt", nine, headers)
+      try Effect.try(() => {
+        expect([refused.status, codes(refused)]).toEqual([400, ["InvalidRequest"]])
+        expect(refused.text).toContain(message)
+      })
+    }
+    try assert(try call("GET", "/heads/nine.txt"), (actual) => expect(codes(actual)).toEqual(["NoSuchKey"]))
+    const accepted = try call("PUT", "/heads/nine.txt", nine, { "x-amz-sdk-checksum-algorithm": "CRC64NVME", "x-amz-checksum-crc64nvme": base64(crc64nvme(nine)) })
+    try Effect.try(() => expect([accepted.status, accepted.headers["x-amz-checksum-crc64nvme"], accepted.headers["x-amz-checksum-type"]]).toEqual([200, "rosUhgp5mIg=", "FULL_OBJECT"]))
+    try assert(try call("GET", "/heads/nine.txt"), (actual) => expect([actual.status, actual.text]).toEqual([200, nine]))
+  }, orDie(effect { try tryPromise(() => server.stop()) }))
+}, 60000)
+
+it.live("S3 computes CRC32C and CRC64NVME over every tail length and checks a large body within twice the time of the native CRC32", () => effect {
+  const server = try tryPromise(() => startProvider("s3"))
+  const { origin } = server
+  try ensuring(effect {
+    const ns = "s3-checksum-speed"
+    const call = (method: string, path: string, body = "", headers: Record<string, string> = {}) => tryPromise(() => s3(origin, { method, path, body, headers, ns }))
+    try assert(try call("PUT", "/speed"), (actual) => expect(actual.status).toBe(200))
+    for (let length = 0; length <= 40; length++) {
+      const body = Array.from({ length }, (_, at) => String.fromCharCode(33 + ((at * 37 + length) % 90))).join("")
+      const both = [try call("PUT", "/speed/tail.txt", body, { "x-amz-checksum-crc32c": base64(crc32c(body)) }), try call("PUT", "/speed/tail.txt", body, { "x-amz-checksum-crc64nvme": base64(crc64nvme(body)) })]
+      try Effect.try(() => expect(both.map((reply) => reply.status)).toEqual([200, 200]))
+    }
+    const big = "x".repeat(48 * 1024 * 1024)
+    const fastest = effect (headers: Record<string, string>) => {
+      let took = Infinity
+      for (let run = 0; run < 2; run++) {
+        const started = try Clock.currentTimeMillis
+        const reply = try call("PUT", "/speed/big.bin", big, headers)
+        try Effect.try(() => expect(codes(reply)).toEqual(["BadDigest"]))
+        took = Math.min(took, (try Clock.currentTimeMillis) - started)
+      }
+      return took
+    }
+    const native = try fastest({ "x-amz-checksum-crc32": "AAAAAA==" })
+    const nvme = try fastest({ "x-amz-checksum-crc64nvme": "AAAAAAAAAAA=" })
+    const castagnoli = try fastest({ "x-amz-checksum-crc32c": "AAAAAA==" })
+    try Effect.try(() => expect([nvme, castagnoli].every((took) => took < native * 2 + 100)).toBe(true))
+    try assert(try call("GET", "/speed/big.bin"), (actual) => expect(codes(actual)).toEqual(["NoSuchKey"]))
+  }, orDie(effect { try tryPromise(() => server.stop()) }))
+}, 120000)
