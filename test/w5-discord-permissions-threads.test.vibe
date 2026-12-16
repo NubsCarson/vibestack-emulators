@@ -1,0 +1,282 @@
+// spec/index.md, "Story: Enter a simulation"
+import { expect, it } from "@effect/vitest"
+import { assert, connect, http, readJson } from "./journeys.vibe"
+import { bits, dispatchedBy, guildOf, rejection, roleView, startBot } from "./w5-discord-permissions-threads.host.ts"
+import { startProvider } from "../emulators/providers.vibe"
+
+type Json = Awaited<ReturnType<Response["json"]>>
+
+const TOKEN = "MTEwMDAwMDAwMDAwMDAwMDAwMQ.GsimDc.sim-discord-bot-token-000000000000000000"
+const BOT = "1100000000000000001"
+const GUILD = "1100000000000000100"
+const AVERY = "1100000000000000010"
+const JORDAN = "1100000000000000011"
+const CASEY = "1100000000000000012"
+const ROLE = { member: "1100000000000000110", bot: "1100000000000000111", admin: "1100000000000000112" }
+const EVERYONE = 2248473465835073n
+const ALL = (1n << 53n) - 1n
+const BIT = { react: 64n, view: 1024n, send: 2048n, manageMessages: 8192n, manageThreads: 1n << 34n, sendInThreads: 1n << 38n }
+const HOLOGRAPHIC = { primary_color: 11127295, secondary_color: 16759788, tertiary_color: 16761760 }
+
+const started = <A extends { stop: () => Promise<void> }>(start: () => Promise<A>) => acquireRelease(tryPromise(start), (running) => promise(() => running.stop()))
+
+effect function gateway(url: string) {
+  const ws = try connect(url)
+  const until = effect (t: string, about?: string) => {
+    for (;;) {
+      const frame = try ws.next()
+      if (frame.t === t && (about === undefined || frame.d.id === about || frame.d.channel_id === about)) return frame.d as Json
+    }
+  }
+  return { ...ws, until }
+}
+
+effect function client(origin: string, namespace: string) {
+  const call = effect (path: string, init: { method?: string, body?: unknown } = {}) => {
+    const response = try http(origin + "/api/v10" + path, {
+      method: init.method ?? (init.body === undefined ? "GET" : "POST"),
+      headers: { "x-vibestack-namespace": namespace, authorization: "Bot " + TOKEN, ...(init.body === undefined ? {} : { "content-type": "application/json" }) },
+      ...(init.body === undefined ? {} : { body: JSON.stringify(init.body) })
+    })
+    return { status: response.status, body: (response.status === 204 ? undefined : (try readJson(response))) as Json }
+  }
+  const control = effect (path: string, body: object) => {
+    const response = try http(origin + "/__control/" + path, { method: "POST", headers: { "content-type": "application/json", "x-vibestack-namespace": namespace }, body: JSON.stringify(body) })
+    return { status: response.status, body: (try readJson(response)) as Json }
+  }
+  const overwrite = (channel: string, target: string, type: number, allow: bigint, deny: bigint) =>
+    call("/channels/" + channel + "/permissions/" + target, { method: "PUT", body: { type, allow: String(allow), deny: String(deny) } })
+  return { call, control, overwrite }
+}
+
+it.live("channel permissions follow Discord's overwrite algorithm for members and the bot, and threads read their parent's overwrites", () => effect {
+  const discord = try started(() => startProvider("discord"))
+  const { call, control, overwrite } = try client(discord.origin, "perm")
+  const bot = try gateway(discord.origin.replace(/^http/, "ws") + "/run/perm")
+  try bot.next()
+  try bot.send({ op: 2, d: { token: TOKEN, intents: 1 | 2 | (1 << 9) | (1 << 15), properties: {} } })
+  try bot.until("GUILD_CREATE")
+
+  const ops = (try call("/guilds/" + GUILD + "/channels", { body: { name: "ops" } })).body.id as string
+  const helpers = (try call("/guilds/" + GUILD + "/roles", { body: { name: "Helpers", permissions: "0" } })).body.id as string
+  try assert(try control("guild", { member_roles: { [CASEY]: [ROLE.member] } }), (actual) => expect(actual).toMatchObject({ status: 400, body: { ok: false } }))
+  try assert(try control("guild", { member_roles: { [JORDAN]: [GUILD] } }), (actual) => expect(actual.status).toBe(400))
+  try assert(try control("guild", { features: ["not a feature"] }), (actual) => expect(actual.status).toBe(400))
+  try assert(try control("guild", { member_roles: { [JORDAN]: [ROLE.bot] } }), (actual) => expect(actual).toMatchObject({ status: 400, body: { ok: false } }))
+  const rawGuild = effect (text: string) => {
+    const response = try http(discord.origin + "/__control/guild", { method: "POST", headers: { "content-type": "application/json", "x-vibestack-namespace": "perm" }, body: text })
+    return { status: response.status, body: (try readJson(response)) as Json }
+  }
+  try assert(try rawGuild('{"features":["X"]'), (actual) => expect(actual).toMatchObject({ status: 400, body: { ok: false } }))
+  try assert(try rawGuild("[".repeat(100_000) + "]".repeat(100_000)), (actual) => expect(actual).toMatchObject({ status: 400, body: { ok: false } }))
+  try assert(try call("/guilds/" + GUILD), (actual) => expect(actual.body.features).toEqual([]))
+  try assert(try control("guild", { member_roles: { [JORDAN]: [ROLE.member, helpers] } }), (actual) => expect(actual.body.members[0].roles).toEqual([ROLE.member, helpers]))
+  try assert(try bot.until("GUILD_MEMBER_UPDATE"), (actual) => expect(actual).toMatchObject({ guild_id: GUILD, user: { id: JORDAN }, roles: [ROLE.member, helpers] }))
+  try assert(try control("guild", { member_roles: { [BOT]: [] } }), (actual) => expect(actual.body.members[0].roles).toEqual([ROLE.bot]))
+
+  try assert(try overwrite(ops, GUILD, 0, 0n, BIT.send), (actual) => expect(actual.status).toBe(204))
+  try assert(try overwrite(ops, ROLE.member, 0, BIT.react | BIT.send, 0n), (actual) => expect(actual.status).toBe(204))
+  try assert(try overwrite(ops, helpers, 0, 0n, BIT.react), (actual) => expect(actual.status).toBe(204))
+  try assert(try overwrite(ops, JORDAN, 1, 0n, BIT.send), (actual) => expect(actual.status).toBe(204))
+
+  try call("/applications/" + BOT + "/commands", { body: { name: "ping", description: "Ping the relay" } })
+  const permissionsFor = effect (author: string) => {
+    const delivered = try control("interaction", { channel_id: ops, author_id: author, data: { name: "ping" } })
+    return { member: delivered.body.interaction.member.permissions as string, app: delivered.body.interaction.app_permissions as string }
+  }
+  try assert(try permissionsFor(JORDAN), (actual) => {
+    expect(bits(actual.member)).toBe(EVERYONE & ~BIT.send)
+    expect(bits(actual.member) & BIT.react).toBe(BIT.react)
+    expect(bits(actual.app) & BIT.send).toBe(0n)
+    expect(bits(actual.app) & (BIT.view | BIT.manageMessages)).toBe(BIT.view | BIT.manageMessages)
+  })
+  try assert(try permissionsFor(AVERY), (actual) => expect(bits(actual.member)).toBe(ALL))
+  try control("guild", { member_roles: { [JORDAN]: [ROLE.member, helpers, ROLE.admin] } })
+  try assert(try permissionsFor(JORDAN), (actual) => expect(bits(actual.member)).toBe(ALL))
+  try control("guild", { member_roles: { [JORDAN]: [ROLE.member, helpers] } })
+  try assert(try call("/users/@me/guilds"), (actual) => expect(bits(actual.body[0].permissions) & BIT.manageThreads).toBe(BIT.manageThreads))
+
+  try assert(try call("/channels/" + ops + "/messages", { body: { content: "status?" } }), (actual) => expect(actual).toEqual({ status: 403, body: { message: "Missing Permissions", code: 50013 } }))
+  try overwrite(ops, BOT, 1, BIT.send, 0n)
+  const mine = try call("/channels/" + ops + "/messages", { body: { content: "status: green" } })
+  try assert(mine, (actual) => expect(actual.status).toBe(200))
+
+  const thread = (try call("/channels/" + ops + "/threads", { body: { name: "Incident", type: 11 } })).body.id as string
+  try assert(try call("/channels/" + thread + "/messages", { body: { content: "opening" } }), (actual) => expect(actual.status).toBe(200))
+  try overwrite(ops, BOT, 1, BIT.send, BIT.sendInThreads)
+  try assert(try call("/channels/" + thread + "/messages", { body: { content: "still here" } }), (actual) => expect(actual.body).toEqual({ message: "Missing Permissions", code: 50013 }))
+  try assert(try call("/channels/" + ops + "/messages", { body: { content: "parent still open" } }), (actual) => expect(actual.status).toBe(200))
+
+  try overwrite(ops, BOT, 1, BIT.send, BIT.react)
+  try assert(try call("/channels/" + ops + "/messages/" + mine.body.id + "/reactions/%F0%9F%91%8B/@me", { method: "PUT" }), (actual) => expect(actual).toEqual({ status: 403, body: { message: "Missing Permissions", code: 50013 } }))
+  try overwrite(ops, BOT, 1, BIT.send, 0n)
+  try assert(try call("/channels/" + ops + "/messages/" + mine.body.id + "/reactions/%F0%9F%91%8B/@me", { method: "PUT" }), (actual) => expect(actual.status).toBe(204))
+
+  const theirs = (try control("message", { channel_id: ops, author_id: JORDAN, content: "please tidy up" })).body.message.id as string
+  try overwrite(ops, BOT, 1, BIT.send, BIT.manageMessages)
+  try assert(try call("/channels/" + ops + "/messages/" + theirs, { method: "DELETE" }), (actual) => expect(actual).toEqual({ status: 403, body: { message: "Missing Permissions", code: 50013 } }))
+  try assert(try call("/channels/" + ops + "/messages/" + mine.body.id + "/reactions", { method: "DELETE" }), (actual) => expect(actual.body.code).toBe(50013))
+  try assert(try call("/channels/" + ops + "/messages/" + mine.body.id, { method: "DELETE" }), (actual) => expect(actual.status).toBe(204))
+  try overwrite(ops, BOT, 1, BIT.send, 0n)
+  try assert(try call("/channels/" + ops + "/messages/" + theirs, { method: "DELETE" }), (actual) => expect(actual.status).toBe(204))
+
+  try overwrite(ops, BOT, 1, 0n, BIT.view)
+  try assert(try call("/channels/" + ops), (actual) => expect(actual).toEqual({ status: 403, body: { message: "Missing Access", code: 50001 } }))
+  try assert(try call("/channels/" + thread + "/messages"), (actual) => expect(actual.body.code).toBe(50001))
+  try assert(try call("/channels/" + ops + "/permissions/" + BOT, { method: "DELETE" }), (actual) => expect(actual.body.code).toBe(50001))
+}, 60000)
+
+it.live("sending into an archived thread reopens it, other actions there are refused, and archived threads list by archive time", () => effect {
+  const discord = try started(() => startProvider("discord"))
+  const { call, control, overwrite } = try client(discord.origin, "arch")
+  const bot = try gateway(discord.origin.replace(/^http/, "ws") + "/run/arch")
+  try bot.next()
+  try bot.send({ op: 2, d: { token: TOKEN, intents: 1 | (1 << 9) | (1 << 15), properties: {} } })
+  try bot.until("GUILD_CREATE")
+  const tick = control("clock", { advance_ms: 60_000 })
+  const archive = effect (id: string, extra: object = {}) => {
+    try tick
+    const patched = try call("/channels/" + id, { method: "PATCH", body: { archived: true, ...extra } })
+    try bot.until("THREAD_UPDATE", id)
+    return patched.body.thread_metadata.archive_timestamp as string
+  }
+  const room = (try call("/guilds/" + GUILD + "/channels", { body: { name: "archive room" } })).body.id as string
+  const open = effect (name: string, type: number) => (try call("/channels/" + room + "/threads", { body: { name, type } })).body.id as string
+
+  const first = try open("First", 11)
+  const opener = (try call("/channels/" + first + "/messages", { body: { content: "kickoff" } })).body.id as string
+  const closedAt = try archive(first)
+  try tick
+  try assert(try call("/channels/" + first + "/messages", { body: { content: "back again" } }), (actual) => expect(actual.status).toBe(200))
+  try assert(try bot.until("THREAD_UPDATE"), (actual) => {
+    expect(actual).toMatchObject({ id: first, thread_metadata: { archived: false } })
+    expect(Date.parse(actual.thread_metadata.archive_timestamp)).toBeGreaterThan(Date.parse(closedAt))
+  })
+  try assert(try bot.until("MESSAGE_CREATE"), (actual) => expect(actual).toMatchObject({ channel_id: first, content: "back again" }))
+
+  try archive(first)
+  const archived = { status: 400, body: { message: "Thread is archived", code: 50083 } }
+  try assert(try call("/channels/" + first + "/messages/" + opener, { method: "PATCH", body: { content: "edited" } }), (actual) => expect(actual).toEqual(archived))
+  try assert(try call("/channels/" + first + "/messages/" + opener + "/reactions/%F0%9F%91%8B/@me", { method: "PUT" }), (actual) => expect(actual).toEqual(archived))
+  try assert(try call("/channels/" + first + "/thread-members/@me", { method: "PUT" }), (actual) => expect(actual).toEqual(archived))
+  try assert(try call("/channels/" + first + "/thread-members/" + JORDAN, { method: "PUT" }), (actual) => expect(actual).toEqual(archived))
+  try assert(try call("/channels/" + first + "/messages/" + opener), (actual) => expect(actual.body.content).toBe("kickoff"))
+  try assert(try call("/channels/" + first + "/messages/" + opener, { method: "DELETE" }), (actual) => expect(actual.status).toBe(204))
+
+  const second = try open("Second", 11)
+  const note = (try call("/channels/" + second + "/messages", { body: { content: "locked soon" } })).body.id as string
+  try archive(second, { locked: true })
+  try assert(try call("/channels/" + second + "/messages", { body: { content: "moderator reopens" } }), (actual) => expect(actual.status).toBe(200))
+  try assert(try bot.until("THREAD_UPDATE"), (actual) => expect(actual.thread_metadata).toMatchObject({ archived: false, locked: true }))
+  try overwrite(room, BOT, 1, 0n, BIT.manageThreads)
+  try assert(try call("/channels/" + second + "/messages", { body: { content: "no moderator" } }), (actual) => expect(actual).toEqual({ status: 400, body: { message: "Thread is locked", code: 160005 } }))
+  try assert(try call("/channels/" + second + "/messages/" + note, { method: "PATCH", body: { content: "edited" } }), (actual) => expect(actual.body.code).toBe(160005))
+  const missing = { status: 403, body: { message: "Missing Permissions", code: 50013 } }
+  try assert(try call("/channels/" + second, { method: "PATCH", body: { archived: true } }), (actual) => expect(actual).toEqual(missing))
+  try overwrite(room, BOT, 1, 0n, 0n)
+  try archive(second)
+  try overwrite(room, BOT, 1, 0n, BIT.manageThreads)
+  try assert(try call("/channels/" + second + "/messages", { body: { content: "no moderator" } }), (actual) => expect(actual).toEqual(archived))
+  try assert(try call("/channels/" + second, { method: "PATCH", body: { name: "renamed" } }), (actual) => expect(actual).toEqual(archived))
+  try assert(try call("/channels/" + second, { method: "PATCH", body: { archived: false } }), (actual) => expect(actual).toEqual(missing))
+  try assert(try call("/channels/" + second, { method: "PATCH", body: { archived: "yes" } }), (actual) => expect(actual).toMatchObject({ status: 400, body: { code: 50035, errors: { archived: { _errors: [{ code: "BASE_TYPE_BOOLEAN" }] } } } }))
+  try assert(try control("message", { channel_id: second, author_id: JORDAN, content: "member knocks" }), (actual) => expect(actual).toEqual({ status: 400, body: { ok: false, error: { message: "Thread is archived", code: 50083 } } }))
+  try assert(try call("/channels/" + second), (actual) => expect(actual.body).toMatchObject({ name: "Second", message_count: 2, thread_metadata: { archived: true, locked: true } }))
+
+  const third = try open("Third", 11)
+  try archive(third)
+  const secret = try open("Secret", 12)
+  const hidden = try open("Hidden", 12)
+  try archive(secret)
+  try archive(hidden)
+  const ids = (actual: { body: Json }) => actual.body.threads.map((t: Json) => t.id)
+  const publicList = "/channels/" + room + "/threads/archived/public"
+  try assert(try call(publicList), (actual) => {
+    expect(ids(actual)).toEqual([third, second, first])
+    expect(actual.body.has_more).toBe(false)
+    expect(actual.body.members.map((m: Json) => m.id)).toEqual([third, second, first])
+  })
+  try assert(try call(publicList + "?limit=2"), (actual) => expect([ids(actual), actual.body.has_more]).toEqual([[third, second], true]))
+  const secondClosed = (try call("/channels/" + second)).body.thread_metadata.archive_timestamp as string
+  try assert(try call(publicList + "?before=" + encodeURIComponent(secondClosed)), (actual) => expect(ids(actual)).toEqual([first]))
+  try assert(try call(publicList + "?limit=1"), (actual) => expect(actual).toMatchObject({ status: 400, body: { code: 50035, errors: { limit: { _errors: [{ code: "NUMBER_TYPE_MIN" }] } } } }))
+  try assert(try call(publicList + "?limit=101"), (actual) => expect(actual.body.errors.limit._errors[0].code).toBe("NUMBER_TYPE_MAX"))
+  try assert(try call(publicList + "?before=yesterday"), (actual) => expect(actual.body.errors.before._errors[0].code).toBe("DATE_TIME_TYPE_PARSE"))
+
+  try assert(try call("/channels/" + room + "/threads/archived/private"), (actual) => expect(actual).toEqual({ status: 403, body: { message: "Missing Permissions", code: 50013 } }))
+  const joined = "/channels/" + room + "/users/@me/threads/archived/private"
+  try assert(try call(joined), (actual) => expect([ids(actual), actual.body.has_more]).toEqual([[hidden, secret], false]))
+  try assert(try call(joined + "?before=" + hidden), (actual) => expect(ids(actual)).toEqual([secret]))
+  try assert(try call(joined + "?before=soon"), (actual) => expect(actual.body.errors.before._errors[0].code).toBe("NUMBER_TYPE_COERCE"))
+  try assert(try call("/channels/" + room + "/permissions/" + BOT, { method: "DELETE" }), (actual) => expect(actual.status).toBe(204))
+  try assert(try call("/channels/" + room + "/threads/archived/private"), (actual) => expect(ids(actual)).toEqual([hidden, secret]))
+  try assert(try call("/channels/" + hidden + "/messages", { body: { content: "reopened" } }), (actual) => expect(actual.status).toBe(200))
+  try assert(try call("/channels/" + room + "/threads/archived/private"), (actual) => expect(ids(actual)).toEqual([secret]))
+  try assert(try call("/guilds/" + GUILD + "/threads/active"), (actual) => expect(ids(actual)).toEqual([hidden]))
+
+  try overwrite(room, BOT, 1, 0n, BIT.manageThreads)
+  try tick
+  try assert(try call("/channels/" + third, { method: "PATCH", body: { archived: false } }), (actual) => expect(actual).toMatchObject({ status: 200, body: { thread_metadata: { archived: false, locked: false } } }))
+  try assert(try call("/channels/" + third, { method: "PATCH", body: { archived: true, locked: true } }), (actual) => expect(actual).toEqual(missing))
+  try assert(try call("/channels/" + room + "/permissions/" + BOT, { method: "DELETE" }), (actual) => expect(actual.status).toBe(204))
+  try tick
+  try assert(try call("/channels/" + second, { method: "PATCH", body: { archived: false } }), (actual) => {
+    expect(actual.body.thread_metadata).toMatchObject({ archived: false, locked: true })
+    expect(Date.parse(actual.body.thread_metadata.archive_timestamp)).toBeGreaterThan(Date.parse(secondClosed))
+  })
+  const reopenedAt = (try call("/channels/" + second)).body.thread_metadata.archive_timestamp as string
+  try tick
+  try assert(try call("/channels/" + second, { method: "PATCH", body: { auto_archive_duration: 60 } }), (actual) => expect(actual.body.thread_metadata).toMatchObject({ auto_archive_duration: 60, archive_timestamp: reopenedAt }))
+  try assert(try call("/channels/" + second, { method: "PATCH", body: { auto_archive_duration: 61 } }), (actual) => expect(actual.body.errors.auto_archive_duration._errors[0].code).toBe("BASE_TYPE_CHOICES"))
+
+  const fourth = try open("Fourth", 11)
+  const fourthClosed = try archive(fourth)
+  try tick
+  try assert(try control("message", { channel_id: fourth, author_id: JORDAN, content: "member reopens" }), (actual) => expect(actual).toMatchObject({ status: 200, body: { ok: true, message: { channel_id: fourth, author: { id: JORDAN } } } }))
+  try assert(try bot.until("THREAD_UPDATE", fourth), (actual) => {
+    expect(actual).toMatchObject({ id: fourth, thread_metadata: { archived: false } })
+    expect(Date.parse(actual.thread_metadata.archive_timestamp)).toBeGreaterThan(Date.parse(fourthClosed))
+  })
+  try assert(try bot.until("MESSAGE_CREATE", fourth), (actual) => expect(actual).toMatchObject({ channel_id: fourth, content: "member reopens" }))
+  try assert(try call(publicList), (actual) => expect(ids(actual)).not.toContain(fourth))
+  try archive(fourth, { locked: true })
+  try assert(try control("message", { channel_id: fourth, author_id: AVERY, content: "owner reopens" }), (actual) => expect(actual.status).toBe(200))
+  try assert(try call("/channels/" + fourth), (actual) => expect(actual.body).toMatchObject({ message_count: 2, thread_metadata: { archived: false, locked: true } }))
+}, 60000)
+
+it.live("role gradients and holographic colors need the ENHANCED_ROLE_COLORS guild feature", () => effect {
+  const discord = try started(() => startProvider("discord"))
+  const { call, control } = try client(discord.origin, "colors")
+  const create = (colors: object) => call("/guilds/" + GUILD + "/roles", { body: { name: "Shade", colors } })
+  try assert(try create({ primary_color: 255, secondary_color: 65280 }), (actual) => expect(actual).toEqual({ status: 400, body: { message: "Invalid Form Body", code: 50035,
+    errors: { colors: { secondary_color: { _errors: [{ code: "GUILD_FEATURE_REQUIRED", message: "This guild does not have the ENHANCED_ROLE_COLORS feature." }] } } } } }))
+  try assert(try create({ primary_color: 255, tertiary_color: 1 }), (actual) => expect(Object.keys(actual.body.errors.colors)).toEqual(["tertiary_color"]))
+  try assert(try create({ primary_color: 255, secondary_color: null, tertiary_color: null }), (actual) => expect(actual.body.colors).toEqual({ primary_color: 255, secondary_color: null, tertiary_color: null }))
+  try assert(try control("guild", { features: ["ENHANCED_ROLE_COLORS"] }), (actual) => expect(actual.body.guild.features).toEqual(["ENHANCED_ROLE_COLORS"]))
+  try assert(try call("/guilds/" + GUILD), (actual) => expect(actual.body.features).toEqual(["ENHANCED_ROLE_COLORS"]))
+  try assert(try create({ primary_color: 255, secondary_color: 65280 }), (actual) => expect(actual.body).toMatchObject({ color: 255, colors: { primary_color: 255, secondary_color: 65280, tertiary_color: null } }))
+  try assert(try create({ primary_color: 1, secondary_color: 2, tertiary_color: 3 }), (actual) => expect(actual.body).toMatchObject({ color: HOLOGRAPHIC.primary_color, colors: HOLOGRAPHIC }))
+}, 60000)
+
+it.live("a discord.js 14.28.1 bot creates and recolors roles and sees each GUILD_ROLE dispatch", () => effect {
+  const discord = try started(() => startProvider("discord"))
+  const bot = try acquireRelease(tryPromise(() => startBot(discord.origin, TOKEN)), (running) => promise(() => running.destroy()))
+  const guild = try Effect.try(() => guildOf(bot, GUILD))
+  try assert(try tryPromise(() => rejection(() => guild.roles.create({ name: "Dawn", colors: { primaryColor: 0xff8800, secondaryColor: 0x0088ff } }))), (actual) =>
+    expect(actual).toMatchObject({ status: 400, code: 50035, errors: { colors: { secondary_color: { _errors: [{ code: "GUILD_FEATURE_REQUIRED" }] } } } }))
+  try assert(try http(discord.origin + "/__control/guild", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ features: ["ENHANCED_ROLE_COLORS"] }) }), (actual) => expect(actual.status).toBe(200))
+
+  const created = try tryPromise(() => dispatchedBy(bot, "GUILD_ROLE_CREATE", () => guild.roles.create({ name: "Dawn", colors: { primaryColor: 0xff8800, secondaryColor: 0x0088ff } })))
+  const dawn = created.result
+  try assert(roleView(dawn), (actual) => expect(actual).toMatchObject({ name: "Dawn", color: 0xff8800, colors: { primaryColor: 0xff8800, secondaryColor: 0x0088ff, tertiaryColor: null } }))
+  try assert(created.dispatched, (actual) => expect(actual).toMatchObject({ guild_id: GUILD, role: { id: dawn.id, colors: { primary_color: 0xff8800, secondary_color: 0x0088ff, tertiary_color: null } } }))
+
+  const shiny = try tryPromise(() => dispatchedBy(bot, "GUILD_ROLE_UPDATE", () => dawn.setColors({ primaryColor: 0x111111, secondaryColor: 0x222222, tertiaryColor: 0x333333 })))
+  try assert(roleView(shiny.result).colors, (actual) => expect(actual).toEqual({ primaryColor: HOLOGRAPHIC.primary_color, secondaryColor: HOLOGRAPHIC.secondary_color, tertiaryColor: HOLOGRAPHIC.tertiary_color }))
+  try assert(shiny.dispatched, (actual) => expect(actual).toMatchObject({ guild_id: GUILD, role: { id: dawn.id, color: HOLOGRAPHIC.primary_color, colors: HOLOGRAPHIC } }))
+
+  const solid = try tryPromise(() => dispatchedBy(bot, "GUILD_ROLE_UPDATE", () => dawn.edit({ color: 0x00aa00 })))
+  try assert(roleView(solid.result), (actual) => expect(actual).toMatchObject({ color: 0x00aa00, colors: { primaryColor: 0x00aa00, secondaryColor: null, tertiaryColor: null } }))
+  try assert(solid.dispatched, (actual) => expect(actual.role).toMatchObject({ color: 0x00aa00, colors: { primary_color: 0x00aa00, secondary_color: null, tertiary_color: null } }))
+  try assert(guild.roles.cache.get(dawn.id), (actual) => expect(actual?.colors).toEqual({ primaryColor: 0x00aa00, secondaryColor: null, tertiaryColor: null }))
+}, 60000)

@@ -47,6 +47,7 @@
     "@mtcute/core": "0.32.9",
     "@mtcute/web": "0.32.9",
     "@types/node": "^26.6.12",
+    "discord.js": "14.28.1",
     "eslint": "^10.17.0",
     "mtcute-core-layer233": "npm:@mtcute/core@0.32.8",
     "mtcute-web-layer233": "npm:@mtcute/web@0.32.8",
