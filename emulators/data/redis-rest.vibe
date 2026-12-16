@@ -26,8 +26,9 @@ export interface CacheBody {
 export const requestLimit = 1024 * 1024;
 const capacity = 8 * requestLimit;
 const scriptCapacity = 256;
-const patternLimit = 1024;
-const globBudget = 1 << 24;
+const nestingLimit = 1000;
+const scanBudget = 1 << 22;
+const requestBudget = 1 << 27;
 
 export function emptyCache(): RedisRestEmulatorState {
   return { store: Object.create(null), hashes: Object.create(null), hashExpiry: Object.create(null), scripts: new Map(), sizes: new Map(), bytes: 0, commands: 0 };
@@ -121,16 +122,47 @@ effect function integer(value: string | null | undefined): number!RedisError {
   return parsed;
 }
 
-type Token = "*" | ((char: string) => boolean);
-type Segment = readonly ((char: string) => boolean)[];
+type Unit = string | ((char: string) => boolean);
 
-function tokens(pattern: string): Token[] | string {
-  if (pattern.length > patternLimit) return `ERR pattern longer than ${String(patternLimit)} bytes`;
-  const out: Token[] = [];
+interface Segment {
+  readonly units: readonly Unit[];
+  readonly literal?: string;
+  readonly failure?: Int32Array;
+}
+
+interface Meter {
+  left: number;
+}
+
+const exhausted = () => new RedisError({ message: `ERR KEYS and SCAN matching in this request exceeded ${String(requestBudget)} steps` });
+
+function within(ranges: readonly (readonly [string, string])[], negate: boolean): (char: string) => boolean {
+  const merged: [string, string][] = [];
+  for (const [low, high] of [...ranges].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
+    const top = merged.at(-1);
+    if (top && low <= top[1]) top[1] = high > top[1] ? high : top[1];
+    else merged.push([low, high]);
+  }
+  return (char) => {
+    let [lo, hi] = [0, merged.length - 1];
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      const [low, high] = merged[mid] ?? ["", ""];
+      if (char < low) hi = mid - 1;
+      else if (char > high) lo = mid + 1;
+      else return !negate;
+    }
+    return negate;
+  };
+}
+
+function tokens(pattern: string): ("*" | Unit)[] {
+  const out: ("*" | Unit)[] = [];
   for (let i = 0; i < pattern.length; i += 1) {
     const char = pattern[i] ?? "";
-    if (char === "*") out.push("*");
-    else if (char === "?") out.push(() => true);
+    if (char === "*") {
+      if (out.at(-1) !== "*") out.push("*");
+    } else if (char === "?") out.push(() => true);
     else if (char === "[") {
       const negate = pattern[i + 1] === "^";
       if (negate) i += 1;
@@ -144,57 +176,77 @@ function tokens(pattern: string): Token[] | string {
         } else ranges.push([low, low]);
       }
       i += 1;
-      out.push((value) => ranges.some(([low, high]) => value >= low && value <= high) !== negate);
-    } else {
-      const literal = char === "\\" && i + 1 < pattern.length ? (pattern[(i += 1)] ?? "") : char;
-      out.push((value) => value === literal);
-    }
+      out.push(within(ranges, negate));
+    } else out.push(char === "\\" && i + 1 < pattern.length ? (pattern[(i += 1)] ?? "") : char);
   }
   return out;
 }
 
-const fits = (segment: Segment, name: string, at: number) => segment.every((token, index) => token(name[at + index] ?? ""));
-
-function glob(pattern: string): ((name: string) => boolean | undefined) | string {
-  const parsed = tokens(pattern);
-  if (typeof parsed === "string") return parsed;
-  const segments: ((char: string) => boolean)[][] = [[]];
-  for (const token of parsed) {
-    if (token === "*") segments.push([]);
-    else segments[segments.length - 1]?.push(token);
+function segment(units: Unit[]): Segment {
+  if (!units.every((unit) => typeof unit === "string")) return { units };
+  const literal = units.join("");
+  const failure = new Int32Array(literal.length);
+  for (let i = 1, k = 0; i < literal.length; i += 1) {
+    while (k > 0 && literal[i] !== literal[k]) k = failure[k - 1] ?? 0;
+    if (literal[i] === literal[k]) k += 1;
+    failure[i] = k;
   }
-  const first = segments[0] ?? [];
-  const last = segments.at(-1) ?? [];
-  const middle = segments.slice(1, -1).filter((segment) => segment.length);
-  let budget = globBudget;
+  return { units, literal, failure };
+}
+
+function fits(segment: Segment, name: string, at: number, meter: Meter) {
+  for (let index = 0; index < segment.units.length; index += 1) {
+    meter.left -= 1;
+    const unit = segment.units[index];
+    const char = name[at + index] ?? "";
+    if (typeof unit === "string" ? unit !== char : !unit?.(char)) return false;
+  }
+  return true;
+}
+
+function find(segment: Segment, name: string, from: number, end: number, meter: Meter): number {
+  const { units, literal, failure } = segment;
+  if (literal === undefined || failure === undefined) {
+    for (let at = from; at + units.length <= end && meter.left >= 0; at += 1) if (fits(segment, name, at, meter)) return at;
+    return -1;
+  }
+  for (let i = from, k = 0; i < end && meter.left >= 0; i += 1) {
+    meter.left -= 1;
+    while (k > 0 && name[i] !== literal[k]) {
+      meter.left -= 1;
+      k = failure[k - 1] ?? 0;
+    }
+    if (name[i] === literal[k]) k += 1;
+    if (k === literal.length) return i - k + 1;
+  }
+  return -1;
+}
+
+function glob(pattern: string, meter: Meter): (name: string) => boolean {
+  meter.left -= pattern.length;
+  const groups: Unit[][] = [[]];
+  for (const token of tokens(pattern)) {
+    if (token === "*") groups.push([]);
+    else groups[groups.length - 1]?.push(token);
+  }
+  const segments = groups.map(segment);
+  const first = segments[0] ?? segment([]);
+  const last = segments.at(-1) ?? first;
+  const middle = segments.slice(1, -1);
+  const nested = segments.length - (last.units.length ? 1 : 2) > nestingLimit;
   return (name: string) => {
-    if (segments.length === 1) return name.length === first.length && fits(first, name, 0);
-    const end = name.length - last.length;
-    if (end < first.length || !fits(first, name, 0) || !fits(last, name, end)) return false;
-    let at = first.length;
-    for (const segment of middle) {
-      while (at + segment.length <= end && !fits(segment, name, at)) {
-        budget -= segment.length;
-        if (budget < 0) return undefined;
-        at += 1;
-      }
-      if (at + segment.length > end) return false;
-      at += segment.length;
+    meter.left -= 1;
+    if (segments.length === 1) return name.length === first.units.length && fits(first, name, 0, meter);
+    const end = name.length - last.units.length;
+    if (nested || end < first.units.length || !fits(first, name, 0, meter) || !fits(last, name, end, meter)) return false;
+    let at = first.units.length;
+    for (const part of middle) {
+      const found = find(part, name, at, end, meter);
+      if (found < 0) return false;
+      at = found + part.units.length;
     }
     return true;
   };
-}
-
-effect function matching(names: readonly string[], pattern: string): string[]!RedisError {
-  const match = glob(pattern);
-  if (typeof match === "string") throw new RedisError({ message: match });
-  const out: string[] = [];
-  for (const name of names) {
-    const hit = match(name);
-    if (hit === undefined) throw new RedisError({ message: "ERR pattern too complex for the keyspace" });
-    if (hit) out.push(name);
-  }
-  return out;
 }
 
 function remember(state: RedisRestEmulatorState, source: string) {
@@ -214,7 +266,7 @@ function keyspace(state: RedisRestEmulatorState): string[] {
   return [...new Set([...Object.keys(state.store), ...Object.keys(state.hashes)])].filter((key) => exists(state, key)).sort();
 }
 
-effect function evaluate(state: RedisRestEmulatorState, args: readonly unknown[], source: string, readOnly: boolean): Reply!RedisError {
+effect function evaluate(state: RedisRestEmulatorState, args: readonly unknown[], source: string, readOnly: boolean, meter: Meter): Reply!RedisError {
   const count = Number(args[2]);
   const rest = args.slice(3).map(argStr);
   remember(state, source);
@@ -222,7 +274,7 @@ effect function evaluate(state: RedisRestEmulatorState, args: readonly unknown[]
     const reason = try refusal(inner, false);
     if (reason !== undefined) throw new RedisError({ message: reason });
     if (readOnly && writes.has(inner[0].toUpperCase())) throw new RedisError({ message: "ERR Write commands are not allowed from read-only scripts." });
-    const result = try executeInMemoryCommand(state, inner);
+    const result = try executeInMemoryCommand(state, inner, meter);
     return result === "OK" || result === "PONG" ? { ok: result } : result;
   });
 }
@@ -234,16 +286,16 @@ function keysOf(cmd: string, words: readonly string[]): readonly string[] {
   return words.slice(0, 1);
 }
 
-effect function executeInMemoryCommand(state: RedisRestEmulatorState, args: readonly unknown[]): unknown!RedisError {
+effect function executeInMemoryCommand(state: RedisRestEmulatorState, args: readonly unknown[], meter: Meter): unknown!RedisError {
   state.commands += 1;
   const cmd = argStr(args[0]).toUpperCase();
   const words = args.slice(1).map(argStr);
-  const result = try command(state, cmd, words, args);
+  const result = try command(state, cmd, words, args, meter);
   for (const key of keysOf(cmd, words)) account(state, key);
   return result;
 }
 
-effect function command(state: RedisRestEmulatorState, cmd: string, words: readonly string[], args: readonly unknown[]): unknown!RedisError {
+effect function command(state: RedisRestEmulatorState, cmd: string, words: readonly string[], args: readonly unknown[], meter: Meter): unknown!RedisError {
   const [key = "", second = "", third = ""] = words;
   if (cmd === "PING") return words.length ? key : "PONG";
   if (cmd === "GET") return try readEntry(state, key);
@@ -355,16 +407,38 @@ effect function command(state: RedisRestEmulatorState, cmd: string, words: reado
     if (Object.keys(hash).length === 0) remove(state, key);
     return removed;
   }
-  if (cmd === "KEYS") return try matching(keyspace(state), key);
+  if (cmd === "KEYS") {
+    const match = glob(key, meter);
+    const out: string[] = [];
+    for (const name of keyspace(state)) {
+      const hit = match(name);
+      if (meter.left < 0) throw exhausted();
+      if (hit) out.push(name);
+    }
+    if (meter.left < 0) throw exhausted();
+    return out;
+  }
   if (cmd === "SCAN") {
     const options = new Map<string, string>();
     for (let i = 1; i + 1 < words.length; i += 2) options.set(words[i]?.toUpperCase() ?? "", words[i + 1] ?? "");
     const start = try integer(key);
     const count = try integer(options.get("COUNT") ?? "10");
     const all = keyspace(state);
-    const page = (try matching(all.slice(start, start + count), options.get("MATCH") ?? "*"))
-      .filter((name) => !options.has("TYPE") || options.get("TYPE")?.toLowerCase() === (state.store[name] ? "string" : "hash"));
-    return [start + count >= all.length ? "0" : String(start + count), page];
+    const match = glob(options.get("MATCH") ?? "*", meter);
+    meter.left -= all.length;
+    if (meter.left < 0) throw exhausted();
+    const [stop, floor] = [Math.min(start + count, all.length), meter.left - scanBudget];
+    const page: string[] = [];
+    let at = start;
+    while (at < stop && meter.left > floor) {
+      const name = all[at] ?? "";
+      const hit = match(name);
+      if (meter.left < 0 && at === start) throw exhausted();
+      if (meter.left < 0) break;
+      at += 1;
+      if (hit && (!options.has("TYPE") || options.get("TYPE")?.toLowerCase() === (state.store[name] ? "string" : "hash"))) page.push(name);
+    }
+    return [at >= all.length ? "0" : String(at), page];
   }
   if (cmd === "DBSIZE") return keyspace(state).length;
   if (cmd === "FLUSHDB") {
@@ -373,11 +447,11 @@ effect function command(state: RedisRestEmulatorState, cmd: string, words: reado
     state.bytes = 0;
     return "OK";
   }
-  if (cmd === "EVAL" || cmd === "EVAL_RO") return try evaluate(state, args, key, cmd === "EVAL_RO");
+  if (cmd === "EVAL" || cmd === "EVAL_RO") return try evaluate(state, args, key, cmd === "EVAL_RO", meter);
   if (cmd === "EVALSHA" || cmd === "EVALSHA_RO") {
     const source = state.scripts.get(key.toLowerCase());
     if (source === undefined) throw new RedisError({ message: "NOSCRIPT No matching script. Please use EVAL." });
-    return try evaluate(state, args, source, cmd === "EVALSHA_RO");
+    return try evaluate(state, args, source, cmd === "EVALSHA_RO", meter);
   }
   const sub = key.toUpperCase();
   if (sub === "LOAD") return remember(state, second);
@@ -441,8 +515,8 @@ effect function refusal(args: unknown, outer = true): (string | undefined)!! {
   return undefined;
 }
 
-effect function attempt(state: RedisRestEmulatorState, args: unknown[]) {
-  const outcome = executeInMemoryCommand(state, args) |> Effect.map(%, (result): { result: unknown } | { error: string } => ({ result: typeof result === "object" && result !== null && "ok" in result ? result.ok : result }));
+effect function attempt(state: RedisRestEmulatorState, args: unknown[], meter: Meter) {
+  const outcome = executeInMemoryCommand(state, args, meter) |> Effect.map(%, (result): { result: unknown } | { error: string } => ({ result: typeof result === "object" && result !== null && "ok" in result ? result.ok : result }));
   return outcome catch (error) => ({ error: error.message });
 }
 
@@ -488,8 +562,9 @@ export effect function cacheRequest(state: RedisRestEmulatorState, method: strin
   }
   const encoded = headers["upstash-encoding"]?.toString().toLowerCase() === "base64";
   const results: ({ result: unknown } | { error: string })[] = [];
+  const meter: Meter = { left: requestBudget };
   for (const args of batch) {
-    const outcome = try attempt(state, args);
+    const outcome = try attempt(state, args, meter);
     results.push(encoded && "result" in outcome ? { result: encode(outcome.result) } : outcome);
   }
   if (path === "/pipeline" || path === "/multi-exec") return { status: 200, body: results };

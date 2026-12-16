@@ -71,7 +71,7 @@ it.live("Upstash Redis REST matches KEYS and SCAN globs in bounded time and evic
   try assert(try keys("a\\*b"), (actual) => expect(actual).toEqual(["a*b"]))
   try assert(try keys("user:*:cart"), (actual) => expect(actual).toEqual(["user:1:cart", "user:22:cart"]))
   try assert(try keys("["), (actual) => expect(actual).toEqual([]))
-  try assert(try call("POST", "/", ["KEYS", "*".repeat(1025)]), (actual) => expect(actual.body.error).toMatch(/^ERR pattern longer than/))
+  try assert(try call("POST", "/", ["KEYS", "*".repeat(1025)]), (actual) => expect(actual.body).toEqual({ result: ["a*b", "hallo", "hello", "hllo", "hxllo", "user:1:cart", "user:1:cart:old", "user:22:cart"] }))
   try call("POST", "/set/long", "a".repeat(900_000))
   const started = Date.now()
   try assert(try keys("*a*a*a*a*a*a*a*a*b"), (actual) => expect(actual).toEqual([]))
