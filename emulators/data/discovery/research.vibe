@@ -1,5 +1,6 @@
 import { nowMs, seed } from "./fixtures.vibe"
 import { jsonResponse, respond } from "./http.vibe"
+import { sha256Hex } from "./http.host.ts"
 import { DISCOVERY_CITIES } from "./cities.vibe"
 
 const day = 86_400_000
@@ -131,7 +132,9 @@ function sec(url: URL) {
   const start = Date.parse(url.searchParams.get("startdt") ?? "")
   const end = Date.parse(url.searchParams.get("enddt") ?? "")
   const from = int(url.searchParams.get("from"), 0)
+  const size = int(url.searchParams.get("size"), 100)
   if (!Number.isInteger(from) || from < 0) return jsonResponse({ error: "Invalid from parameter" }, 400)
+  if (!Number.isInteger(size) || size < 0) return jsonResponse({ error: "Invalid size parameter" }, 400)
   const tokens = words(url.searchParams.get("q") ?? "")
   const filings = DISCOVERY_CITIES.flatMap((city, i) => (["D", "8-K", "S-1"] as const).map((form, j) => {
     const cik = String(1_900_000 + i * 10 + j).padStart(10, "0")
@@ -151,7 +154,7 @@ function sec(url: URL) {
   const buckets = (key: (f: typeof filings[number]["_source"]) => readonly string[]) =>
     [...Map.groupBy(matched.flatMap(h => key(h._source)), x => x)].map(([k, v]) => ({ key: k, doc_count: v.length }))
   return jsonResponse({ took: 4, timed_out: false, _shards: { total: 50, successful: 50, skipped: 0, failed: 0 },
-    hits: { total: { value: matched.length, relation: "eq" }, max_score: matched.length ? 1 : null, hits: matched.slice(from, from + 100) },
+    hits: { total: { value: matched.length, relation: "eq" }, max_score: matched.length ? 1 : null, hits: matched.slice(from, from + Math.min(size, 100)) },
     aggregations: { form_filter: { doc_count_error_upper_bound: 0, sum_other_doc_count: 0, buckets: buckets(f => f.root_forms) },
       biz_states_filter: { doc_count_error_upper_bound: 0, sum_other_doc_count: 0, buckets: buckets(f => f.biz_states) } } })
 }
@@ -189,6 +192,7 @@ function propublica(url: URL, path: string) {
     data_source: "local", api_version: 2, organizations: matched.slice(page * 25, page * 25 + 25) })
 }
 
+const investigators = ["Avery Quinn, MD", "Jordan Reyes, PhD", "Morgan Ellis, MD, MPH", "Riley Chen, PhD", "Casey Patel, MD"] as const
 const statuses = ["RECRUITING", "NOT_YET_RECRUITING", "ACTIVE_NOT_RECRUITING"] as const
 const studies = DISCOVERY_CITIES.flatMap((city, i) => (["Sleep Quality", "Community Exercise", "Digital Coaching"] as const).map((topic, j) => {
   const nctId = "NCT0" + String(7_000_000 + i * 10 + j)
@@ -197,13 +201,21 @@ const studies = DISCOVERY_CITIES.flatMap((city, i) => (["Sleep Quality", "Commun
       officialTitle: "A Synthetic Study of " + topic + " Among Adults in " + city.label, organization: { fullName: "Demo " + city.label + " Research Center", class: "OTHER" } },
     statusModule: { statusVerifiedDate: iso(nowMs).slice(0, 7), overallStatus: statuses[j]!, startDateStruct: { date: iso(nowMs - (j + 1) * 30 * day).slice(0, 10) },
       lastUpdatePostDateStruct: { date: iso(nowMs - j * day).slice(0, 10), type: "ACTUAL" } },
-    sponsorCollaboratorsModule: { leadSponsor: { name: "Demo " + city.label + " Research Center", class: "OTHER" } },
+    sponsorCollaboratorsModule: { leadSponsor: { name: "Demo " + city.label + " Research Center", class: "OTHER" },
+      responsibleParty: { type: "PRINCIPAL_INVESTIGATOR", investigatorFullName: investigators[(i + j) % investigators.length]!,
+        investigatorTitle: "Principal Investigator", investigatorAffiliation: "Demo " + city.label + " Research Center" } },
     descriptionModule: { briefSummary: "Synthetic record evaluating " + topic.toLowerCase() + " for adults in " + city.label + "." },
     conditionsModule: { conditions: [topic === "Sleep Quality" ? "Insomnia" : topic === "Community Exercise" ? "Sedentary Behavior" : "Stress"], keywords: [topic.toLowerCase()] },
     designModule: { studyType: "INTERVENTIONAL", phases: ["NA"], enrollmentInfo: { count: 60 + j * 20, type: "ESTIMATED" } },
-    contactsLocationsModule: { locations: [{ facility: "Demo " + city.label + " Research Center", status: statuses[j]!, city: city.label,
+    contactsLocationsModule: { overallOfficials: [{ name: investigators[(i + j) % investigators.length]!,
+      affiliation: "Demo " + city.label + " Research Center", role: "PRINCIPAL_INVESTIGATOR" }], locations: [{ facility: "Demo " + city.label + " Research Center", status: statuses[j]!, city: city.label,
       state: city.stateFullName, zip: city.zip, country: "United States", geoPoint: { lat: city.lat, lon: city.lon } }] } }, hasResults: false }
 }))
+
+const countries = ["us", "usa", "u.s.", "u.s.a."]
+const stateCodes = new Map(DISCOVERY_CITIES.map(c => [c.stateFullName, c.state.toLowerCase()]))
+const located = (l: { city: string, state: string, zip: string, country: string }, part: string) =>
+  part === stateCodes.get(l.state) || part === l.zip || countries.includes(part) || hits(`${l.city} ${l.state} ${l.zip} ${l.country}`, words(part))
 
 function clinicalTrials(url: URL, path: string) {
   const one = /\/studies\/(NCT\d{8})$/.exec(path)?.[1]
@@ -219,10 +231,10 @@ function clinicalTrials(url: URL, path: string) {
   if (!Number.isFinite(offset)) return text("pageToken: invalid page token")
   const wanted = (url.searchParams.get("filter.overallStatus") ?? "").split(/[,|]/).map(s => s.trim().toUpperCase()).filter(Boolean)
   const term = words([url.searchParams.get("query.term"), url.searchParams.get("query.cond")].filter(Boolean).join(" "))
-  const where = words(url.searchParams.get("query.locn") ?? "")
+  const where = (url.searchParams.get("query.locn") ?? "").split(/[,;]/).map(part => part.trim().toLowerCase()).filter(Boolean)
   const matched = studies.filter(({ protocolSection: p }) => (!wanted.length || wanted.includes(p.statusModule.overallStatus)) &&
     hits(`${p.identificationModule.briefTitle} ${p.identificationModule.officialTitle} ${p.conditionsModule.conditions.join(" ")} ${p.descriptionModule.briefSummary}`, term) &&
-    hits(p.contactsLocationsModule.locations.map(l => `${l.city} ${l.state} ${l.zip} ${l.country}`).join(" "), where))
+    p.contactsLocationsModule.locations.some(l => where.every(part => located(l, part))))
   const page = matched.slice(offset, offset + (size || 10))
   const next = offset + page.length < matched.length ? { nextPageToken: "p" + (offset + page.length) } : {}
   return jsonResponse({ ...(url.searchParams.get("countTotal") === "true" ? { totalCount: matched.length } : {}), studies: page, ...next })
@@ -291,23 +303,29 @@ function socrata(url: URL, rows: readonly Record<string, unknown>[]) {
 
 const subreddits = [...DISCOVERY_CITIES.map(c => [c.code === "sf" ? "sanfrancisco" : c.code === "la" ? "LosAngeles" : c.code, c.label] as const), ["startups", "startup founders"] as const]
 
+const subredditName = /^[A-Za-z0-9][A-Za-z0-9_]{1,20}$/
+
 function reddit(url: URL, path: string) {
-  const listing = /^\/discovery\/reddit(?:\/r\/(\w+))?(?:\/(new|hot|top|search))?(?:\.json)?$/.exec(path)
+  const listing = /^\/discovery\/reddit(?:\/r\/([^/]+?))?(?:\/(new|hot|top|rising|search))?(?:\.json)?$/.exec(path)
   if (!listing) return null
   const sub = listing[1] ?? url.searchParams.get("subreddit") ?? undefined
-  const entry = sub === undefined ? undefined : subreddits.find(([name]) => name.toLowerCase() === sub.toLowerCase())
-  if (sub !== undefined && !entry) return jsonResponse({ message: "Not Found", error: 404 }, 404)
+  if (sub !== undefined && !subredditName.test(sub)) return jsonResponse({ message: "Not Found", error: 404 }, 404)
+  const entry = sub === undefined ? undefined : subreddits.find(([name]) => name.toLowerCase() === sub.toLowerCase()) ?? [sub, "r/" + sub] as const
   const limit = Math.max(1, Math.min(100, int(url.searchParams.get("limit"), 25) || 25))
   const tokens = words(url.searchParams.get("q") ?? "")
-  const posts = subreddits.filter(s => !entry || s === entry).flatMap(([name, label], i) =>
-    ["Where do builders meet up in " + label + "?", "Weekly coworking thread for " + label, "Looking for a cofounder near " + label].map((title, j) => {
+  const posts = (entry ? [entry] : subreddits).flatMap(([name, label]) => {
+    const known = subreddits.findIndex(s => s[0] === name)
+    const i = known < 0 ? 100 + parseInt(sha256Hex(name.toLowerCase()).slice(0, 6), 16) : known
+    return ["Where do builders meet up in " + label + "?", "Weekly coworking thread for " + label, "Looking for a cofounder near " + label].map((title, j) => {
       const id = (36 ** 5 + (i * 3 + j) * 7919 + seed).toString(36)
+      const age = (known < 0 ? 0 : i * 3) + j + 1
       const permalink = "/r/" + name + "/comments/" + id + "/" + title.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "") + "/"
       return { kind: "t3", data: { id, name: "t3_" + id, subreddit: name, subreddit_name_prefixed: "r/" + name, title,
         selftext: "Synthetic post about meeting people in " + label + ".", author: "demo_" + name.toLowerCase() + "_" + (j + 1),
-        created_utc: Math.floor((nowMs - (i * 3 + j + 1) * 3_600_000) / 1000), score: 12 + j * 5, ups: 12 + j * 5, num_comments: 3 + j,
+        created_utc: Math.floor((nowMs - age * 3_600_000) / 1000), score: 12 + j * 5, ups: 12 + j * 5, num_comments: 3 + j,
         permalink, url: url.origin + "/discovery/reddit" + permalink, is_self: true, over_18: false, link_flair_text: null } }
-    })).filter(p => hits(`${p.data.title} ${p.data.selftext}`, tokens)).sort((a, b) => b.data.created_utc - a.data.created_utc)
+    })
+  }).filter(p => hits(`${p.data.title} ${p.data.selftext}`, tokens)).sort((a, b) => b.data.created_utc - a.data.created_utc)
   const after = url.searchParams.get("after")
   const start = after ? posts.findIndex(p => p.data.name === after) + 1 : 0
   const children = posts.slice(start, start + limit)
@@ -323,7 +341,7 @@ export function research(url: URL): Response | null {
   if (source === "github" && rest === "/search/users") return githubUsers(url)
   if (source === "github" && /^\/users\/[\w-]+$/.test(rest)) return githubUser(url, rest.slice(7))
   if (source === "sec" && ["", "/LATEST/search-index"].includes(rest)) return sec(url)
-  if (source === "propublica" && /^(?:|\/api\/v2\/search\.json|\/api\/v2\/organizations\/\d+\.json)$/.test(rest)) return propublica(url, path)
+  if (source === "propublica" && /^(?:|(?:\/nonprofits)?\/api\/v2\/(?:search\.json|organizations\/\d+\.json))$/.test(rest)) return propublica(url, path)
   if (source === "clinicaltrials" && /^(?:|\/api\/v2\/studies(?:\/NCT\d{8})?)$/.test(rest)) return clinicalTrials(url, path)
   if (source === "nys_sla" && ["", "/resource/9s3h-dpkz.json"].includes(rest)) return socrata(url, active)
   if (source === "nys_sla_pending" && ["", "/resource/f8i8-k2gm.json"].includes(rest)) return socrata(url, pending)

@@ -99,7 +99,7 @@ const fixtureServer = "emulators/data/fixture-server.ts"
 const gtmFiles = [fixtureServer,...files("gtm")]
 const platformFiles = files("platform")
 const providerFiles = ["emulators/providers.ts","emulators/environment.ts"]
-const dataFiles = [...providerFiles,...files("data")]
+const dataFiles = [...providerFiles,"emulators/services/webhooks.ts",...files("data")]
 const entries = [{
   service:"websites", kind:"website", baseUrlEnv:"VIBESTACK_TWINS_URL", startCommand:"node src/cli.ts",
   port:4319, healthPath:"/health", notes:"Browser directory and JSON API at /api/catalog. Set ?run=NAME for isolation.",
@@ -162,7 +162,7 @@ const entries = [{
     "POST /__control/message {from,text,group?,replyTo?,attachmentIds?} adds an incoming fixture. GET /events streams message and read events with Last-Event-ID or ?after= for replay.",
     "Use x-vibestack-namespace per run. POST /__control/reset restores the inbox and closes the run's streams."
   ].join(" ")],
-  ["reddit","REDDIT_OAUTH_URL",4392,"OAuth2 at POST /api/v1/access_token: Basic sim-reddit-script-id:sim-reddit-script-secret with the password or client_credentials grant, or sim-reddit-installed-id with an empty secret and the installed_client grant; PRAW oauth_url and reddit_url both point here. Bearer tokens it issues reach /api/v1/me, /api/submit, /api/comment, /api/compose, /api/read_message, /message/inbox, unread and sent, /r/{sub}/new, hot and about (.json optional) and /api/info. Send a descriptive User-Agent. POST /__control/message and /__control/comment add inbound mail and replies; POST /__control/clock with advance_ms advances time. Set freeze to true to pause that namespace, or false to resume from the same instant."]
+  ["reddit","REDDIT_OAUTH_URL",4392,"OAuth2 at POST /api/v1/access_token: Basic sim-reddit-script-id:sim-reddit-script-secret with the password or client_credentials grant, or sim-reddit-installed-id with an empty secret and the installed_client grant; PRAW oauth_url and reddit_url both point here. Bearer tokens it issues reach /api/v1/me, /api/submit, /api/comment, /api/compose, /api/read_message, /message/inbox, unread and sent, /r/{sub}/new, hot and about (.json optional) and /api/info. Send a descriptive User-Agent. POST /__control/message and /__control/comment add inbound mail and replies; POST /__control/seed {subreddits:[{name,title,description,type:public|restricted|private,subscribers}],accounts:[{name}]} (or bare names) creates or updates subreddits and accounts so any target subreddit or recipient exists; POST /__control/clock with advance_ms advances time. Set freeze to true to pause that namespace, or false to resume from the same instant. A static bearer is refused: mint one from /api/v1/access_token first."]
 ].map(([service,baseUrlEnv,port,notes]) => ({
   service,kind:"http",baseUrlEnv,port,healthPath:"/__control/state",startCommand:"node emulators/providers.ts " + service,
   files:[...providerFiles,fixtureServer,"emulators/data/markers.ts",...[service,shared].map(id => "emulators/services/" + id + ".ts")],

@@ -1,6 +1,9 @@
 import type { IncomingHttpHeaders } from "node:http"
-import { type Fixtures, type SeedCity, type SeedEvent, nowMs, roomFor, seedCity as normalizeCity } from "./fixtures.vibe"
+import { loopbackUrl } from "../../services/webhooks.vibe"
+import { type DiscoveryWrites, type Fixtures, type LumaGuest, type LumaWebhook, type MeetupRsvp, type SeedCity, type SeedEvent, nowMs, roomFor,
+  seedCity as normalizeCity } from "./fixtures.vibe"
 import { jsonResponse, numField, strField, decodeSegment } from "./http.vibe"
+import { randomToken, sha256Hex } from "./http.host.ts"
 
 const record = (value: unknown) =>
   value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {}
@@ -8,13 +11,85 @@ const zoneCity: Record<string, SeedCity> = { "America/New_York": "nyc", "America
 const validZone = effect (zone: string) => (try Effect.try(() => Intl.supportedValuesOf("timeZone"))).includes(zone) || zone === "UTC"
 const lumaError = (message: string, status: number) => jsonResponse({ message }, status)
 const guestStatuses = ["approved", "session", "pending_approval", "invited", "declined", "waitlist"]
-const lumaGuests = (event: SeedEvent) => [1, 2, 3].map(n => {
+const guestRecord = (event: SeedEvent, g: Omit<LumaGuest, "eventId">) => {
+  const [first = "", ...rest] = g.user_name.split(" ")
+  return { id: g.id, user_id: "usr-" + stable(g.user_email), user_email: g.user_email, user_name: g.user_name, user_first_name: first,
+    user_last_name: rest.join(" "), check_in_qr_code: "qr-" + g.id, eth_address: null, solana_address: null,
+    invited_at: null, joined_at: g.registered_at, registered_at: g.registered_at, phone_number: null,
+    registration_answers: g.registration_answers, attribution_params: null, utm_source: null, event_tickets: [], event_ticket_orders: [] }
+}
+const lumaGuests = (event: SeedEvent, w: DiscoveryWrites) => [...[1, 2, 3].map(n => {
   const at = new Date(Math.min(event.startsAtMs, nowMs) - n * 3_600_000).toISOString()
-  return { id: "gst-" + event.id + "-" + n, user_id: "usr-demo-guest-" + n, user_email: "guest" + n + "@example.com",
-    user_name: "Demo Guest " + n, user_first_name: "Demo", user_last_name: "Guest " + n, check_in_qr_code: "qr-" + event.id + "-" + n,
-    eth_address: null, solana_address: null, invited_at: null, joined_at: at, registered_at: at, phone_number: null,
-    registration_answers: null, attribution_params: null, utm_source: null, event_tickets: [] }
-})
+  return { ...guestRecord(event, { id: "gst-" + event.id + "-" + n, user_email: "guest" + n + "@example.com", user_name: "Demo Guest " + n,
+    registered_at: at, registration_answers: null }), user_id: "usr-demo-guest-" + n, user_first_name: "Demo", user_last_name: "Guest " + n,
+    check_in_qr_code: "qr-" + event.id + "-" + n }
+}), ...[...w.guests.values()].filter(g => g.eventId === event.id).map(g => guestRecord(event, g))]
+  .map(g => ({ ...g, approval_status: w.statuses.get(event.id + " " + g.id) ?? "approved" }))
+const stable = (text: string) => sha256Hex(text.toLowerCase()).slice(0, 12)
+const webhookTypes = ["*", "calendar.event.added", "calendar.event.submitted", "calendar.person.subscribed", "calendar.person.unsubscribed",
+  "event.canceled", "event.created", "event.updated", "guest.registered", "guest.refunded", "guest.updated", "ticket.registered"]
+
+function emit(w: DiscoveryWrites, type: string, data: Record<string, unknown>) {
+  const body = JSON.stringify({ type, actor: { type: "api_key", api_key_id: "key-sim-luma" }, data })
+  for (const hook of w.webhooks.values())
+    if (hook.status === "active" && (hook.event_types.includes("*") || hook.event_types.includes(type)))
+      w.outbox.push({ event: type, url: hook.url, body, secret: hook.secret })
+}
+
+const webhookEvent = (event: SeedEvent) => ({ platform: "luma", ...toLumaEventEntry(event).event, calendar_id: event.calendarId ?? null,
+  description_md: event.description, tags: [] })
+const guestEvent = (event: SeedEvent, guest: ReturnType<typeof lumaGuests>[number]) => ({ ...guest, event: webhookEvent(event) })
+
+export function lumaRegister(body: Record<string, unknown>, l2: Fixtures) {
+  const event = l2.events.get(strField(body, "event_id"))
+  const email = strField(body, "email").trim().toLowerCase()
+  const name = strField(body, "name").trim()
+  const status = strField(body, "approval_status", "approved")
+  const answers = Array.isArray(body.registration_answers) ? body.registration_answers.map(record)
+    .map(a => ({ label: strField(a, "label"), answer: strField(a, "answer") })).slice(0, 20) : null
+  if (!event || event.site !== "luma") return { status: 404, body: { message: "Event not found" } }
+  if (!/^[^\s@]{1,64}@[^\s@]{1,190}$/.test(email) || !name || name.length > 200) return { status: 400, body: { message: "email and name are required" } }
+  if (!guestStatuses.includes(status)) return { status: 400, body: { message: "approval_status must be one of " + guestStatuses.join(", ") } }
+  const existing = lumaGuests(event, l2.writes).find(g => g.user_email === email)
+  if (!existing && !roomFor(l2.writes)) return { status: 429, body: { message: "Too many requests" } }
+  const id = existing?.id ?? "gst-" + seed36(++l2.writes.seq)
+  if (!existing) l2.writes.guests.set(id, { eventId: event.id, id, user_email: email, user_name: name,
+    registered_at: new Date(Date.now()).toISOString(), registration_answers: answers })
+  l2.writes.statuses.set(event.id + " " + id, status)
+  const guest = lumaGuests(event, l2.writes).find(g => g.id === id)!
+  if (!existing) emit(l2.writes, "guest.registered", guestEvent(event, guest))
+  emit(l2.writes, "guest.updated", guestEvent(event, guest))
+  return { status: existing ? 200 : 201, body: { guest } }
+}
+
+function lumaWebhooks(method: string, path: string, url: URL, body: Record<string, unknown>, w: DiscoveryWrites) {
+  const view = ({ id, url, event_types, status, secret, created_at }: LumaWebhook) => ({ id, url, event_types, status, secret, created_at })
+  const types = body.event_types
+  const validTypes = (value: unknown): value is string[] => Array.isArray(value) && value.length > 0 && value.every(t => typeof t === "string" && webhookTypes.includes(t))
+  const hook = w.webhooks.get(method === "GET" ? url.searchParams.get("id") ?? "" : strField(body, "id"))
+  if (path === "/v1/webhooks/list" && method === "GET") return jsonResponse({ entries: [...w.webhooks.values()].map(view), has_more: false })
+  if (path === "/v2/webhooks/create" && method === "POST") {
+    const target = loopbackUrl(body.url)
+    if (!target) return lumaError("url must be an http(s) loopback URL in the emulator", 400)
+    if (!validTypes(types)) return lumaError("event_types must list one or more of " + webhookTypes.join(", "), 400)
+    if (!roomFor(w)) return lumaError("Too many requests", 429)
+    const created = { id: "whk-" + seed36(++w.seq), url: target, event_types: [...new Set(types)], status: "active" as const,
+      secret: "whsec_" + randomToken(24), created_at: new Date(Date.now()).toISOString() }
+    w.webhooks.set(created.id, created)
+    return jsonResponse(view(created))
+  }
+  if (!hook) return lumaError("Webhook not found", 404)
+  if (path === "/v2/webhooks/get" && method === "GET") return jsonResponse(view(hook))
+  if (path === "/v2/webhooks/update" && method === "POST") {
+    if (types !== undefined && !validTypes(types)) return lumaError("event_types must list one or more of " + webhookTypes.join(", "), 400)
+    if (body.status !== undefined && body.status !== "active" && body.status !== "paused") return lumaError("status must be active or paused", 400)
+    if (types !== undefined) hook.event_types = [...new Set(types)]
+    if (body.status === "active" || body.status === "paused") hook.status = body.status
+    return jsonResponse(view(hook))
+  }
+  w.webhooks.delete(hook.id)
+  return jsonResponse({})
+}
 
 effect function lumaWrite(path: string, body: Record<string, unknown>, l2: Fixtures, origin: string) {
   const w = l2.writes
@@ -36,6 +111,7 @@ effect function lumaWrite(path: string, body: Record<string, unknown>, l2: Fixtu
       venueName: address || "Online", venueAddress: address, neighborhood: "", startsAtMs: start, endsAtMs: end,
       priceCents: 0, audienceCeiling: "all_ages", vettedAllAges: false, calendarId: "calendar-" + city,
       url: origin + "/fixtures/events/" + id, tags: [], guests: [], timezone })
+    emit(w, "event.created", webhookEvent(w.events.get(id)!))
     return jsonResponse({ id })
   }
   const eventId = strField(body, "event_id")
@@ -44,21 +120,23 @@ effect function lumaWrite(path: string, body: Record<string, unknown>, l2: Fixtu
   if (path === "/v1/events/guests/update-status") {
     const status = strField(body, "status")
     const guestId = strField(body, "guest_id")
-    const guest = lumaGuests(event).find(g => g.id === guestId || g.user_email === guestId.toLowerCase())
+    const guest = lumaGuests(event, w).find(g => g.id === guestId || g.user_email === guestId.toLowerCase())
     if (!["approved", "declined", "pending_approval", "waitlist"].includes(status)) return lumaError("Invalid status", 400)
     if (!guest) return lumaError("Guest not found", 404)
     w.statuses.set(event.id + " " + guest.id, status)
+    emit(w, "guest.updated", guestEvent(event, { ...guest, approval_status: status }))
     return jsonResponse({})
   }
   if (path === "/v1/events/cancel/request") {
     const token = "cxl-" + seed36(++w.seq) + "-" + event.id
     w.tokens.set(token, event.id)
     return jsonResponse({ cancellation_token: token, is_paid: false,
-      guest_count: lumaGuests(event).filter(g => (w.statuses.get(event.id + " " + g.id) ?? "approved") === "approved").length })
+      guest_count: lumaGuests(event, w).filter(g => g.approval_status === "approved").length })
   }
   if (w.tokens.get(strField(body, "cancellation_token")) !== event.id) return lumaError("Invalid cancellation token", 400)
   for (const [token, id] of w.tokens) if (id === event.id) w.tokens.delete(token)
   if (!w.events.delete(event.id)) w.cancelled.add(event.id)
+  emit(w, "event.canceled", webhookEvent(event))
   return jsonResponse({})
 }
 
@@ -84,6 +162,59 @@ function meetupCreate(variables: Record<string, unknown>, l2: Fixtures, origin: 
   ;(status === "DRAFT" ? l2.writes.drafts : l2.writes.events).set(id, event)
   return { event: { id, title, eventUrl: event.url, dateTime: new Date(startsAtMs).toISOString(), description: event.description,
     status, group: { urlname: city + "-builders" } }, errors: [] }
+}
+
+const argument = (query: string, variables: Record<string, unknown>, name: string) => {
+  const bound = new RegExp("\\b" + name + "\\s*:\\s*(?:\\$(\\w+)|\"([^\"]*)\")").exec(query)
+  return bound?.[2] ?? strField(variables, bound?.[1] ?? name)
+}
+const members = ["Demo Member One", "Demo Member Two", "Demo Member Three"]
+const memberId = (name: string) => String(parseInt(stable(name).slice(0, 7), 16))
+
+function meetupRsvps(event: SeedEvent, w: DiscoveryWrites): MeetupRsvp[] {
+  const seeded = w.events.has(event.id) || w.drafts.has(event.id) ? [] : members.map((name, n) => ({ eventId: event.id,
+    id: event.id + "-rsvp-" + memberId(name), status: n === 2 ? "NO" : "YES", member: { id: memberId(name), name },
+    updated: new Date(Math.min(event.startsAtMs, nowMs) - (n + 1) * 3_600_000).toISOString(), answer: n ? null : { text: "Happy to help set up." } }))
+  const changed = [...w.rsvps.values()].filter(r => r.eventId === event.id)
+  return [...seeded.filter(r => !changed.some(c => c.member.id === r.member.id)), ...changed]
+}
+
+function meetupEvent(id: string, l2: Fixtures) {
+  const event = l2.events.get(id) ?? l2.writes.drafts.get(id)
+  if (!event || event.site !== "meetup") return undefined
+  const rsvps = meetupRsvps(event, l2.writes).map(({ id, status, updated, member, answer }) => ({ node: { id, status, updated, member, answer } }))
+  return { id: event.id, title: event.title, eventUrl: event.url, dateTime: new Date(event.startsAtMs).toISOString(),
+    endTime: new Date(event.endsAtMs).toISOString(), description: event.description,
+    status: l2.writes.halted.has(id) ? "CANCELLED" : l2.writes.drafts.has(id) ? "DRAFT" : "PUBLISHED",
+    group: { urlname: event.city + "-builders", name: cityDisplayName(event.city) + " Builders Club" },
+    rsvps: { totalCount: rsvps.length, pageInfo: { hasNextPage: false, endCursor: null }, edges: rsvps } }
+}
+
+function meetupCancel(query: string, variables: Record<string, unknown>, l2: Fixtures) {
+  const id = strField(record(variables.input), "eventId") || argument(query, variables, "eventId")
+  const event = meetupEvent(id, l2)
+  if (!event) return { event: null, errors: [{ message: "Event not found", code: "NOT_FOUND", field: "eventId" }] }
+  if (event.status === "CANCELLED") return { event: null, errors: [{ message: "Event is already cancelled", code: "INVALID_ARGUMENT", field: "eventId" }] }
+  if (!roomFor(l2.writes)) return { event: null, errors: [{ message: "Too many requests", code: "RATE_LIMITED", field: null }] }
+  l2.writes.halted.add(id)
+  return { event: { id, status: "CANCELLED" }, errors: [] }
+}
+
+export function meetupRsvp(body: Record<string, unknown>, l2: Fixtures) {
+  const event = meetupEvent(strField(body, "eventId"), l2)
+  const name = strField(body, "name").trim()
+  const status = strField(body, "status", "YES").toUpperCase()
+  const answer = strField(body, "answer").trim()
+  if (!event) return { status: 404, body: { error: "Event not found" } }
+  if (!name || name.length > 120 || answer.length > 1000 || !["YES", "NO", "WAITLIST"].includes(status))
+    return { status: 400, body: { error: "name and status YES, NO or WAITLIST are required" } }
+  const member = { id: memberId(name), name }
+  const key = event.id + " " + member.id
+  if (!l2.writes.rsvps.has(key) && !roomFor(l2.writes)) return { status: 429, body: { error: "Too many requests" } }
+  const rsvp = { eventId: event.id, id: event.id + "-rsvp-" + member.id, status, member, updated: new Date(Date.now()).toISOString(),
+    answer: answer ? { text: answer } : null }
+  l2.writes.rsvps.set(key, rsvp)
+  return { status: 200, body: { rsvp } }
 }
 
 export function cityDisplayName(city: SeedCity): string {
@@ -127,9 +258,16 @@ export effect function eventsRequest(method:string, url:URL, body:Record<string,
   if ((path === "/events/meetup/gql-ext" || path === "/events/meetup/gql") && method === "POST") {
     const query = strField(body, "query", "");
     const variables = record(body.variables);
-    if (/^\s*mutation\b/.test(query)) {
-      if (headers.authorization === undefined) return jsonResponse({ errors: [{ message: "Not authorized", extensions: { code: "UNAUTHORIZED" } }], data: null }, 401);
-      return jsonResponse({ data: { createEvent: meetupCreate(variables, l2, url.origin) } });
+    const mutation = /^\s*mutation\b/.test(query);
+    const lookup = /\bevent\s*\(/.test(query);
+    if ((mutation || lookup) && headers.authorization === undefined)
+      return jsonResponse({ errors: [{ message: "Not authorized", extensions: { code: "UNAUTHORIZED" } }], data: null }, 401);
+    if (mutation && /\bcancelEvent\b/.test(query)) return jsonResponse({ data: { cancelEvent: meetupCancel(query, variables, l2) } });
+    if (mutation) return jsonResponse({ data: { createEvent: meetupCreate(variables, l2, url.origin) } });
+    if (lookup) {
+      const event = meetupEvent(argument(query, variables, "id"), l2);
+      return jsonResponse(event ? { data: { event } } : { data: { event: null },
+        errors: [{ message: "Event not found", path: ["event"], extensions: { code: "NOT_FOUND" } }] });
     }
 
     const filterObj = (variables.filter && typeof variables.filter === "object" && !Array.isArray(variables.filter)
@@ -171,11 +309,11 @@ export effect function eventsRequest(method:string, url:URL, body:Record<string,
     );
 
     const matched = [...l2.events.values()]
-      .filter((e) => e.site === "meetup")
+      .filter((e) => e.site === "meetup" && !l2.writes.halted.has(e.id))
       .filter((e) => (!inferredCity || e.city === inferredCity))
       .filter((e) => {
         if (!qText) return true;
-        const hay = `${e.title} ${e.description} ${e.neighborhood} ${e.tags.join(" ")}`.toLowerCase();
+        const hay = `${e.title} ${e.description} ${e.neighborhood} ${cityDisplayName(e.city)} ${e.venueAddress} ${e.tags.join(" ")}`.toLowerCase();
         return qText.split(/\s+/).every((tok) => hay.includes(tok));
       })
       .slice(0, firstLimit);
@@ -233,6 +371,17 @@ export effect function eventsRequest(method:string, url:URL, body:Record<string,
     if (headers["x-luma-api-key"] === undefined) return lumaError("Missing x-luma-api-key header", 401)
     return try lumaWrite(lumaPath, body, l2, url.origin)
   }
+  if (path.startsWith("/events/luma/") && ["GET /v1/events/guests/get", "GET /v1/webhooks/list", "GET /v2/webhooks/get", "POST /v2/webhooks/create",
+      "POST /v2/webhooks/update", "POST /v1/webhooks/delete"].includes(method + " " + lumaPath)) {
+    if (headers["x-luma-api-key"] === undefined) return lumaError("Missing x-luma-api-key header", 401)
+    if (lumaPath !== "/v1/events/guests/get") return lumaWebhooks(method, lumaPath, url, body, l2.writes)
+    const event = l2.events.get(url.searchParams.get("event_id") ?? "")
+    const id = (url.searchParams.get("id") ?? "").trim()
+    if (!id) return lumaError("id is required", 400)
+    if (!event || event.site !== "luma") return lumaError("Event not found", 404)
+    const guest = lumaGuests(event, l2.writes).find(g => g.id === id || g.user_email === id.toLowerCase())
+    return guest ? jsonResponse(guest) : lumaError("Guest not found", 404)
+  }
   if (lumaPath === "/v1/events/guests/list" && method === "GET") {
     const event = l2.events.get(url.searchParams.get("event_id") ?? "")
     if (!event || event.site !== "luma") return lumaError("Event not found", 404)
@@ -243,8 +392,7 @@ export effect function eventsRequest(method:string, url:URL, body:Record<string,
     if (wanted !== null && !guestStatuses.includes(wanted)) return lumaError("approval_status must be one of " + guestStatuses.join(", "), 400)
     if (!Number.isInteger(limit) || limit < 1) return lumaError("pagination_limit must be a positive integer", 400)
     if (!Number.isFinite(start)) return lumaError("Invalid pagination_cursor", 400)
-    const guests = lumaGuests(event).map(g => ({ ...g, approval_status: l2.writes.statuses.get(event.id + " " + g.id) ?? "approved" }))
-      .filter(g => wanted === null || g.approval_status === wanted)
+    const guests = lumaGuests(event, l2.writes).filter(g => wanted === null || g.approval_status === wanted)
     const entries = guests.slice(start, start + Math.min(limit, 100))
     const more = start + entries.length < guests.length
     return jsonResponse({ entries, has_more: more, ...more ? { next_cursor: "gc-" + (start + entries.length) } : {} })
@@ -268,6 +416,13 @@ export effect function eventsRequest(method:string, url:URL, body:Record<string,
     return jsonResponse({ entries, has_more: false });
   }
 
+  if (/^\/events\/eventbrite\/v3\/users\/me\/organizations\/?$/.test(path) && method === "GET") {
+    const organizations = [...new Map([...l2.events.values()].filter(e => e.site === "eventbrite" && e.orgId)
+      .map(e => [e.orgId!, { _type: "organization", name: cityDisplayName(e.city) + " Builders Club", vertical: "default", parent_id: null,
+        locale: "en_US", created: new Date(nowMs - 400 * 86_400_000).toISOString(), image_id: null, id: e.orgId! }])).values()]
+    return jsonResponse({ pagination: { object_count: organizations.length, page_number: 1, page_size: 50, page_count: 1, has_more_items: false },
+      organizations });
+  }
   const ebOrgMatch = /^\/events\/eventbrite\/v3\/organizations\/([^/]+)\/events\/?$/.exec(path);
   if (ebOrgMatch && method === "GET") {
     const orgId = try decodeSegment(ebOrgMatch[1]!);

@@ -38,6 +38,7 @@ const base36 = (n: number) => n.toString(36);
 const at = (iso: string) => Date.parse(iso) / 1000;
 const escapeHtml = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const md = (text: string) => `<div class="md"><p>${escapeHtml(text).replace(/\n\n+/g, "</p>\n\n<p>")}</p>\n</div>`;
+const own = <T>(map: Readonly<Record<string, T>>, key: string): T | undefined => (Object.hasOwn(map, key) ? map[key] : undefined);
 const slug = (title: string) => title.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "").slice(0, 50);
 
 function seed(): RedditEmulatorState {
@@ -115,9 +116,10 @@ export async function createRedditEmulator(options: EmulatorOptions = {}): Promi
   }
 
   function subredditOf(c: Call, name: string, reading: boolean): Subreddit | Refusal {
-    const sr = c.state.subreddits[name.toLowerCase()];
+    const sr = own(c.state.subreddits, name.toLowerCase());
     if (!sr) return reading ? error(404, "Not Found") : apiErrors(["SUBREDDIT_NOEXIST", "that subreddit doesn't exist", "sr"]);
     if (sr.subreddit_type === "private") return reading ? error(403, "Forbidden", { reason: "private" }) : apiErrors(["SUBREDDIT_NOTALLOWED", "you aren't allowed to post there.", "sr"]);
+    if (sr.subreddit_type === "restricted" && !reading) return apiErrors(["SUBREDDIT_NOTALLOWED", "you aren't allowed to post there.", "sr"]);
     return sr;
   }
 
@@ -138,7 +140,7 @@ export async function createRedditEmulator(options: EmulatorOptions = {}): Promi
   }
 
   function comment(c: Call, author: Account, parentName: string, text: string): Thing | Refusal {
-    const parent = c.state.things[parentName];
+    const parent = own(c.state.things, parentName);
     if (!parent || parent.kind === "t4") return apiErrors(parentName.startsWith("t1_") ? ["DELETED_COMMENT", "that comment has been deleted", "parent"] : ["DELETED_LINK", "the link you are commenting on has been deleted", "parent"]);
     const linkName = parent.kind === "t3" ? parentName : String(parent.data.link_id);
     const post = c.state.things[linkName] as Thing;
@@ -242,11 +244,11 @@ export async function createRedditEmulator(options: EmulatorOptions = {}): Promi
       const parent = asString(c.params.thing_id) ?? asString(c.params.parent) ?? "";
       const text = textOf(c, "text", 10000);
       if (text instanceof Refusal) return text;
-      const target = c.state.things[parent];
+      const target = own(c.state.things, parent);
       if (target?.kind === "t4") {
         const me = mine(c).name;
         if (target.data.author !== me && target.data.dest !== me) return apiErrors(["NO_THING_ID", "can't find that thing", "thing_id"]);
-        const other = c.state.accounts[String(target.data.author === me ? target.data.dest : target.data.author).toLowerCase()] as Account;
+        const other = own(c.state.accounts, String(target.data.author === me ? target.data.dest : target.data.author).toLowerCase()) as Account;
         const reply = privateMessage(c, mine(c), other, `re: ${String(target.data.subject).replace(/^re: /, "")}`, text, target);
         return { json: { errors: [], data: { things: [viewOf(c, reply)] } } };
       }
@@ -257,7 +259,7 @@ export async function createRedditEmulator(options: EmulatorOptions = {}): Promi
     "POST /api/compose": (c) => {
       const to = (asString(c.params.to) ?? "").replace(/^\/?u\//, "");
       if (!to) return apiErrors(["NO_USER", "please enter a username", "to"]);
-      const account = c.state.accounts[to.toLowerCase()];
+      const account = own(c.state.accounts, to.toLowerCase());
       if (!account) return apiErrors(["USER_DOESNT_EXIST", "that user doesn't exist", "to"]);
       const subject = asString(c.params.subject) ?? "";
       if (!subject.trim()) return apiErrors(["NO_SUBJECT", "please enter a subject", "subject"]);
@@ -269,7 +271,7 @@ export async function createRedditEmulator(options: EmulatorOptions = {}): Promi
     },
     "POST /api/read_message": (c) => {
       for (const name of (asString(c.params.id) ?? "").split(",")) {
-        const thing = c.state.things[name.trim()];
+        const thing = own(c.state.things, name.trim());
         if (thing && (thing.data.dest === mine(c).name)) thing.unread = false;
       }
       return {};
@@ -281,10 +283,10 @@ export async function createRedditEmulator(options: EmulatorOptions = {}): Promi
       const url = asString(c.params.url);
       const ids = (asString(c.params.id) ?? "").split(",").map((s) => s.trim()).filter(Boolean);
       if (ids.length > 100) return error(400, "Bad Request");
-      const found: Json[] = url ? newest(things(c, "t3").filter((t) => t.data.url === url && c.state.subreddits[String(t.data.subreddit)]?.subreddit_type === "public")).map((t) => viewOf(c, t))
+      const found: Json[] = url ? newest(things(c, "t3").filter((t) => t.data.url === url && own(c.state.subreddits, String(t.data.subreddit).toLowerCase())?.subreddit_type === "public")).map((t) => viewOf(c, t))
         : ids.flatMap((id) => {
           const sr = Object.values(c.state.subreddits).find((s) => `t5_${s.id}` === id);
-          const thing = c.state.things[id];
+          const thing = own(c.state.things, id);
           return sr ? [about(sr)] : thing && thing.kind !== "t4" ? [viewOf(c, thing)] : [];
         });
       return { kind: "Listing", data: { after: null, dist: found.length, modhash: null, geo_filter: "", children: found, before: null } };
@@ -307,7 +309,7 @@ export async function createRedditEmulator(options: EmulatorOptions = {}): Promi
 
   function rate(c: Call, res: ServerResponse): boolean {
     const client = c.grant?.client ?? "anonymous";
-    const window = c.state.usage[client];
+    const window = own(c.state.usage, client);
     const now = c.now / 1000;
     const current = window && now - window.start < LIMIT.windowS ? window : { start: Math.floor(now / LIMIT.windowS) * LIMIT.windowS, used: 0 };
     c.state.usage[client] = current;
@@ -318,16 +320,47 @@ export async function createRedditEmulator(options: EmulatorOptions = {}): Promi
     return current.used > LIMIT.requests;
   }
 
+  function seedWorld(state: RedditEmulatorState, body: Json) {
+    const list = (value: unknown) => (Array.isArray(value) ? value : []).map((item) => (typeof item === "string" ? { name: item } : asRecord(item) ?? {}));
+    const subreddits = list(body.subreddits);
+    const accounts = list(body.accounts);
+    const full = Object.keys(state.subreddits).length + subreddits.length > 500 || Object.keys(state.accounts).length + accounts.length > 500
+      ? "seed at most 500 subreddits and 500 accounts" : undefined;
+    const invalid = full ?? (subreddits.length + accounts.length === 0 ? "name at least one subreddit or account" : undefined)
+      ?? subreddits.map((s) => !/^[A-Za-z0-9][A-Za-z0-9_]{1,20}$/.test(asString(s.name) ?? "") ? "subreddit names are 2-21 letters, digits or underscores"
+        : s.type !== undefined && !["public", "restricted", "private"].includes(String(s.type)) ? "type must be public, restricted or private" : "").find(Boolean)
+      ?? accounts.map((a) => (!/^[A-Za-z0-9_-]{3,20}$/.test(asString(a.name) ?? "") ? "account names are 3-20 letters, digits, - or _" : asString(a.name) === "__proto__" ? "__proto__ is reserved" : "")).find(Boolean);
+    if (invalid) return { ok: false, error: invalid };
+    const now = fixtureTime(state) / 1000;
+    const id = () => base36(1_000_000 + (state.serial += 1));
+    for (const s of subreddits) {
+      const name = asString(s.name) as string;
+      const sr = own(state.subreddits, name.toLowerCase()) ?? { id: id(), display_name: name, title: name, public_description: "", subscribers: 1, subreddit_type: "public", created_utc: now, over18: false };
+      state.subreddits[name.toLowerCase()] = { ...sr, title: asString(s.title) ?? sr.title, public_description: asString(s.description) ?? sr.public_description,
+        subscribers: Math.max(0, Math.floor(asNumber(s.subscribers) ?? sr.subscribers)), subreddit_type: asString(s.type) ?? sr.subreddit_type };
+    }
+    for (const a of accounts) {
+      const name = asString(a.name) as string;
+      if (!Object.hasOwn(state.accounts, name.toLowerCase())) state.accounts[name.toLowerCase()] = { id: id(), name, created_utc: now, link_karma: asNumber(a.link_karma) ?? 1, comment_karma: asNumber(a.comment_karma) ?? 1 };
+    }
+    return { ok: true, subreddits: subreddits.map((s) => about(state.subreddits[String(s.name).toLowerCase()] as Subreddit)),
+      accounts: accounts.map((a) => state.accounts[String(a.name).toLowerCase()]) };
+  }
+
   async function control(req: ParsedRequest, res: ServerResponse, state: RedditEmulatorState): Promise<boolean> {
     if (handleClockControl(req, res, state)) return true;
+    if (req.method === "POST" && req.pathname === "/__control/seed") {
+      const seeded = seedWorld(state, asRecord(req.body) ?? {});
+      return (sendJson(res, seeded.ok ? 200 : 400, seeded), true);
+    }
     if (req.method !== "POST" || !["/__control/message", "/__control/comment"].includes(req.pathname)) return false;
     const body = asRecord(req.body) ?? {};
     const c: Call = { req, state, now: fixtureTime(state), params: body };
-    const author = state.accounts[(asString(body.author) ?? "avery_example").toLowerCase()];
+    const author = own(state.accounts, (asString(body.author) ?? "avery_example").toLowerCase());
     if (!author) return (sendJson(res, 400, { ok: false, error: "author must name a seeded account" }), true);
     let thing: Thing | Refusal;
     if (req.pathname === "/__control/message") {
-      const to = state.accounts[(asString(body.to) ?? READER).toLowerCase()];
+      const to = own(state.accounts, (asString(body.to) ?? READER).toLowerCase());
       if (!to || to === author) return (sendJson(res, 400, { ok: false, error: "to must name another seeded account" }), true);
       const text = textOf(c, "text", 10000);
       thing = text instanceof Refusal ? text : privateMessage(c, author, to, asString(body.subject) || "(no subject)", text);
@@ -374,7 +407,7 @@ export async function createRedditEmulator(options: EmulatorOptions = {}): Promi
         const grant = bearer ? state.grants[digest(bearer)] : undefined;
         if (!grant || grant.expires <= c.now) return sendJson(res, 401, { message: "Unauthorized", error: 401 }, challenge("invalid_token"));
         c.grant = grant;
-        c.me = grant.user ? state.accounts[grant.user] : undefined;
+        c.me = grant.user ? own(state.accounts, grant.user) : undefined;
       }
       const needed = SCOPES[key];
       if (needed || req.method !== "GET") {

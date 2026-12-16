@@ -38,8 +38,8 @@ export function freelanceRequest(method:string, url:URL, body:Record<string,unkn
     return gig ? jsonResponse({ pro: gig }) : jsonResponse({ error: "pro_not_found" }, 404);
   }
   if (path==="/jobs/yc" || path.startsWith("/jobs/yc/")) {
-    const sub = path.slice("/jobs/yc".length) || "/";
-    if ((sub === "/jobs" || sub === "/v1/jobs" || sub === "/") && method === "GET") {
+    const sub = path.slice("/jobs/yc".length).replace(/^\/v1(?=\/|$)/, "") || "/";
+    if ((sub === "/jobs" || sub === "/") && method === "GET") {
       const city = normalizeCity(url.searchParams.get("city") ?? "");
       const q = (url.searchParams.get("q") ?? url.searchParams.get("query") ?? url.searchParams.get("role") ?? "").trim();
       const limit = Math.max(1, Math.min(50, Number(url.searchParams.get("limit") ?? "20") || 20));

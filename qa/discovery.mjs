@@ -196,7 +196,12 @@ async function discovery(api,request) {
   assert.equal(rest.data.children.length,1)
   assert.equal(rest.data.after,null)
   assert.equal((await api("/discovery/reddit/search.json?q=cofounder+chicago")).data.dist,1)
-  assert.deepEqual(await api("/discovery/reddit/r/doesnotexist/new.json",{},404),{message:"Not Found",error:404})
+  for (const name of ["_underscored","x","name-with-dash","a".repeat(22)])
+    assert.deepEqual(await api("/discovery/reddit/r/"+name+"/new.json",{},404),{message:"Not Found",error:404})
+  const synthesized = await api("/discovery/reddit/r/AskExampleCity/new.json?limit=5")
+  assert.equal(synthesized.data.dist,3)
+  assert.ok(synthesized.data.children.every(p=>p.data.subreddit==="AskExampleCity" && p.data.permalink.startsWith("/r/AskExampleCity/comments/")))
+  assert.deepEqual(await api("/discovery/reddit/r/AskExampleCity/hot.json?limit=5"),synthesized)
 }
 
 async function events(api,request) {
@@ -204,10 +209,14 @@ async function events(api,request) {
   assert.equal(luma.entries.length,1)
   assert.equal(luma.entries[0].event.timezone,"America/Los_Angeles")
   assert.equal((await api("/discovery/luma/san-francisco")).events[0].id,luma.entries[0].api_id)
-  const org = await api("/events/eventbrite/v3/organizations/org-nyc/events/")
+  const briteAuth = {headers:{authorization:"Bearer sim-eventbrite-token"}}
+  const org = await api("/events/eventbrite/v3/organizations/org-nyc/events/",briteAuth)
   assert.equal(org.pagination.object_count,3)
+  assert.deepEqual(await api("/events/eventbrite/v3/organizations/org-nyc/events/?token=sim-eventbrite-token"),org)
+  assert.equal((await api("/events/eventbrite/v3/organizations/org-nyc/events/",{},401)).error,"NO_AUTH")
+  assert.equal((await api("/events/eventbrite/v3/organizations/org-nyc/events/",{headers:{authorization:"Bearer live-token"}},401)).error,"INVALID_AUTH")
   assert.equal((await api("/discovery/eventbrite/nyc")).events[0].url,org.events[0].url)
-  await api("/events/eventbrite/v3/organizations/org-nowhere/events/",{},404).then(body=>assert.deepEqual(body,
+  await api("/events/eventbrite/v3/organizations/org-nowhere/events/",briteAuth,404).then(body=>assert.deepEqual(body,
     {status_code:404,error_description:"The organization you requested does not exist.",error:"NOT_FOUND"}))
   for (const city of ["Chicago, IL","us--il--chicago"]) {
     const found = await api("/events/meetup/gql-ext",post({query:"{ eventSearch { count } }",variables:{filter:{location:city}}}))
@@ -382,7 +391,6 @@ async function venues(api,request,origin) {
   for (const [target,options,token] of [
     ["/events/meetup/gql-ext",meetupQuery,"sim-meetup-token"],
     ["/discovery/meetup?city=nyc",{},"sim-meetup-token"],
-    ["/events/eventbrite/v3/organizations/all/events/",{},"sim-eventbrite-token"],
     ["/jobs/indeed/v1/search?q=engineer",{},"sim-indeed-token"],
     ["/exchange/taskrabbit/v1/taskers?skill=assembly",{},"sim-taskrabbit-token"],
     ["/exchange/upwork/v1/jobs?city=nyc",{},"sim-upwork-token"],
@@ -393,6 +401,11 @@ async function venues(api,request,origin) {
     assert.deepEqual(await api(target,marked(options,{authorization:"Bearer "+token+"-invalid"}),400),
       {error:"Use synthetic fixtures without credentials"})
   }
+  const allEvents = "/events/eventbrite/v3/organizations/all/events/"
+  assert.deepEqual(await api(allEvents,{headers:{authorization:"Bearer sim-eventbrite-token"}}),await api(allEvents+"?token=sim-eventbrite-token"))
+  for (const options of [{headers:{authorization:"Bearer sim-eventbrite-token-invalid"}},{headers:{"x-api-key":"sim-eventbrite-token"}}])
+    assert.deepEqual(await api(allEvents+"?token=sim-eventbrite-token",options,401),{status_code:401,error:"INVALID_AUTH",error_description:"The OAuth token you provided was invalid."})
+  assert.equal((await api(allEvents+"?token=sim-eventbrite-token-invalid",{},401)).error,"INVALID_AUTH")
   const adzuna = "/jobs/adzuna/v1/api/jobs/us/search/1?what=react"
   assert.deepEqual(await api(adzuna+"&app_id=sim-adzuna-app-id&app_key=sim-adzuna-app-key"),await api(adzuna))
   for (const query of ["&app_id=live-id&app_key=sim-adzuna-app-key","&app_id=sim-adzuna-app-id&app_id=sim-adzuna-app-id"])
