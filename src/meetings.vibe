@@ -1,4 +1,4 @@
-import type { Session } from "../gen/index.ts"
+import { inCall, isMeeting, type Session } from "../gen/index.ts"
 import { esc, glyph, icon } from "./ui.vibe"
 import { joinHosts } from "./catalog.vibe"
 
@@ -6,9 +6,10 @@ import { joinHosts } from "./catalog.vibe"
 export type Meeting = { kind: "meet" | "launch" | "join", id: string, ref: string }
 export function meeting(sub: string): Meeting | undefined {
   const path = sub.replace(/\/$/,"")
-  if (/^[a-z]{3}-[a-z]{4}-[a-z]{3}$/.test(path)) return { kind:"meet", id:path, ref:"meet.google.com/" + path }
   const zoom = /^(j|wc\/join)\/(\d{9,11})$/.exec(path)
-  return zoom ? { kind:zoom[1] === "j" ? "launch" : "join", id:zoom[2], ref:"zoom.us/j/" + zoom[2] } : undefined
+  const m: Meeting | undefined = /^[a-z]{3}-[a-z]{4}-[a-z]{3}$/.test(path) ? { kind:"meet", id:path, ref:"meet.google.com/" + path }
+    : zoom ? { kind:zoom[1] === "j" ? "launch" : "join", id:zoom[2], ref:"zoom.us/j/" + zoom[2] } : undefined
+  return m && isMeeting(m.ref) ? m : undefined
 }
 // spec/index.md, "Story: Enter a simulation / Only this machine reaches a site, by a loopback name or a hostname the catalog lists"
 export function hostServes(host: string, sub: string, joined: boolean, asset: boolean) {
@@ -16,18 +17,18 @@ export function hostServes(host: string, sub: string, joined: boolean, asset: bo
   if (!Object.hasOwn(joinHosts, host)) return !kind
   return joined ? !!kind && joinHosts[host].includes(kind) : asset
 }
-export const meetingRef = (ref: string) => /^(?:meet\.google\.com\/[a-z]{3}-[a-z]{4}-[a-z]{3}|zoom\.us\/j\/\d{9,11})$/.test(ref)
 export const devices = ["Microphone on · Camera on","Microphone off · Camera on","Microphone on · Camera off","Microphone off · Camera off"]
 export const attendance = (s: Session, ref: string) => s.history.findLast(e => e.target === ref && (e.kind === "join" || e.kind === "leave"))
 export const passcode = (value: string) => /^\S{1,64}$/.test(value)
 
 const meetingId = (id: string) => id.length === 11 ? [id.slice(0,3),id.slice(3,7),id.slice(7)].join(" ") : [id.slice(0,3),id.slice(3,6),id.slice(6)].join(" ")
 
+const story = `data-story='spec/index.md, "Story: Participate on a site"'`
 export function conferenceLink(uri: string, path: string, run: string, hosted: boolean) {
   const url = new URL(uri)
   url.searchParams.set("run",run)
   const meet = url.hostname === "meet.google.com"
-  return `<li>${icon("video")}<a class="join-conference" href="${esc(hosted ? url.href : path + url.pathname.slice(1) + url.search)}">${meet ? "Join with Google Meet" : "Join Zoom Meeting"}</a><small>${esc(url.hostname + url.pathname)}</small></li>`
+  return `<li>${icon("video")}<a class="join-conference" href="${esc((hosted ? "//" + url.host : path.slice(0,-1)) + url.pathname + url.search)}" ${story}>${meet ? "Join with Google Meet" : "Join Zoom Meeting"}</a><small>${esc(url.hostname + url.pathname)}</small></li>`
 }
 
 export function conferenceData(uri: string) {
@@ -36,7 +37,8 @@ export function conferenceData(uri: string) {
   const conferenceId = meet ? url.pathname.slice(1) : url.pathname.split("/").at(-1)
   return {
     ...(meet ? { hangoutLink:uri } : {}),
-    conferenceData:{ conferenceId, entryPoints:[{ entryPointType:"video", uri, label:url.hostname + url.pathname }],
+    conferenceData:{ conferenceId, entryPoints:[{ entryPointType:"video", uri, label:url.hostname + url.pathname, meetingCode:conferenceId,
+      ...(url.searchParams.has("pwd") ? { passcode:url.searchParams.get("pwd") } : {}) }],
       conferenceSolution:{ key:{ type:meet ? "hangoutsMeet" : "addOn" }, name:meet ? "Google Meet" : "Zoom Meeting" } }
   }
 }
@@ -48,7 +50,7 @@ type Call = {
 
 function toggles(zoom: boolean) {
   const toggle = (device: string, on: string, off: string, id = "") =>
-    `<button type="button" form="meeting-join"${id ? ` id="${id}"` : ""} class="meeting-toggle" data-device="${device}" data-is-muted="false" data-labels="${on}|${off}" aria-label="${on}">${icon(device === "Microphone" ? "mic" : "video")}<span${zoom ? "" : ' class="sr-only"'}>${on}</span></button>`
+    `<button type="button" form="meeting-join"${id ? ` id="${id}"` : ""} class="meeting-toggle" ${story} data-device="${device}" data-is-muted="false" data-labels="${on}|${off}" aria-label="${on}">${icon(device === "Microphone" ? "mic" : "video")}<span${zoom ? "" : ' class="sr-only"'}>${on}</span></button>`
   return zoom ? toggle("Microphone","Mute","Unmute","preview-audio-control-button") + toggle("Camera","Stop Video","Start Video","preview-video-control-button")
     : toggle("Microphone","Turn off microphone","Turn on microphone") + toggle("Camera","Turn off camera","Turn on camera")
 }
@@ -60,16 +62,15 @@ export function meetingView({m,s,run,path,url,pwd,version,flash,signIn,control,h
   const zoom = m.kind !== "meet"
   const account = guest ? signIn : `<span class="meeting-account" title="riley@example.test">${glyph("user","Signed in")}Riley Park</span>`
   const bar = `<header class="meeting-bar"><strong class="meeting-brand">${zoom ? "Zoom" : "Google Meet"}</strong>${account}</header>`
-  const story = `data-story='spec/index.md, "Story: Participate on a site"'`
   const join = (label: string, attrs: string) => control("join",label,attrs) || glyph("eye","Read-only")
   const state = (action: string) => hidden("version",version) + hidden("operation",action) + hidden("item",m.ref)
   if (m.kind === "launch") {
     const next = new URLSearchParams(pwd ? {pwd,run} : {run})
     return `<div class="meeting zoom" ${story}>${bar}<main class="meeting-launch">${flash}<h1>Launch Meeting</h1>
       <p>Meeting ID: ${meetingId(m.id)}</p><p>Open the meeting in the Zoom app, or continue here.</p>
-      <a class="meeting-primary" href="${esc(path + "wc/join/" + m.id + "?" + next)}">Join from your browser</a></main></div>`
+      <a class="meeting-primary" ${story} href="${esc(path + "wc/join/" + m.id + "?" + next)}">Join from your browser</a></main></div>`
   }
-  if (last?.kind === "join") {
+  if (last && inCall(s,m.ref)) {
     const leave = zoom ? control("leave","Leave",'class="footer__leave-btn"') : control("leave","Leave call",'jsname="CQylAd" aria-label="Leave call"')
     return `<div class="meeting ${zoom ? "zoom" : "meet"}" ${story}>${bar}<main class="meeting-call" aria-label="Meeting">${flash}
       <section class="meeting-tile"><span class="meeting-self" aria-hidden="true">RP</span><strong>${esc(last.text)}</strong><small>${esc(last.detail)}</small></section>

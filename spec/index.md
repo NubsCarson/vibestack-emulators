@@ -52,8 +52,8 @@ as listed only the hostname the page was reached on, so a link stays on that
 host or this simulator's loopback address. A page reached on a listed hostname
 links, posts and redirects to the root paths the real site uses, such as
 `/search?q=` or `/in/{handle}/`, and links to another site or classified city
-at that one's own hostname; on a loopback name every site keeps its
-`/sites/{id}/` addresses.
+at that one's own hostname; on a loopback name, and at any `/sites/{id}/`
+address, a site keeps its `/sites/{id}/` addresses.
 
 ```quint
 pure def servesHost(name: str, port: str, own: str, listed: bool, local: bool): bool =
@@ -261,6 +261,24 @@ one.
 ```quint
 pure val noteLimit = 300
 pure def isInvitationNote(characters: int): bool = characters >= 0 and characters <= noteLimit
+```
+
+### A call is joined only at a scheduled meeting with its passcode, and left only from inside it
+
+The calendar's conference links name the run's meetings: a Meet code, or a
+Zoom meeting ID whose passcode the link carries. Joining needs the signed-in
+account, a meeting the calendar names and, for Zoom, its passcode, whether the
+link supplies it or I type it. An unknown code or a wrong passcode joins
+nothing. I cannot join a call I am already in, and I leave only a call I am in.
+
+```quint
+pure val meetingPasscodes: str -> str = Map("meet.google.com/xqf-mbrt-kzn" -> "", "zoom.us/j/85512345678" -> "Zx9.1")
+pure def isMeeting(ref: str): bool = meetingPasscodes.keys().contains(ref)
+pure def inCall(s: Session, ref: str): bool =
+  s.history.foldl(false, (inside, e) => if (e.target == ref and (e.kind == "join" or e.kind == "leave")) e.kind == "join" else inside)
+pure def joinsCall(s: Session, ref: str, passcode: str): bool =
+  s.phase == Active and isMeeting(ref) and meetingPasscodes.get(ref) == passcode and not(inCall(s, ref))
+pure def leavesCall(s: Session, ref: str): bool = s.phase == Active and isMeeting(ref) and inCall(s, ref)
 ```
 
 ## Story: Review and confirm

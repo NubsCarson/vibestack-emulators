@@ -1,8 +1,8 @@
-import { apply, committed, decodeEvent, inCategorySearch, initial, isInvitationNote, showsList, shows, showsSearch, type Entry, type Event, type Session } from "../gen/index.effect.vibe"
-import { accounts, assemblyTasks, geoAreas, headlines, type Item, type Site } from "./catalog.vibe"
+import { apply, committed, decodeEvent, inCall, inCategorySearch, initial, isInvitationNote, isMeeting, joinsCall, leavesCall, showsList, shows, showsSearch, type Entry, type Event, type Session } from "../gen/index.effect.vibe"
+import { accounts, assemblyTasks, fnv, geoAreas, headlines, type Item, type Site } from "./catalog.vibe"
 import { stockLabels } from "./stores.vibe"
 import { city, listing, listingEntry } from "./classifieds.vibe"
-import { attendance, devices, meeting, meetingRef, passcode } from "./meetings.vibe"
+import { devices, meeting, passcode } from "./meetings.vibe"
 import { uuid } from "./platform.host.ts"
 import { raise, Refusal } from "./workspace.host.ts"
 
@@ -78,6 +78,7 @@ export effect function geoFilter(values: string[]) {
     if (value.startsWith("[")) parsed = try Effect.try({ try: () => JSON.parse(value) as unknown, catch: () => refuse("Invalid location filter.") })
     if (!Array.isArray(parsed) || !parsed.every(id => typeof id === "string" && /^\d{1,12}$/.test(id))) throw refuse("Invalid location filter.")
     ids.push(...parsed as string[])
+    if (ids.length > 25) throw refuse("Choose up to 25 locations.")
   }
   return [...new Set(ids)]
 }
@@ -85,7 +86,6 @@ export const jobResults = (site: Site, s: Session) =>
   jobs(site).filter(job => matching(s.query,[job.title,job.author,job.body]))
 export const wikiPath = (row: Item) => "wiki/" + row.title.replaceAll(" ","_")
 const digits = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
-const fnv = (text: string) => [...text].reduce((h,c) => Math.imul(h ^ c.charCodeAt(0),16777619) >>> 0,2166136261)
 export function token(seed: string, bits: number) {
   const size = Math.ceil(bits / 6)
   return Array.from({length:size},(_,i) => {
@@ -427,18 +427,21 @@ effect function interaction(site: Site, s: Session, f: Fields): Event!Refusal {
     if (!booking || latest(s, String(booking), kind)) throw refuse("No active booking.", 409)
     return event(String(booking))
   }
+  // spec/index.md, "Story: Participate on a site / A call is joined only at a scheduled meeting with its passcode, and left only from inside it"
   if (kind === "join" || kind === "leave") {
     const ref = f.item ?? ""
-    if (!meetingRef(ref)) throw refuse("Check the meeting link.", 404)
-    const inCall = attendance(s, ref)?.kind === "join"
+    if (!isMeeting(ref)) throw refuse("Check the meeting link.", 404)
     if (kind === "leave") {
-      if (!inCall) throw refuse("You are not in this call.", 409)
+      if (!leavesCall(s, ref)) throw refuse("You are not in this call.", 409)
       return event(ref)
     }
-    if (inCall) throw refuse("You are already in this call.", 409)
-    if (ref.startsWith("zoom.us/") && !passcode(f.pwd ?? "")) throw refuse("Please enter the meeting passcode.")
-    if (ref.startsWith("zoom.us/") && f.passcode !== undefined && f.pwd !== f.passcode) throw refuse("Passcode wrong. Please try again.", 403)
-    return event(ref, try need(f.text, "your name"), try choice(f.detail ?? devices[0], devices))
+    if (inCall(s, ref)) throw refuse("You are already in this call.", 409)
+    const zoom = ref.startsWith("zoom.us/")
+    if (zoom && !passcode(f.pwd ?? "")) throw refuse("Please enter the meeting passcode.")
+    const text = try need(f.text, "your name")
+    const detail = try choice(f.detail ?? devices[0], devices)
+    if (!joinsCall(s, ref, zoom ? f.pwd : "")) throw refuse("Passcode wrong. Please try again.", 403)
+    return event(ref, text, detail)
   }
   if (kind === "deleteRecord") {
     try choice(f.item, dnsRecords(s, f.zone ?? s.selected).map(r => r.id))

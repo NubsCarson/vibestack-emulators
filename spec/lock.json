@@ -18,7 +18,7 @@
         "a6f408368cd3"
       ],
       "Story: Enter a simulation / Only this machine reaches a site, by a loopback name or a hostname the catalog lists": [
-        "9cc97ff73cf0",
+        "ad3f8c4b737d",
         "d5c7de56184f"
       ],
       "## Story: Find and select": [
@@ -66,6 +66,11 @@
       "Story: Participate on a site / A connection request's note is optional and at most 300 characters": [
         "01a4395b2a22",
         "6948fb45ef91"
+      ],
+      "Story: Participate on a site / A call is joined only at a scheduled meeting with its passcode, and left only from inside it": [
+        "0a21c06f217b",
+        "46e6e0d28c04",
+        "a6f408368cd3"
       ],
       "## Story: Review and confirm": [
         "3aa5521d0965"

@@ -94,6 +94,7 @@ const hostnames: Record<string,string> = {
 }
 export type Paths = (id: string) => string
 export const sitePaths: Paths = id => `/sites/${id}/`
+export const fnv = (text: string, basis = 2166136261) => [...text].reduce((h,c) => Math.imul(h ^ c.charCodeAt(0),16777619) >>> 0,basis)
 export const hostOrigin = (host: string, port: string) => "//" + host + (port ? ":" + port : "") + "/"
 export function hostPaths(host: string, port: string): Paths {
   return id => {
@@ -383,7 +384,7 @@ export const sites: Site[] = [
   site("gmail", "Gmail", "Productivity", "Inbox", "Search mail", `${messaging} archive star unstar profile`, mail, mail),
   {...site("gcal", "Google Calendar", "Productivity", "Calendar", "Search calendar", "createEvent deleteEvent respond join leave", [
     {...row("planning", "Planning meeting", "Maya Chen", "2026-12-14 09:00 · Design studio"), conference:"https://meet.google.com/xqf-mbrt-kzn"},
-    row("club", "Book club", "Sam Rivera", "2026-12-17 10:00 · Garden room"),
+    {...row("club", "Book club", "Sam Rivera", "2026-12-17 10:00 · Garden room"), conference:"https://zoom.us/j/85512345678?pwd=Zx9.1"},
     row("lantern", "Observatory open night", "Maya Chen", "2026-12-18 18:00 · Lantern Observatory")
   ]), joinHosts:Object.keys(joinHosts)}
 ]

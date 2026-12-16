@@ -115,7 +115,8 @@ effect function route(req: IncomingMessage, res: ServerResponse, { runs, restric
     throw refuse("Local requests only.", 403)
   const path = mapped && (addressed.test(url.pathname) || (mapped.id === "wikipedia" && wikiRoute.test(url.pathname)))
     ? mapped.path + (mapped.id === "craigslist" ? hostCity(name, url.pathname) : "") + url.pathname.slice(1) : url.pathname
-  const joined = path !== url.pathname && !!mapped?.joinHosts?.includes(name)
+  const rooted = path !== url.pathname
+  const joined = rooted && !!mapped?.joinHosts?.includes(name)
   if (mapped?.joinHosts && !hostServes(name, path.startsWith(mapped.path) ? path.slice(mapped.path.length) : "", joined,
     /^\/(?:media\/.+|[\w/.-]*\.[a-z0-9]+)$/i.test(url.pathname))) throw refuse("Unknown page.", 404)
   const scope = req.headers["x-vibestack-namespace"]
@@ -173,10 +174,10 @@ effect function route(req: IncomingMessage, res: ServerResponse, { runs, restric
       if (!link || !["http:","https:"].includes(link.protocol) || link.username || link.password) throw refuse("Unknown link.")
       const named = url.searchParams.has("q") && sites.some(site => site.id === "google" && site.items.some(row => resultAddress(row) === links[0]))
       if (!named) {
-        if (link.protocol === protocol && redirectsTo(link.hostname, link.port, String(req.socket.localPort), mapped ? name : ""))
+        if ((link.protocol === protocol || !!mapped && link.hostname === name) && redirectsTo(link.hostname, link.port, String(req.socket.localPort), mapped ? name : ""))
           return redirect(res, link.href, 302)
         const referer = URL.parse(req.headers.referer ?? "")
-        const back = referer?.origin === base ? referer.pathname + referer.search : paths("google") + "?run=" + run
+        const back = referer?.origin === base && !referer.pathname.startsWith("//") ? referer.pathname + referer.search : paths("google") + "?run=" + run
         return send(res, 200, documentPage("Redirect Notice", run, redirectNotice(link.href, back), "google"), "text/html")
       }
     }
@@ -240,7 +241,7 @@ effect function route(req: IncomingMessage, res: ServerResponse, { runs, restric
   const typed = code ? (url.searchParams.get("query") ?? "").trim() : null
   if (typed !== null && (typed.length > 1600 || typed.includes("\u0000"))) throw refuse("Invalid field length.")
   const posted = req.method === "POST" && operation !== "state" ? try fields(req, html, target) : undefined
-  const site = {...scopedSite(target,restrictions.get(run)), ...(html ? {path:paths(target.id)} : {})}
+  const site = {...scopedSite(target,restrictions.get(run)), ...(html && rooted ? {path:paths(target.id)} : {})}
   const areas = mapped?.id === "craigslist" && site.path === "/" ? hostCities(name, port) : siteCities(site.path)
   const key = site.id + ":" + run
   const current = () => runs.read(key)
@@ -265,6 +266,7 @@ effect function route(req: IncomingMessage, res: ServerResponse, { runs, restric
     : typed !== null && before.phase === "Active" && !showsCategory(before, typed) ? {sub:"",events:[{type:"search" as const,q:typed}]} : {sub:""}
   // spec/index.md, "Story: Participate on a site"
   const call = site.id === "gcal" ? meeting(sub) : undefined
+  if (call && mapped && !joined) throw refuse("Unknown page.", 404)
   if (call && url.searchParams.getAll("pwd").length > 1) throw refuse("Ambiguous address.")
   const pwd = call?.kind === "meet" ? "" : url.searchParams.get("pwd") ?? ""
   const root = joined ? "/" : site.path
@@ -288,7 +290,6 @@ effect function route(req: IncomingMessage, res: ServerResponse, { runs, restric
   if (!payload) throw refuse("Method not allowed.", 405)
   if (operation === "reset") payload.action = "reset"
   payload.city = city
-  if (call && pwd) payload.passcode = pwd
   const refused = runs.attempt(key, site, payload) catch (error) => error
   if (refused) {
     if (html) return send(res, refused.status, page(site, run, current(), refused.message, place), "text/html")

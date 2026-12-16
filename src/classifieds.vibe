@@ -3,7 +3,7 @@ import { codeCategory, isListing, isListingReply, listingCategories, listingCiti
 import { repoText } from "./platform.host.ts"
 import { raise } from "./workspace.host.ts"
 import { choice, esc, field, icon, tip } from "./ui.vibe"
-import { hostOrigin } from "./catalog.vibe"
+import { fnv, hostOrigin } from "./catalog.vibe"
 
 export type Section = { node:number, icon:string, title:string, heading:string, links:string[][] }
 export type RegionGroup = { name:string, tag:"a" | "button", items:string[] } | { name:string, tag:"div", items:RegionGroup[] }
@@ -63,11 +63,8 @@ export function sectionCode(section: Section) {
 }
 export const classifiedArea = (part: string) =>
   /^(?:(?!search(?:\/|$))([a-z]+)(?:\/|$))?(?:(post)\/?|search\/([a-z]{3})\/?)?$/.exec(part)
-export function hostCity(host: string, path: string) {
-  const id = hostListing(host)
-  if (/^\/messages(?:\/|$)/.test(path)) return ""
-  return id !== "sfbay" ? id + "/" : /^\/post\/?$/.test(path) ? "sfbay/" : ""
-}
+export const hostCity = (host: string, path: string) =>
+  /^\/messages(?:\/|$)/.test(path) ? "" : hostListing(host) + "/"
 
 // spec/index.md, "Story: Participate on a site / A classified listing names a local city, a category and a bounded compensation"
 export function listingEntry(text: string, title: string, city: string, category: string, compensation: string, f: Record<string,string | undefined>) {
@@ -106,8 +103,7 @@ export function listing(entry: Entry): Listing {
 
 const relays: Record<string,string> = { "for sale":"sale", autos:"sale", housing:"hous", services:"serv", community:"comm", gigs:"gigs", jobs:"job", resumes:"res" }
 export function relayAddress(id: string, category: string) {
-  const token = [0,1,2,3].map(seed => [...id].reduce((hash,c) => Math.imul(hash ^ c.charCodeAt(0),16777619) >>> 0,2166136261 + seed)
-    .toString(16).padStart(8,"0")).join("")
+  const token = [0,1,2,3].map(seed => fnv(id,2166136261 + seed).toString(16).padStart(8,"0")).join("")
   return token + "@" + (relays[category] ?? "sale") + ".craigslist.example.test"
 }
 
