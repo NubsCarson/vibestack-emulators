@@ -36,3 +36,12 @@ export const xFollows = Object.freeze([
   [xOwner.id, "2001"], [xOwner.id, "2002"], ["2001", "2002"],
   ["2002", xOwner.id], ["2002", "2001"], ["2002", "2003"], ["2003", "2002"],
 ].map(edge => Object.freeze(edge)));
+
+export const xLikes = Object.freeze([
+  ["2001", "1860000000000000102"], ["2002", "1860000000000000103"], ["2002", "1860000000000000104"],
+  ["2001", "1860000000000000105"], ["2002", "1860000000000000105"],
+].map(edge => Object.freeze(edge)));
+
+export const xRetweets = Object.freeze([
+  { id: "1860000000000000106", author: "2002", of: "1860000000000000101", hoursAgo: 3 },
+].map(retweet => Object.freeze(retweet)));

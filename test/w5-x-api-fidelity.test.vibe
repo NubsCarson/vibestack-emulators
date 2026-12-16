@@ -1,0 +1,184 @@
+// spec/index.md, "Story: Enter a simulation"
+import { expect, it } from "@effect/vitest"
+import { assert, http, parse, readText } from "./journeys.vibe"
+import { blob, formData, toBytes, toText } from "./journeys.host.ts"
+import { isForm } from "./w4-social-apis-wave4.host.ts"
+import { startProvider } from "../emulators/providers.vibe"
+
+type Provider = Awaited<ReturnType<typeof startProvider>>
+
+const png = toBytes("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+kvYsAAAAASUVORK5CYII=", "base64")
+const gif = toBytes("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7", "base64")
+const base64 = (bytes: Uint8Array) => toText(bytes, "base64")
+const owner = { authorization: "Bearer sim-x-user-access-token" }
+const ids = (reply: { body: { data?: { id: string }[] } }) => (reply.body.data ?? []).map(item => item.id)
+
+function padded(head: Uint8Array, size: number) {
+  const bytes = new Uint8Array(size)
+  bytes.set(head.subarray(0, size))
+  return bytes
+}
+const mp4 = (size: number) => padded(toBytes("\u0000\u0000\u0000\u0018ftypmp42", "latin1"), size)
+
+function caller(origin: string, base: Record<string, string> = owner) {
+  return effect (method: string, path: string, data?: unknown, headers: Record<string, string> = {}) => {
+    const encoded = data instanceof URLSearchParams
+    const response = try http(origin + path, { method,
+      headers: { ...(data === undefined || isForm(data) ? {} : { "content-type": encoded ? "application/x-www-form-urlencoded" : "application/json" }), ...base, ...headers },
+      ...(data === undefined ? {} : { body: isForm(data) ? data : encoded ? data.toString() : JSON.stringify(data) }) })
+    const text = try readText(response)
+    const body = text && /json/.test(response.headers.get("content-type") ?? "") ? try parse(text) : text
+    return { status: response.status, body }
+  }
+}
+
+effect function run<E>(journey: (provider: Provider) => void!E!Scope) {
+  try scoped(effect {
+    const provider = try acquireRelease(tryPromise(() => startProvider("x")), (provider) => promise(() => provider.stop()))
+    try journey(provider)
+  })
+}
+
+it.live("X seeds engagement edges that match public_metrics and lets fixture users like, retweet, follow, reply, mention and DM", () => run(effect (provider) => {
+  const x = caller(provider.origin)
+  const act = (input: object) => x("POST", "/__control/act", input)
+  const seeded = ["1860000000000000101", "1860000000000000102", "1860000000000000103", "1860000000000000105"]
+  const lookup = try x("GET", "/2/tweets?ids=" + seeded.join(",") + "&tweet.fields=public_metrics")
+  for (const tweet of lookup.body.data as { id: string; public_metrics: { like_count: number; retweet_count: number } }[]) {
+    const liking = try x("GET", "/2/tweets/" + tweet.id + "/liking_users")
+    const retweeting = try x("GET", "/2/tweets/" + tweet.id + "/retweeted_by")
+    try Effect.try(() => expect([tweet.public_metrics.like_count, tweet.public_metrics.retweet_count]).toEqual([ids(liking).length, ids(retweeting).length]))
+  }
+  try Effect.try(() => expect(lookup.body.data.map((tweet: { public_metrics: { like_count: number; retweet_count: number } }) =>
+    [tweet.public_metrics.like_count, tweet.public_metrics.retweet_count])).toEqual([[0, 1], [1, 0], [1, 0], [2, 0]]))
+  const liking = try x("GET", "/2/tweets/1860000000000000105/liking_users")
+  const retweeting = try x("GET", "/2/tweets/1860000000000000101/retweeted_by")
+  try Effect.try(() => expect([ids(liking), ids(retweeting)]).toEqual([["2002", "2001"], ["2002"]]))
+
+  const before = Date.now() - 1000
+  const posted = try x("POST", "/2/tweets", { text: "Workshop doors open at 10." })
+  const mine = posted.body.data.id as string
+  const liked = try act({ actor_id: "2002", action: "like", target: mine })
+  try Effect.try(() => expect(liked).toEqual({ status: 200, body: { data: { liked: true } } }))
+  const reposted = try act({ actor_id: "2001", action: "retweet", target: mine })
+  try Effect.try(() => {
+    expect(reposted.status).toBe(200)
+    expect(reposted.body.data.id).not.toBe(mine)
+  })
+  const counted = try x("GET", "/2/tweets/" + mine + "?tweet.fields=public_metrics")
+  try Effect.try(() => expect(counted.body.data.public_metrics).toMatchObject({ like_count: 1, retweet_count: 1 }))
+  try assert(try x("GET", "/2/tweets/" + mine + "/liking_users"), (actual) => expect(ids(actual)).toEqual(["2002"]))
+  try assert(try x("GET", "/2/tweets/" + mine + "/retweeted_by"), (actual) => expect(ids(actual)).toEqual(["2001"]))
+  try assert(try x("GET", "/2/users/2002/liked_tweets"), (actual) => expect(ids(actual)[0]).toBe(mine))
+
+  const followed = try act({ actor_id: "2001", action: "follow", target: "101" })
+  try Effect.try(() => expect(followed.body).toEqual({ data: { following: true, pending_follow: false } }))
+  try assert(try x("GET", "/2/users/101/followers"), (actual) => expect(ids(actual)).toEqual(["2001", "2002"]))
+  const me = try x("GET", "/2/users/me?user.fields=public_metrics")
+  const fan = try x("GET", "/2/users/2001?user.fields=connection_status,public_metrics")
+  try Effect.try(() => {
+    expect(me.body.data.public_metrics.followers_count).toBe(1281)
+    expect(fan.body.data.connection_status).toEqual(["following", "followed_by"])
+    expect(fan.body.data.public_metrics.following_count).toBe(221)
+  })
+
+  const replied = try act({ actor_id: "2002", action: "reply", target: mine, text: "We will be there early." })
+  const mentioned = try act({ actor_id: "2001", action: "mention", target: "101", text: "Thanks for hosting!" })
+  const messaged = try act({ actor_id: "2001", action: "dm", target: "101", text: "Can I bring a friend?" })
+  try Effect.try(() => {
+    expect([replied.status, mentioned.status, messaged.status]).toEqual([201, 201, 201])
+    expect(messaged.body.data.dm_conversation_id).toBe("101-2001")
+  })
+  const reply = try x("GET", "/2/tweets/" + replied.body.data.id + "?tweet.fields=author_id,in_reply_to_user_id,conversation_id,created_at")
+  try Effect.try(() => {
+    expect(reply.body.data).toMatchObject({ author_id: "2002", in_reply_to_user_id: "101", conversation_id: mine })
+    expect(Date.parse(reply.body.data.created_at)).toBeGreaterThanOrEqual(before)
+  })
+  const mentions = try x("GET", "/2/users/101/mentions?tweet.fields=author_id")
+  try Effect.try(() => expect(mentions.body.data[0]).toMatchObject({ id: mentioned.body.data.id, author_id: "2001", text: "@studio_rehearse Thanks for hosting!" }))
+  const home = try x("GET", "/2/users/101/timelines/reverse_chronological?tweet.fields=author_id")
+  try Effect.try(() => expect(ids(home).slice(0, 3)).toEqual([mentioned.body.data.id, replied.body.data.id, reposted.body.data.id]))
+  const events = try x("GET", "/2/dm_events?dm_event.fields=sender_id,created_at,dm_conversation_id")
+  try Effect.try(() => {
+    expect(events.body.data[0]).toMatchObject({ id: messaged.body.data.dm_event_id, sender_id: "2001", text: "Can I bring a friend?", dm_conversation_id: "101-2001" })
+    expect(Date.parse(events.body.data[0].created_at)).toBeGreaterThanOrEqual(before)
+  })
+  const aside = try act({ actor_id: "2001", action: "dm", target: "2002", text: "Private note." })
+  try Effect.try(() => expect(aside.status).toBe(201))
+  try assert(try x("GET", "/2/dm_events"), (actual) => expect(actual.body.data.map((event: { text: string }) => event.text)).not.toContain("Private note."))
+
+  for (const [input, status] of [
+    [{ actor_id: "101", action: "like", target: mine }, 400], [{ actor_id: "9999", action: "like", target: mine }, 400],
+    [{ actor_id: "2001", action: "boost", target: mine }, 400], [{ actor_id: "2001", action: "like", target: "1860000000000009999" }, 403],
+    [{ actor_id: "2001", action: "reply", target: mine }, 400], [{ actor_id: "2001", action: "follow", target: "2001" }, 403],
+    [{ actor_id: "2001", action: "mention", target: "9999" }, 400], [{ actor_id: "2001", action: "dm", target: "2001", text: "Hi" }, 403],
+    [{ actor_id: "2001", action: "mention", target: "101", text: "Thanks for hosting!" }, 403], [{ actor_id: "2001", action: "like", target: "abc" }, 400],
+  ] as const) {
+    const actual = try act(input)
+    try Effect.try(() => expect([input.actor_id, input.action, input.target, actual.status]).toEqual([input.actor_id, input.action, input.target, status]))
+  }
+}), 60000)
+
+it.live("X v2 one-shot upload requires media_category, rejects other fields and reports image and video details", () => run(effect (provider) => {
+  const x = caller(provider.origin)
+  const missing = try x("POST", "/2/media/upload", { media: base64(png) })
+  try Effect.try(() => expect([missing.status, missing.body.errors[0].message]).toEqual([400, "$.media_category: is missing but it is required"]))
+  const extra = try x("POST", "/2/media/upload", { media: base64(png), media_category: "tweet_image", media_type: "image/png" })
+  try Effect.try(() => expect([extra.status, extra.body.errors[0].message]).toEqual([400, "$.media_type: is not defined in the schema and the schema does not allow additional properties"]))
+  const shared = try x("POST", "/2/media/upload", { media: base64(png), media_category: "tweet_image", shared: true })
+  try Effect.try(() => expect(shared.status).toBe(400))
+  const photo = try x("POST", "/2/media/upload", { media: base64(png), media_category: "tweet_image", additional_owners: "2001,2002" })
+  try Effect.try(() => expect(photo).toMatchObject({ status: 200, body: { data: { size: png.length, image: { image_type: "image/png", w: 1, h: 1 } } } }))
+  try assert(try x("POST", "/2/media/upload", { media: base64(png), media_category: "tweet_image", additional_owners: "owner" }), (actual) => expect(actual.status).toBe(400))
+  const multipart = try x("POST", "/2/media/upload", formData([["media", blob([gif], { type: "image/gif" }), "a.gif"], ["media_category", "tweet_gif"]]))
+  try Effect.try(() => expect(multipart.body.data).toMatchObject({ media_key: "16_" + multipart.body.data.id, image: { image_type: "image/gif", w: 1, h: 1 } }))
+  const big = padded(gif, 5_242_881)
+  const oneShot = try x("POST", "/2/media/upload", formData([["media", blob([big]), "big.gif"], ["media_category", "tweet_gif"]]))
+  try Effect.try(() => expect([oneShot.status, oneShot.body.errors[0].message]).toEqual([400, "$.total_bytes: must be between 1 and 5242880 for tweet_gif"]))
+  const exact = try x("POST", "/2/media/upload", formData([["media", blob([big.subarray(0, 5_242_880)]), "exact.gif"], ["media_category", "tweet_gif"]]))
+  try Effect.try(() => expect(exact.status).toBe(200))
+  const start = try x("POST", "/2/media/upload/initialize", { media_category: "tweet_gif", media_type: "image/gif", total_bytes: big.length })
+  const session = start.body.data.id as string
+  try assert(try x("POST", "/2/media/upload/" + session + "/append", formData([["media", blob([big]), "blob"], ["segment_index", "0"]])), (actual) => expect(actual.status).toBe(200))
+  const finished = try x("POST", "/2/media/upload/" + session + "/finalize")
+  try Effect.try(() => expect(finished.body.data).toMatchObject({ id: session, size: big.length, image: { image_type: "image/gif", w: 1, h: 1 }, processing_info: { state: "pending" } }))
+}), 60000)
+
+it.live("X chunked upload keeps segment lengths, checks totals at FINALIZE and bounds segments, categories and sessions", () => run(effect (provider) => {
+  const x = caller(provider.origin)
+  const init = (input: object, headers: Record<string, string> = {}) => x("POST", "/2/media/upload/initialize", input, headers)
+  const append = (id: string, index: number, part: Uint8Array<ArrayBuffer>, json = false) => x("POST", "/2/media/upload/" + id + "/append",
+    json ? { media: base64(part), segment_index: index } : formData([["media", blob([part]), "blob"], ["segment_index", String(index)]]))
+  try assert(try init({ media_category: "tweet_video", media_type: "video/mp4", total_bytes: 536_870_912 }), (actual) => expect(actual.status).toBe(200))
+  const over = try init({ media_category: "tweet_video", media_type: "video/mp4", total_bytes: 536_870_913 })
+  try Effect.try(() => expect([over.status, over.body.errors[0].message]).toEqual([400, "$.total_bytes: must be between 1 and 536870912 for tweet_video"]))
+  try assert(try init({ media_category: "tweet_gif", media_type: "image/gif", total_bytes: 15_728_641 }), (actual) => expect(actual.status).toBe(400))
+
+  const total = 4_194_304 + 8_388_608
+  const video = mp4(total)
+  const id = (try init({ media_category: "tweet_video", media_type: "video/mp4", total_bytes: total })).body.data.id as string
+  try assert(try append(id, 0, video.subarray(0, 4_194_305), true), (actual) => expect(actual.status).toBe(400))
+  try assert(try append(id, 1, new Uint8Array(8_388_609)), (actual) => expect(actual.status).toBe(400))
+  try assert(try append(id, 0, video.subarray(0, 4_194_304), true), (actual) => expect(actual.status).toBe(200))
+  const early = try x("POST", "/2/media/upload/" + id + "/finalize")
+  try Effect.try(() => expect([early.status, early.body.errors[0].message]).toEqual([400, "Segments do not add up to provided total file size."]))
+  try assert(try append(id, 1, video.subarray(4_194_304)), (actual) => expect(actual.status).toBe(200))
+  const done = try x("POST", "/2/media/upload/" + id + "/finalize")
+  try Effect.try(() => expect(done).toMatchObject({ status: 200, body: { data: { id, size: total, video: { video_type: "video/mp4" } } } }))
+
+  const photo = (try init({ media_category: "tweet_image", media_type: "image/png", total_bytes: png.length + 1 })).body.data.id as string
+  try assert(try append(photo, 10_000, new Uint8Array(1)), (actual) => expect(actual.status).toBe(400))
+  try assert(try append(photo, 9999, new Uint8Array(png.length + 2)), (actual) => expect(actual.status).toBe(400))
+  try assert(try append(photo, 9999, new Uint8Array(1)), (actual) => expect(actual.status).toBe(200))
+  try assert(try append(photo, 0, png), (actual) => expect(actual.status).toBe(200))
+  try assert(try x("POST", "/2/media/upload/" + photo + "/finalize"), (actual) => expect(actual.body.data).toMatchObject({ size: png.length + 1, image: { w: 1, h: 1 } }))
+
+  const lane = { "x-vibestack-namespace": "x-upload-sessions" }
+  for (let opened = 0; opened < 64; opened++) {
+    const reply = try init({ media_category: "tweet_image", media_type: "image/png", total_bytes: png.length }, lane)
+    try Effect.try(() => expect(reply.status).toBe(200))
+  }
+  const crowded = try init({ media_category: "tweet_image", media_type: "image/png", total_bytes: png.length }, lane)
+  try Effect.try(() => expect(crowded).toMatchObject({ status: 413, body: { status: 413, title: "Payload Too Large" } }))
+  try assert(try init({ media_category: "tweet_image", media_type: "image/png", total_bytes: png.length }), (actual) => expect(actual.status).toBe(200))
+}), 120000)

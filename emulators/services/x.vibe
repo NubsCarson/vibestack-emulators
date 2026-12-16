@@ -194,10 +194,13 @@ async function api(req: ParsedRequest, res: ServerResponse, state: XEmulatorStat
 
 export async function createXEmulator(options: EmulatorOptions = {}): Promise<RunningEmulator<XEmulatorState>> {
   return createLoopbackService<XEmulatorState>({
-    options: { maxBodyBytes: 8_000_000, ...options },
+    options: { maxBodyBytes: 12_582_912, ...options },
     createInitial: () => ({ clockOffsetMs: 0, seq: 0, codes: {}, tokens: {}, refresh: {} }),
     onControl: (req, res, ctx) => {
-      handleClockControl(req, res, ctx.getState());
+      const state = ctx.getState();
+      if (handleClockControl(req, res, state) || req.pathname !== "/__control/act" || req.method !== "POST") return;
+      const result = world(state).act(req.body, hooks(state));
+      sendJson(res, result.status, result.body);
     },
     onRequest: async (req, res, ctx) => {
       const state = ctx.getState();

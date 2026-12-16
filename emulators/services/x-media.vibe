@@ -49,20 +49,29 @@ const formats: Record<string, readonly Kind[]> = {
   "video/webm": ["video"], "video/mp2t": ["video"],
 };
 const caps: Record<Kind, number> = { image: 5_242_880, gif: 15_728_640, video: 536_870_912 };
+const oneShotCaps: Partial<Record<Category, number>> = { tweet_gif: 5_242_880 };
+const segmentCaps = { multipart: 8_388_608, json: 4_194_304 };
+const headBytes = 65_536;
+const lastSegment = 9999;
+const concurrentSessions = 64;
 const prefixes: Record<Kind, string> = { image: "3_", gif: "16_", video: "7_" };
 const types: Record<Kind, string> = { image: "photo", gif: "animated_gif", video: "video" };
 const extensions: Record<string, string> = { "image/png": ".png", "image/gif": ".gif", "image/webp": ".webp" };
-const category = S.optionalKey(S.Literals(["tweet_image", "dm_image", "tweet_gif", "dm_gif", "tweet_video", "dm_video", "amplify_video"]));
+const categories = S.Literals(["tweet_image", "dm_image", "tweet_gif", "dm_gif", "tweet_video", "dm_video", "amplify_video"]);
+const category = S.optionalKey(categories);
 const mime = S.Literals(["image/jpeg", "image/pjpeg", "image/png", "image/webp", "image/bmp", "image/tiff", "image/gif",
   "video/mp4", "video/quicktime", "video/webm", "video/mp2t"]);
 const shared = { additional_owners: S.optionalKey(S.Array(S.String)), shared: S.optionalKey(S.Boolean) };
-const oneShot = S.Struct({ media: S.Unknown, media_category: category, media_type: S.optionalKey(mime), ...shared });
+const oneShot = S.Struct({ media: S.Unknown, media_category: S.Literals(["tweet_image", "dm_image", "tweet_gif", "dm_gif", "tweet_video", "dm_video"]),
+  additional_owners: shared.additional_owners });
+const legacyOneShot = S.Struct({ media: S.Unknown, media_category: category, media_type: S.optionalKey(mime), ...shared });
 const init = S.Struct({ media_type: mime, total_bytes: S.Number, media_category: category, ...shared });
 const chunk = S.Struct({ media: S.Unknown, segment_index: S.Number });
 
 export type XMedia = {
-  id: string; key: string; kind: Kind; category: Category; mime: string; total: number; chunks: Map<number, Uint8Array>;
-  done: boolean; reads: number; at: number; size: number; width?: number; height?: number;
+  id: string; key: string; kind: Kind; category: Category; mime: string; total: number; segments: Map<number, number>;
+  heads: Map<number, Uint8Array>; received: number; kept: number; done: boolean; reads: number; at: number; size: number;
+  width?: number; height?: number;
 };
 type Options = {
   mint: () => string; now: () => number;
@@ -81,18 +90,29 @@ export function xFields(input: unknown) {
 export function xMediaStore({ mint, now, invalid }: Options) {
   const items = new Map<string, XMedia>();
   const left = (item: XMedia) => Math.max(0, 86_400 - Math.floor((now() - item.at) / 1000));
-  const buffered = () => [...items.values()].reduce((sum, item) => sum + [...item.chunks.values()].reduce((size, part) => size + part.length, 0), 0);
   const fields = effect <T>(shape: Shape<T>, input: unknown) => try decodeShape(shape, xFields(input), message => invalid(message));
-  const room = effect (adding: number) => {
+  const room = effect () => {
     for (const [id, item] of items) if (left(item) === 0) items.delete(id);
-    if (adding === 0 && items.size >= 1000) throw new XProblem(429, xTooMany);
-    if (buffered() + adding > 67_108_864) throw new XProblem(413, { title: "Payload Too Large", type: "about:blank", status: 413,
-      detail: "Pending media uploads exceed the local 64 MiB buffer. Finalize or let earlier uploads expire first." });
+    if (items.size >= 1000) throw new XProblem(429, xTooMany);
   };
-  const bytesOf = effect (value: unknown) => {
-    if (value instanceof Uint8Array) return value;
-    if (typeof value === "string" && /^[A-Za-z0-9+/]*={0,2}$/.test(value) && value.length % 4 === 0) return xBase64Bytes(value);
-    throw invalid("$.media: is not valid base64 media data", { media: [] });
+  const owners = effect (list: readonly string[] | undefined) => {
+    if (list && (list.length > 100 || list.some(owner => !/^[0-9]{1,19}$/.test(owner)))) {
+      throw invalid("$.additional_owners: must be at most 100 user ids matching ^[0-9]{1,19}$", { additional_owners: [...list] });
+    }
+  };
+  const bytesOf = effect (value: unknown, segment = true) => {
+    if (value instanceof Uint8Array) {
+      if (segment && value.length > segmentCaps.multipart) throw invalid("$.media: a segment can be up to 8 MB", { media: [] });
+      return value;
+    }
+    const tooLarge = () => invalid("$.media: a base64 segment can be up to 4 MB", { media: [] });
+    if (segment && typeof value === "string" && value.length > Math.ceil(segmentCaps.json / 3) * 4) throw tooLarge();
+    if (typeof value !== "string" || !/^[A-Za-z0-9+/]*={0,2}$/.test(value) || value.length % 4 !== 0) {
+      throw invalid("$.media: is not valid base64 media data", { media: [] });
+    }
+    const bytes = xBase64Bytes(value);
+    if (segment && bytes.length > segmentCaps.json) throw tooLarge();
+    return bytes;
   };
   const open = effect (type: string | undefined, wanted: Category | undefined, total: number, sample?: Uint8Array) => {
     const sniffed = type ?? Object.keys(formats).find(name => sample && sample.length >= 12 && xSniff(name, sample));
@@ -102,15 +122,25 @@ export function xMediaStore({ mint, now, invalid }: Options) {
     if (!formats[sniffed].includes(kind)) {
       throw invalid("$.media_category: " + chosen + " does not accept media_type " + sniffed, { media_category: [chosen] });
     }
-    if (!Number.isSafeInteger(total) || total < 1 || total > caps[kind]) {
-      throw invalid("$.total_bytes: must be between 1 and " + caps[kind] + " for " + chosen, { total_bytes: [total] });
+    const cap = (sample ? oneShotCaps[chosen] : undefined) ?? caps[kind];
+    if (!Number.isSafeInteger(total) || total < 1 || total > cap) {
+      throw invalid("$.total_bytes: must be between 1 and " + cap + " for " + chosen, { total_bytes: [total] });
     }
-    try room(0);
+    try room();
     const id = mint();
     const item: XMedia = { id, key: (chosen === "amplify_video" ? "13_" : prefixes[kind]) + id, kind, category: chosen, mime: sniffed,
-      total, chunks: new Map(), done: false, reads: 0, at: now(), size: 0 };
+      total, segments: new Map(), heads: new Map(), received: 0, kept: 0, done: false, reads: 0, at: now(), size: 0 };
     items.set(id, item);
     return item;
+  };
+  const keep = (item: XMedia, index: number, bytes: Uint8Array) => {
+    item.received += bytes.length - (item.segments.get(index) ?? 0);
+    item.kept -= item.heads.get(index)?.length ?? 0;
+    item.segments.set(index, bytes.length);
+    const head = bytes.slice(0, Math.max(0, Math.min(bytes.length, headBytes - item.kept)));
+    item.kept += head.length;
+    if (head.length) item.heads.set(index, head);
+    else item.heads.delete(index);
   };
   const find = effect (id: string) => {
     const item = items.get(id);
@@ -119,11 +149,20 @@ export function xMediaStore({ mint, now, invalid }: Options) {
   };
   const finish = effect (item: XMedia) => {
     if (item.done) throw invalid("$.media_id: Media id " + item.id + " was already finalized.", { media_id: [item.id] });
-    const bytes = xConcat([...item.chunks].sort(([a], [b]) => a - b).map(([, part]) => part));
-    if (bytes.length !== item.total) throw invalid("Segments do not add up to provided total file size.", { total_bytes: [item.total] });
-    if (bytes.length < 12 || !xSniff(item.mime, bytes)) throw invalid("$.media: media type unrecognized.", { media: [] });
-    item.chunks.clear();
-    Object.assign(item, { done: true, size: bytes.length }, item.kind === "video" ? {} : xDimensions(bytes));
+    if (item.received !== item.total) throw invalid("Segments do not add up to provided total file size.", { total_bytes: [item.total] });
+    const parts: Uint8Array[] = [];
+    for (let index = 0, size = 0; size < headBytes && item.heads.has(index); index++) {
+      const part = item.heads.get(index) ?? new Uint8Array();
+      parts.push(part);
+      size += part.length;
+      if (part.length < (item.segments.get(index) ?? 0)) break;
+    }
+    const head = xConcat(parts);
+    if (head.length < 12 || !xSniff(item.mime, head)) throw invalid("$.media: media type unrecognized.", { media: [] });
+    item.segments.clear();
+    item.heads.clear();
+    item.kept = 0;
+    Object.assign(item, { done: true, size: item.received }, item.kind === "video" ? {} : xDimensions(head));
     return item;
   };
   const state = (item: XMedia) => !item.done ? "pending" : item.kind === "image" || item.reads > 1 ? "succeeded" :
@@ -133,42 +172,53 @@ export function xMediaStore({ mint, now, invalid }: Options) {
     return item.kind === "image" ? undefined : { state: current, ...(current === "succeeded" ? { progress_percent: 100 } :
       { check_after_secs: 1, ...(current === "in_progress" ? { progress_percent: 50 } : {}) }) };
   }
+  const described = (item: XMedia) => ({
+    ...(item.done && item.kind !== "video" ? { image: { image_type: item.mime, w: item.width ?? 0, h: item.height ?? 0 } } : {}),
+    ...(item.done && item.kind === "video" ? { video: { video_type: item.mime } } : {}) });
   function view(item: XMedia) {
     const info = processing(item);
-    return { id: item.id, media_key: item.key, size: item.size, expires_after_secs: left(item), ...(info ? { processing_info: info } : {}) };
+    return { id: item.id, media_key: item.key, size: item.size, expires_after_secs: left(item), ...described(item),
+      ...(info ? { processing_info: info } : {}) };
   }
   function legacy(item: XMedia) {
     const info = processing(item);
     return { media_id: Number(item.id), media_id_string: item.id, media_key: item.key, size: item.size, expires_after_secs: left(item),
-      ...(item.done && item.kind !== "video" ? { image: { image_type: item.mime, w: item.width ?? 0, h: item.height ?? 0 } } : {}),
-      ...(item.done && item.kind === "video" ? { video: { video_type: item.mime } } : {}), ...(info ? { processing_info: info } : {}) };
+      ...described(item), ...(info ? { processing_info: info } : {}) };
   }
   return {
     view, legacy,
-    upload: effect (input: unknown) => {
-      const decoded = try fields(oneShot, input);
-      const bytes = try bytesOf(decoded.media);
-      try room(bytes.length);
+    upload: effect (input: unknown, legacyFields = false) => {
+      const decoded: { media: unknown; media_category?: Category; media_type?: string; additional_owners?: string[] } =
+        legacyFields ? try fields(legacyOneShot, input) : try fields(oneShot, input);
+      try owners(decoded.additional_owners);
+      const bytes = try bytesOf(decoded.media, false);
       const item = try open(decoded.media_type, decoded.media_category, bytes.length, bytes);
-      item.chunks.set(0, bytes);
-      return try finish(item);
+      keep(item, 0, bytes);
+      return finish(item) catch effect (problem) => {
+        items.delete(item.id);
+        throw problem;
+      };
     },
     initialize: effect (input: unknown) => {
       const decoded = try fields(init, input);
+      try owners(decoded.additional_owners);
+      if ([...items.values()].filter(item => !item.done && left(item) > 0).length >= concurrentSessions) {
+        throw new XProblem(413, { title: "Payload Too Large", type: "about:blank", status: 413,
+          detail: "Too many concurrent media upload sessions. Finalize or let earlier sessions expire first." });
+      }
       return try open(decoded.media_type, decoded.media_category, decoded.total_bytes);
     },
     append: effect (id: string, input: unknown) => {
       const item = try find(id);
       const { media, segment_index } = try fields(chunk, input);
-      if (item.done || !Number.isInteger(segment_index) || segment_index < 0 || segment_index > 999) {
-        throw invalid("$.segment_index: must be an integer between 0 and 999 before finalize", { segment_index: [segment_index] });
+      if (item.done || !Number.isInteger(segment_index) || segment_index < 0 || segment_index > lastSegment) {
+        throw invalid("$.segment_index: must be an integer between 0 and " + lastSegment + " before finalize", { segment_index: [segment_index] });
       }
       const bytes = try bytesOf(media);
-      try room(bytes.length - (item.chunks.get(segment_index)?.length ?? 0));
-      item.chunks.set(segment_index, bytes);
-      if ([...item.chunks.values()].reduce((sum, part) => sum + part.length, 0) > item.total) {
+      if (item.received - (item.segments.get(segment_index) ?? 0) + bytes.length > item.total) {
         throw invalid("Segments do not add up to provided total file size.", { total_bytes: [item.total] });
       }
+      keep(item, segment_index, bytes);
       return { expires_at: Math.floor(item.at / 1000) + 86_400 };
     },
     finalize: effect (id: string) => try finish(try find(id)),
