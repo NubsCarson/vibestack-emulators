@@ -314,7 +314,7 @@ it.live("KMS aliases resolve in key operations and scheduled deletion blocks use
 
     const listed = try kms("ListAliases", {})
     try Effect.try(() => {
-      expect(listed.Aliases).toEqual([expect.objectContaining({ AliasName: alias, AliasArn: aliasArn, TargetKeyId: key.KeyId })])
+      expect(listed.Aliases.filter((entry: { AliasName: string }) => !entry.AliasName.startsWith("alias/aws/"))).toEqual([expect.objectContaining({ AliasName: alias, AliasArn: aliasArn, TargetKeyId: key.KeyId })])
       expect(listed.Truncated).toBe(false)
     })
     try assert(try kms("ListAliases", { KeyId: other.KeyId }), (actual) => expect(actual.Aliases).toEqual([]))
@@ -359,7 +359,7 @@ it.live("KMS aliases resolve in key operations and scheduled deletion blocks use
     try assert(try kms("DescribeKey", { KeyId: key.KeyId }), (actual) => expect(actual.KeyMetadata.KeyState).toBe("PendingDeletion"))
     try advance(86400_000 + 1000)
     try assert(try kms("DescribeKey", { KeyId: key.KeyId }), (actual) => expect(actual.__type).toBe("NotFoundException"))
-    try assert(try kms("ListAliases", {}), (actual) => expect(actual.Aliases).toEqual([]))
+    try assert(try kms("ListAliases", {}), (actual) => expect(actual.Aliases.filter((entry: { AliasName: string }) => !entry.AliasName.startsWith("alias/aws/"))).toEqual([]))
     try assert(try kms("Decrypt", { CiphertextBlob: sealed.CiphertextBlob }), (actual) => expect(actual.__type).toBe("InvalidCiphertextException"))
     try assert(try kms("ListKeys", {}), (actual) => expect(actual.Keys.map((k: { KeyId: string }) => k.KeyId)).toEqual([other.KeyId, signer.KeyId]))
   }, orDie(effect { try tryPromise(() => server.stop()) }))

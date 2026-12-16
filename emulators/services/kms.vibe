@@ -12,17 +12,20 @@ import {
 } from "./kms.host.ts";
 
 type Key = {
-  id: string; created: number; description: string; spec: string; usage: string; enabled: boolean; deletion?: number;
+  id: string; created: number; description: string; spec: string; usage: string; enabled: boolean; deletion?: number; manager: "AWS" | "CUSTOMER";
   secret?: Buffer; privateKey?: KeyObject; publicKey?: KeyObject; tags: unknown[];
 };
 
 export interface KmsEmulatorState extends FixtureClock {
   keys: Map<string, Key>;
-  aliases: Map<string, { target: string; created: number; updated: number }>;
+  aliases: Map<string, { target?: string; created: number; updated: number }>;
   operations: { operation: string; keyId?: string }[];
 }
 
 export const KMS_ACCOUNT_ID = "111122223333";
+const MANAGED_ALIASES = ["s3", "ebs", "rds", "lambda", "secretsmanager", "sqs", "sns", "dynamodb", "acm", "elasticfilesystem"];
+const ALIAS_PATTERN = "^alias/[a-zA-Z0-9/_-]+$";
+const predefinedAliases = (created: number) => new Map(MANAGED_ALIASES.map((service) => ["alias/aws/" + service, { created, updated: created }]));
 const RSA_SIGN = ["RSASSA_PSS_SHA_256", "RSASSA_PSS_SHA_384", "RSASSA_PSS_SHA_512", "RSASSA_PKCS1_V1_5_SHA_256", "RSASSA_PKCS1_V1_5_SHA_384", "RSASSA_PKCS1_V1_5_SHA_512"];
 const SPECS: Readonly<Record<string, { usages: string[]; curve?: string; bits?: number; signing?: string[]; encryption?: string[] }>> = {
   SYMMETRIC_DEFAULT: { usages: ["ENCRYPT_DECRYPT"], encryption: ["SYMMETRIC_DEFAULT"] },
@@ -138,10 +141,10 @@ const context = (value: unknown) => {
 export async function createKmsEmulator(options: EmulatorOptions = {}): Promise<RunningEmulator<KmsEmulatorState>> {
   return createFixtureServer<KmsEmulatorState>({
     options,
-    createInitial: () => ({ keys: new Map(), aliases: new Map(), clockOffsetMs: 0, operations: [] }),
+    createInitial: () => ({ keys: new Map(), aliases: predefinedAliases(Date.now() / 1000), clockOffsetMs: 0, operations: [] }),
     serializeState: (state) => ({
-      keys: [...state.keys.values()].map((k) => ({ KeyId: k.id, KeySpec: k.spec, KeyUsage: k.usage, Enabled: k.enabled, KeyState: keyState(k), Description: k.description, ...(k.deletion === undefined ? {} : { DeletionDate: k.deletion }) })),
-      aliases: [...state.aliases].map(([AliasName, a]) => ({ AliasName, TargetKeyId: a.target })),
+      keys: [...state.keys.values()].map((k) => ({ KeyId: k.id, KeyManager: k.manager, KeySpec: k.spec, KeyUsage: k.usage, Enabled: k.enabled, KeyState: keyState(k), Description: k.description, ...(k.deletion === undefined ? {} : { DeletionDate: k.deletion }) })),
+      aliases: [...state.aliases].map(([AliasName, a]) => ({ AliasName, ...(a.target === undefined ? {} : { TargetKeyId: a.target }) })),
       operations: state.operations,
     }),
     onControl: (req, res, ctx) => handleClockControl(req, res, ctx.getState()),
@@ -177,10 +180,19 @@ export async function createKmsEmulator(options: EmulatorOptions = {}): Promise<
           if (!required) return undefined;
           throw kmsError("ValidationException", "1 validation error detected: Value null at 'keyId' failed to satisfy constraint: Member must not be null");
         }
-        const named = aliases ? /^(?:arn:aws:kms:[\w-]+:\d{12}:)?(alias\/[\w:/-]+)$/.exec(ref)?.[1] : undefined;
+        const named = aliases ? /^(?:arn:aws:kms:[\w-]+:\d{12}:)?(alias\/[\w/-]+)$/.exec(ref)?.[1] : undefined;
         if (named) {
-          const target = state.aliases.get(named)?.target;
-          const key = target === undefined ? undefined : state.keys.get(target);
+          const alias = state.aliases.get(named);
+          if (alias && alias.target === undefined && ["DescribeKey", "Encrypt", "Decrypt", "GenerateDataKey", "GenerateDataKeyWithoutPlaintext"].includes(target)) {
+            const managed: Key = {
+              id: uuid(), created: now, description: `Default key that protects my ${named.slice(10)} data when no other key is defined`, spec: "SYMMETRIC_DEFAULT",
+              usage: "ENCRYPT_DECRYPT", enabled: true, manager: "AWS", tags: [], secret: randomBuffer(32),
+            };
+            state.keys.set(managed.id, managed);
+            Object.assign(alias, { target: managed.id, updated: now });
+          }
+          const bound = alias?.target;
+          const key = bound === undefined ? undefined : state.keys.get(bound);
           if (!key) throw kmsError("NotFoundException", `Alias ${ref.startsWith("alias/") ? aliasArn(ref) : ref} is not found.`);
           return key;
         }
@@ -188,6 +200,10 @@ export async function createKmsEmulator(options: EmulatorOptions = {}): Promise<
         if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(id)) throw kmsError("NotFoundException", `Invalid keyId '${ref}'`);
         const key = state.keys.get(id);
         if (!key) throw kmsError("NotFoundException", `Key '${arnOf(id)}' does not exist`);
+        return key;
+      };
+      const customer = effect (key: Key): Key!KmsError => {
+        if (key.manager === "AWS") throw kmsError("AccessDeniedException", `User is not authorized to perform: kms:${target} on resource: ${arnOf(key.id)} because no resource-based policy allows the kms:${target} action`);
         return key;
       };
       const live = effect (key: Key): Key!KmsError => {
@@ -202,18 +218,19 @@ export async function createKmsEmulator(options: EmulatorOptions = {}): Promise<
       };
       const metadata = (key: Key) => ({
         AWSAccountId: KMS_ACCOUNT_ID, KeyId: key.id, Arn: arnOf(key.id), CreationDate: key.created, Enabled: key.enabled, Description: key.description,
-        KeyUsage: key.usage, KeyState: keyState(key), ...(key.deletion === undefined ? {} : { DeletionDate: key.deletion }), Origin: "AWS_KMS", KeyManager: "CUSTOMER",
+        KeyUsage: key.usage, KeyState: keyState(key), ...(key.deletion === undefined ? {} : { DeletionDate: key.deletion }), Origin: "AWS_KMS", KeyManager: key.manager,
         CustomerMasterKeySpec: key.spec, KeySpec: key.spec, ...algorithms(key), MultiRegion: false,
       });
       const aliasName = effect (raw: unknown): string!KmsError => {
         const name = asString(raw);
         if (!name) throw kmsError("ValidationException", "1 validation error detected: Value null at 'aliasName' failed to satisfy constraint: Member must not be null");
-        if (name.length > 256 || !/^[a-zA-Z0-9:/_-]+$/.test(name)) throw kmsError("ValidationException", `1 validation error detected: Value '${name}' at 'aliasName' failed to satisfy constraint: Member must satisfy regular expression pattern: ^[a-zA-Z0-9:/_-]+$`);
-        if (!name.startsWith("alias/") || name === "alias/") throw kmsError("ValidationException", 'Alias must start with the prefix "alias/". Please see https://docs.aws.amazon.com/kms/latest/developerguide/kms-alias.html');
+        if (name.length > 256) throw kmsError("ValidationException", `1 validation error detected: Value '${name}' at 'aliasName' failed to satisfy constraint: Member must have length less than or equal to 256`);
+        if (!new RegExp(ALIAS_PATTERN).test(name)) throw kmsError("ValidationException", `1 validation error detected: Value '${name}' at 'aliasName' failed to satisfy constraint: Member must satisfy regular expression pattern: ${ALIAS_PATTERN}`);
+        if (name.startsWith("alias/aws/")) throw kmsError("NotAuthorizedException", "");
         return name;
       };
-      const page = effect <T>(items: T[], max: number, marker: (item: T) => string) => {
-        const limit = body.Limit === undefined ? max : asNumber(body.Limit);
+      const page = effect <T>(items: T[], fallback: number, max: number, marker: (item: T) => string) => {
+        const limit = body.Limit === undefined ? fallback : asNumber(body.Limit);
         if (limit === undefined || !Number.isInteger(limit) || limit < 1 || limit > max) throw kmsError("ValidationException", `Limit must be between 1 and ${String(max)}`);
         const start = body.Marker === undefined ? 0 : items.findIndex((item) => marker(item) === fromBase64url(String(body.Marker)).toString()) + 1;
         if (start === 0 && body.Marker !== undefined) throw kmsError("InvalidMarkerException", "Marker is invalid");
@@ -255,7 +272,7 @@ export async function createKmsEmulator(options: EmulatorOptions = {}): Promise<
             if (description.length > 8192) throw kmsError("ValidationException", "Description must be at most 8192 characters");
             const pair = try sync(() => keyPair(shape));
             const key: Key = {
-              id: uuid(), created: now, description, spec, usage, enabled: true, tags: Array.isArray(body.Tags) ? body.Tags : [],
+              id: uuid(), created: now, description, spec, usage, enabled: true, manager: "CUSTOMER", tags: Array.isArray(body.Tags) ? body.Tags : [],
               ...(pair ? { privateKey: pair.privateKey, publicKey: pair.publicKey } : { secret: randomBuffer(32) }),
             };
             state.keys.set(key.id, key);
@@ -264,17 +281,17 @@ export async function createKmsEmulator(options: EmulatorOptions = {}): Promise<
           case "DescribeKey":
             return ok({ KeyMetadata: metadata((try find(body.KeyId)) as Key) });
           case "ListKeys": {
-            const { window, ...rest } = try page([...state.keys.keys()], 1000, (id) => id);
+            const { window, ...rest } = try page([...state.keys.keys()], 100, 1000, (id) => id);
             return ok({ Keys: window.map((id) => ({ KeyId: id, KeyArn: arnOf(id) })), ...rest });
           }
           case "EnableKey":
           case "DisableKey": {
-            const key = try live((try find(body.KeyId, true, false)) as Key);
+            const key = try live(try customer((try find(body.KeyId, true, false)) as Key));
             key.enabled = target === "EnableKey";
             return ok({});
           }
           case "ScheduleKeyDeletion": {
-            const key = try live((try find(body.KeyId, true, false)) as Key);
+            const key = try live(try customer((try find(body.KeyId, true, false)) as Key));
             const days = body.PendingWindowInDays === undefined ? 30 : asNumber(body.PendingWindowInDays);
             if (days === undefined || !Number.isInteger(days)) throw kmsError("SerializationException", "NUMBER_VALUE can not be converted to an Integer");
             if (days < 7 || days > 30) throw kmsError("ValidationException", `1 validation error detected: Value '${String(days)}' at 'pendingWindowInDays' failed to satisfy constraint: Member must have value ${days < 7 ? "greater than or equal to 7" : "less than or equal to 30"}`);
@@ -283,15 +300,14 @@ export async function createKmsEmulator(options: EmulatorOptions = {}): Promise<
             return ok({ KeyId: arnOf(key.id), DeletionDate: key.deletion, KeyState: "PendingDeletion", PendingWindowInDays: days });
           }
           case "CancelKeyDeletion": {
-            const key = (try find(body.KeyId, true, false)) as Key;
+            const key = try customer((try find(body.KeyId, true, false)) as Key);
             if (key.deletion === undefined) throw kmsError("KMSInvalidStateException", `${arnOf(key.id)} is not pending deletion.`);
             delete key.deletion;
             return ok({ KeyId: arnOf(key.id) });
           }
           case "CreateAlias": {
             const name = try aliasName(body.AliasName);
-            if (name.startsWith("alias/aws/")) throw kmsError("NotAuthorizedException", "");
-            const key = try live((try find(body.TargetKeyId, true, false)) as Key);
+            const key = try live(try customer((try find(body.TargetKeyId, true, false)) as Key));
             if (state.aliases.has(name)) throw kmsError("AlreadyExistsException", `An alias with the name ${aliasArn(name)} already exists`);
             state.aliases.set(name, { target: key.id, created: now, updated: now });
             return ok({});
@@ -300,8 +316,8 @@ export async function createKmsEmulator(options: EmulatorOptions = {}): Promise<
             const name = try aliasName(body.AliasName);
             const alias = state.aliases.get(name);
             if (!alias) throw kmsError("NotFoundException", `Alias ${aliasArn(name)} is not found.`);
-            const key = try live((try find(body.TargetKeyId, true, false)) as Key);
-            const current = state.keys.get(alias.target);
+            const key = try live(try customer((try find(body.TargetKeyId, true, false)) as Key));
+            const current = alias.target === undefined ? undefined : state.keys.get(alias.target);
             if (current && (current.usage !== key.usage || !current.secret !== !key.secret)) {
               throw kmsError("ValidationException", `${arnOf(key.id)} is not the same key type and key usage as ${arnOf(current.id)}, the current target of ${aliasArn(name)}.`);
             }
@@ -315,8 +331,8 @@ export async function createKmsEmulator(options: EmulatorOptions = {}): Promise<
           }
           case "ListAliases": {
             const key = try find(body.KeyId, false, false);
-            const { window, ...rest } = try page([...state.aliases].filter(([, alias]) => !key || alias.target === key.id), 100, ([name]) => name);
-            return ok({ Aliases: window.map(([name, alias]) => ({ AliasName: name, AliasArn: aliasArn(name), TargetKeyId: alias.target, CreationDate: alias.created, LastUpdatedDate: alias.updated })), ...rest });
+            const { window, ...rest } = try page([...state.aliases].filter(([, alias]) => !key || alias.target === key.id), 50, 100, ([name]) => name);
+            return ok({ Aliases: window.map(([name, alias]) => ({ AliasName: name, AliasArn: aliasArn(name), ...(alias.target === undefined ? {} : { TargetKeyId: alias.target }), CreationDate: alias.created, LastUpdatedDate: alias.updated })), ...rest });
           }
           case "GetPublicKey": {
             const key = try live((try find(body.KeyId)) as Key);
