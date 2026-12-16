@@ -116,7 +116,7 @@ it.live("X API signs users in with OAuth 2.0 PKCE, OAuth 1.0a and app-only token
 
 it.live("X API uploads photos, GIFs and video through v2 and v1.1 media endpoints and attaches up to four photos", () => run("x", effect (provider) => {
   const x = caller(provider.origin, { authorization: "Bearer sim-x-user-access-token" })
-  const photo = effect () => (try x("POST", "/2/media/upload", { media: base64(png), media_category: "tweet_image", media_type: "image/png" })).body.data
+  const photo = effect () => (try x("POST", "/2/media/upload", { media: base64(png), media_category: "tweet_image" })).body.data
   const first = try photo()
   try Effect.try(() => {
     expect(first).toMatchObject({ media_key: "3_" + first.id, size: png.length, expires_after_secs: 86400 })
@@ -127,7 +127,7 @@ it.live("X API uploads photos, GIFs and video through v2 and v1.1 media endpoint
     expect(legacyKeys.status).toBe(400)
     expect(legacyKeys.body.errors[0].message).toContain("$.media_data_base64: is not defined in the schema")
   })
-  try assert(try x("POST", "/2/media/upload", { media: base64(png), media_category: "tweet_gif", media_type: "image/png" }), (actual) => expect(actual.status).toBe(400))
+  try assert(try x("POST", "/2/media/upload", { media: base64(png), media_category: "tweet_gif" }), (actual) => expect(actual.status).toBe(400))
   try assert(try x("POST", "/2/media/upload", { media: base64(gif), media_type: "image/png" }), (actual) => expect(actual.status).toBe(400))
   const form = formData([["media", blob([png], { type: "image/png" }), "photo.png"], ["media_category", "tweet_image"]])
   const multipart = (try x("POST", "/2/media/upload", form)).body.data
@@ -174,7 +174,7 @@ it.live("X API reads home timelines, follow graphs and engagement lists, opens g
   const x = caller(provider.origin, { authorization: "Bearer sim-x-user-access-token" })
   const home = try x("GET", "/2/users/101/timelines/reverse_chronological?max_results=100&exclude=replies&tweet.fields=author_id&expansions=author_id&user.fields=username")
   try Effect.try(() => {
-    expect(home.body.data.map((tweet: { author_id: string }) => tweet.author_id)).toEqual(["2002", "2002", "2001"])
+    expect(home.body.data.map((tweet: { author_id: string }) => tweet.author_id)).toEqual(["2002", "2002", "2002", "2001"])
     expect(home.body.includes.users.map((u: { username: string }) => u.username).sort()).toEqual(["harbor_bakery", "riverside_books"])
   })
   try assert(try x("GET", "/2/users/2001/timelines/reverse_chronological"), (actual) => expect(actual.status).toBe(403))
@@ -361,10 +361,10 @@ it.live("X media uploads accept twitter-api-v2's filename-less octet-stream part
   })
 }), 60000)
 
-it.live("X media uploads stop at 1000 live items and 64 MiB of pending chunks and free expired items", () => run("x", effect (provider) => {
+it.live("X media uploads stop at 1000 live items, keep segment lengths instead of payloads and free expired items", () => run("x", effect (provider) => {
   const authorization = "Bearer sim-x-user-access-token"
   const x = caller(provider.origin, { authorization })
-  const init = () => x("POST", "/2/media/upload/initialize", { media_type: "image/png", total_bytes: png.length, media_category: "tweet_image" })
+  const init = () => x("POST", "/2/media/upload", { media: base64(png), media_category: "tweet_image" })
   for (let made = 0; made < 1000; made++) {
     if (made === 500) try x("POST", "/__control/clock", { advance_ms: 900_000 })
     try assert(try init(), (actual) => expect(actual.status).toBe(200))
@@ -384,7 +384,9 @@ it.live("X media uploads stop at 1000 live items and 64 MiB of pending chunks an
       (actual) => expect(actual.status).toBe(200))
   }
   try assert(try upload(provider.origin, authorization, "/2/media/upload/" + video.body.data.id + "/append", { segment_index: "8", media: part }),
-    (actual) => expect(actual).toMatchObject({ status: 413, body: { title: "Payload Too Large", status: 413 } }))
+    (actual) => expect(actual.status).toBe(200))
+  try assert(try x("POST", "/2/media/upload/" + video.body.data.id + "/finalize"),
+    (actual) => expect([actual.status, actual.body.errors[0].message]).toEqual([400, "Segments do not add up to provided total file size."]))
   try assert(try x("POST", "/1.1/media/upload.json", new URLSearchParams({ media_data: base64(png) })), (actual) => expect(actual.status).toBe(200))
   const app = (secret: string) => x("POST", "/oauth2/token", new URLSearchParams({ grant_type: "client_credentials" }), { authorization: basic("sim-x-api-key", secret) })
   const once = try app("sim-x-api-key-secret")
