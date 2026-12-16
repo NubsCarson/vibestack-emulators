@@ -3,7 +3,7 @@ import { renderPortal } from "../emulators/wikipedia/portal.mjs"
 import { music } from "./music.vibe"
 import { directoryMark } from "./marks.vibe"
 import { illustration } from "./illustrations.vibe"
-import { cities, city, cityPath, citySwitcher, postingInfo, postLink, postingFields, searchPath } from "./classifieds.vibe"
+import { cities, city, cityPath, citySwitcher, postingInfo, postLink, postingFields, searchPath, siteCities, type Cities } from "./classifieds.vibe"
 import { classifiedDirectory, googleControls, googleLayout, googleResult, googleSignedOut, googleSource, searchIcon } from "./search.vibe"
 import { taskMarket, assemblyServices, rides, groceries, groceryDirectory, groceryImage, retailerResults } from "./market.vibe"
 import { stores } from "./stores.vibe"
@@ -17,7 +17,7 @@ import { billDesk } from "./billdesk.vibe"
 import { social, socialSite } from "./social.vibe"
 import { conversations } from "./conversations.vibe"
 import { mailContact, mailDetails, productivity, productivitySearch } from "./productivity.vibe"
-import { surfaces, type Site, type Item } from "./catalog.vibe"
+import { sitePaths, surfaces, type Paths, type Site, type Item } from "./catalog.vibe"
 import { clipPath } from "./media.vibe"
 import { listsSignedOut } from "../gen/index.effect.vibe"
 import { correspondent, records, withNetwork, networkPage, byId, wikiPath, itemAddress, results, recipients, mailAddress, marked, latest, playing, displayName, signedInName, money, basket, cartTotal, windows, routes, tiers, rideToday, quote, receipts, dnsRecords, type Workspace } from "./workspace.vibe"
@@ -98,12 +98,14 @@ export function directory(run: string, origin: string, available: Site[], curren
   </main><script src="/controls.js" defer></script>`)
 }
 
-export function page(site: Site, run: string, w: Workspace, error = "", place: { city: string, posting: boolean, sub?: string, resume?: string, section?: string, origin?: string, code?: string, category?: string, geo?: string[], query?: string, home?: string, pwd?: string, root?: string, hosted?: boolean } = { city:"sfbay", posting:false }) {
+export function page(site: Site, run: string, w: Workspace, error = "", place: { city: string, posting: boolean, sub?: string, resume?: string, section?: string, origin?: string, code?: string, category?: string, geo?: string[], query?: string, pwd?: string, root?: string, hosted?: boolean, paths?: Paths, cities?: Cities } = { city:"sfbay", posting:false }) {
   const s = w.state
   const supports = (action: string) => site.actions.includes(action)
   const hosted = !!place.hosted
   const here = city(place.city) ?? cities[0]
-  const url = place.resume ? esc(place.resume) : (place.sub ? site.path + place.sub : place.code ? searchPath(site.path, here.id, place.code) : cityPath(site.path, here.id, place.posting)) + "?run=" + run
+  const paths = place.paths ?? sitePaths
+  const areas = place.cities ?? siteCities(site.path)
+  const url = place.resume ? esc(place.resume) : (place.sub ? site.path + place.sub : place.code ? searchPath(areas, here.id, place.code) : cityPath(areas, here.id, place.posting)) + "?run=" + run
   const landing = !s.query && s.view === "home" && !place.posting && !place.code
   const searchOwner = !landing ? "" : site.id === "uber" ? "ride-search" : site.id === "taskrabbit" ? "tr-search" : ""
   function localControl(action: string, label: string, glyph?: IconName) {
@@ -185,10 +187,9 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
   const reset = iconize(form("reset","Reset run"),"Reset run","restore")
   // spec/index.md, "Story: Find and select"
   const signedOut = place.query ?? ""
-  const root = place.home ?? site.path
-  const result = (row: Item, about = "") => googleResult(row, itemAddress(site,row,root,run), about)
+  const result = (row: Item, about = "") => googleResult(row, itemAddress(site,row,site.path,run), about)
   if (listsSignedOut(s, site.id === "google", signedOut))
-    return documentPage(signedOut + " - Google Search", run, googleSignedOut(root, run, signedOut, results(site, {...s, query:signedOut}).map(row => result(row)).join(""), reset + form("signIn","Sign in"), flash), site.id, task)
+    return documentPage(signedOut + " - Google Search", run, googleSignedOut(site.path, run, signedOut, results(site, {...s, query:signedOut}).map(row => result(row)).join(""), reset + form("signIn","Sign in"), flash), site.id, task)
   // spec/index.md, "Story: Participate on a site"
   const call = site.id === "gcal" ? meeting(place.sub ?? "") : undefined
   if (call && s.phase !== "Challenge") {
@@ -260,15 +261,16 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
     ${iconize(form("compose","Compose"),"Compose","compose")}${iconize(form("signOut","Sign out"),"Sign out","signOut")}${reset}</nav>`
   const mainPage = site.id === "wikipedia" && place.sub === "wiki/Main_Page"
   const portal = !mainPage && site.id === "wikipedia" && !s.query && s.view === "home"
-    ? renderPortal({ actionUrl:url,version:w.version,buttonHtml:buttons.get("search")!.replace("{action}","search").replace("{label}","Search") }) : ""
+    ? renderPortal({ actionUrl:sitePaths(site.id) + url.slice(site.path.length),version:w.version,buttonHtml:buttons.get("search")!.replace("{action}","search").replace("{label}","Search") })
+      .replaceAll('="' + sitePaths(site.id),() => '="' + site.path) : ""
   const assembly = site.id === "taskrabbit" && s.view === "home" && s.query.trim().toLowerCase() === "furniture assembly"
   const storefront = site.id === "instacart" && !landing && (s.view === "home" || s.view === "item")
-  const mast = storefront ? "" : site.id === "google" ? googleLayout(nav,search,form,landing,run)
+  const mast = storefront ? "" : site.id === "google" ? googleLayout(nav,search,form,landing,run,paths)
     : site.id === "taskrabbit" ? landing || assembly ? "" : taskMarket(nav,search,"")
     : site.id === "uber" ? landing ? "" : rides(nav,search,localControl,site.items)
     : site.id === "instacart" ? groceries(nav,search,landing,s.cart,form,s.view === "cart" || s.view === "home",s.query)
-    : site.id === "craigslist" && landing ? classifiedDirectory(nav,search,supports("post"),form,localControl,run,site.path,here)
-    : `<section class="mast">${portal ? "" : heading + (site.id === "craigslist" ? `<div class="cl-city">${citySwitcher(site.path,here,run)}${supports("post") ? postLink(site.path,here,run) : ""}</div>` : "") + search}${nav}</section>${portal}`
+    : site.id === "craigslist" && landing ? classifiedDirectory(nav,search,supports("post"),form,localControl,run,areas,here)
+    : `<section class="mast">${portal ? "" : heading + (site.id === "craigslist" ? `<div class="cl-city">${citySwitcher(areas,here,run)}${supports("post") ? postLink(areas,here,run) : ""}</div>` : "") + search}${nav}</section>${portal}`
   const matches = results(site,s,here.id,place.code ?? "")
   const query = s.query ? count(s.query,matches.length) : ""
   const has = (kind: string, id: string) => marked(s, id, kind)
@@ -665,7 +667,7 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
         discussion:supports("comment"),editable:supports("editArticle")})
       return documentPage(site.title,run,siteFirst(body),"wikipedia mediawiki ltr sitedir-ltr mw-hide-empty-elt action-view skin-vector-2022 ns-0 ns-subject skin--responsive skin-vector skin-vector-search-vue uls-dialog-sticky-hide" + (selected.id === "solar" ? " page-Solar_System rootpage-Solar_System" : ""),task)
     }
-    const body = dnsDocs({...shared,run,row:selected,zones:matches,query,readOnly:!!site.readOnly,records:selected ? dns(selected) : ""})
+    const body = dnsDocs({...shared,run,base:site.path,row:selected,zones:matches,query,readOnly:!!site.readOnly,records:selected ? dns(selected) : ""})
     return documentPage(site.title,run,body + controls,site.id,task)
   }
   const saved = all.filter(r => has("save",r.id))

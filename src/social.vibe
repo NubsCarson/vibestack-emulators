@@ -544,7 +544,7 @@ export function social(site: Site, s: Workspace["state"], c: SocialControls) {
             <a href="#people" class="mt-4 inline-block btn-md btn-secondary-emphasis hover:no-underline">See all employees</a></div></section>
         <section id="locations" class="core-section-container\n        core-section-container--with-border border-b-1 border-solid border-color-border-faint py-4 locations"><h2 class="core-section-container__title section-title">Locations</h2><div class="core-section-container__content break-words">${expand("locations","locations",locations,1)}</div></section>
         <section class="core-section-container\n        core-section-container--with-border border-b-1 border-solid border-color-border-faint py-4 updates" id="updates" data-test-id="updates"><h2 class="core-section-container__title section-title">Updates</h2>${postList}</section>
-      ${panel(1,`<h2 class="section-title">Jobs at Lantern Labs</h2>${jobList(companyJobs,s,button,c.run)}
+      ${panel(1,`<h2 class="section-title">Jobs at Lantern Labs</h2>${jobList(companyJobs,s,button,c.run,site.path)}
         ${form("search","View all jobs",c.hidden("keywords","Lantern Labs"))}${job ? post(job) : ""}`)}
       ${panel(2,`<h2 class="section-title">Life at Lantern Labs</h2><p>Weekly coffee meetups and design reviews bring our remote team together.</p>
         <h3 id="learning">Learning</h3><p>We share lessons from our projects and run accessibility workshops.</p>${links}`)}</div></section>

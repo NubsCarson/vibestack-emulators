@@ -230,16 +230,21 @@ it.live("classified cities serve their own listings and posts carry a validated 
     try assert(try page(path), (actual) => expect(actual.status,path).toBe(200))
   for (const path of ["atlantis/","post","seattle/post/more","seattle/posts","search","search/xyz","seattle/search/sss/more","post/search/sss","atlantis/search/sss"])
     try assert(try page(path), (actual) => expect(actual.status,path).toBe(404))
-  for (const [host,path,local] of [["seattle.craigslist.org","/","seattle/"],["denver.craigslist.org:" + new URL(server.origin).port,"/post","denver/post"],
-    ["newyork.craigslist.org","/search/apa","newyork/search/apa"],["sfbay.craigslist.org","/post","sfbay/post"],["craigslist.org","/post/","sfbay/post"],["www.craigslist.org","/search/fua","search/fua"]])
-    try assert(try visit(host,path + "?run=" + run), (actual) => expect(actual.text,host + path).toContain(`action="/sites/craigslist/${local}?run=${run}"`))
+  for (const [host,path,local,root] of [["seattle.craigslist.org","/","seattle/","/"],["denver.craigslist.org:" + new URL(server.origin).port,"/post","denver/post","/post"],
+    ["newyork.craigslist.org","/search/apa","newyork/search/apa","/search/apa"],["sfbay.craigslist.org","/post","sfbay/post","/post"],["craigslist.org","/post/","sfbay/post","/post"],["www.craigslist.org","/search/fua","search/fua","/search/fua"]]) {
+    const loopback = try readText(try http(server.origin + "/sites/craigslist/" + local + "?run=" + run))
+    try assert(try visit(host,path + "?run=" + run), (actual) => {
+      expect(actual.text,host + path).toContain(`action="${root}?run=${run}"`)
+      expect(actual.text,host + path).toBe(loopback.replaceAll(`action="/sites/craigslist/${local}?run=${run}"`,`action="${root}?run=${run}"`))
+    })
+  }
   try assert(try http(server.origin + "/sites/gmail/seattle/?run=" + run), (actual) => expect(actual.status).toBe(404))
   try assert(try http(server.origin + "/api/craigslist/state?city=atlantis&run=" + run), (actual) => expect(actual.status).toBe(404))
   const resume = "/sites/craigslist/chicago/search/sss?query=cargo&run=" + run
   const gate = try visit("chicago.craigslist.org","/search/sss?query=cargo&run=" + run)
   try Effect.try(() => {
     expect(gate.status).toBe(200)
-    expect(gate.text).toContain(`action="${resume.replace("&","&amp;")}"`)
+    expect(gate.text).toContain(`action="/search/sss?query=cargo&amp;run=${run}"`)
     expect(gate.text).toContain('data-action="signIn"')
     expect(gate.text).not.toContain("Cargo bike with front basket")
   })
@@ -814,16 +819,50 @@ it.live("each site answers at its real hostnames from this machine, and every ot
     expect(sites.find(site => site.id === "x")?.hosts).toContain("x.com")
   })
   const port = new URL(server.origin).port
+  const addresses = (text: string) => [...text.matchAll(/\b(href|action)="([^"]*)"/g)].map(([,kind = "",value = ""]) => ({kind,value:value.replaceAll("&amp;","&")}))
+  const own = (value: string) => value.startsWith("/") && !value.startsWith("//")
+  const submit = effect (host: string, action: string, fields: Record<string,string>) => {
+    const reply = try raw(server.origin,{host:"127.0.0.1",port,path:action,method:"POST",
+      headers:{host,"content-type":"application/x-www-form-urlencoded"},body:new URLSearchParams(fields).toString()})
+    return {status:reply.status,location:reply.headers.location}
+  }
   for (const {id,hosts} of sites) {
     try Effect.try(() => expect(hosts.length).toBeGreaterThan(0))
     for (const host of [hosts[0], hosts.at(-1) + ":" + port, hosts[0].toUpperCase()]) {
       const {status,text} = try visit(host,"/?run=hosts")
       try Effect.try(() => {
         expect(status,host).toBe(200)
-        expect(text).toContain(`action="/sites/${id}/?run=hosts"`)
+        expect(text).toContain('action="/?run=hosts"')
+        expect(addresses(text).filter(({value}) => value.startsWith("/sites/")),host).toEqual([])
       })
     }
+    try assert(try visit("127.0.0.1:" + port,`/sites/${id}/?run=hosts`), (actual) => expect(actual.text).toContain(`action="/sites/${id}/?run=hosts"`))
     try assert(try visit(hosts[0] + ":1","/"), (actual) => expect(actual.status).toBe(403))
+    const run = "host-paths"
+    let page = try visit(hosts[0],"/?run=" + run)
+    for (const fields of [{operation:"signIn"},{operation:"verify",approved:"true"}] as Record<string,string>[]) {
+      const version = /name="version" value="([^"]*)"/.exec(page.text)?.[1] ?? ""
+      const action = addresses(page.text).find(({kind,value}) => kind === "action" && own(value) && value.includes("run=" + run))?.value ?? ""
+      const sent = try submit(hosts[0],action,{version,...fields})
+      try Effect.try(() => {
+        expect([own(action),action.startsWith("/sites/")],id + " " + action).toEqual([true,false])
+        expect(sent.status,id).toBe(303)
+        expect([own(sent.location ?? ""),sent.location?.startsWith("/sites/")],id + " " + sent.location).toEqual([true,false])
+      })
+      page = try visit(hosts[0],sent.location ?? "")
+      try Effect.try(() => expect(page.status,id + " " + sent.location).toBe(200))
+    }
+    const signedIn = addresses(page.text)
+    const links = [...new Set(signedIn.filter(({kind,value}) => kind === "href" && own(value) && !/\.[a-z0-9]+(?:[?#]|$)/i.test(value.split("?")[0]) &&
+      !/^\/(?:guide|registry|references|api)(?:[/?#]|$)/.test(value)).map(({value}) => value.split("#")[0]))].slice(0,8)
+    try Effect.try(() => {
+      expect(signedIn.filter(({value}) => value.startsWith("/sites/")),id).toEqual([])
+      expect(signedIn.some(({kind,value}) => kind === "action" && own(value)),id).toBe(true)
+      expect(links.length,id).toBeGreaterThan(0)
+    })
+    for (const link of links) try assert(try visit(hosts[0],link), (actual) => expect(actual.status,id + " " + link).toBe(200))
+    try assert(try readText(try http(server.origin + `/sites/${id}/?run=` + run)), (actual) =>
+      expect(addresses(actual).some(({value}) => value.startsWith(`/sites/${id}/`)),id).toBe(true))
   }
   for (const host of ["evil.test","google.com.evil.test","localhost","127.0.0.1","localhost:1","[::1]:" + port])
     try assert(try visit(host,"/"), (actual) => expect(actual.status,host).toBe(403))
@@ -935,7 +974,7 @@ it.live("search and post addresses search or open a post as the form would, only
     expect(guest.text).toContain('data-quint="signIn"')
     expect(guest.text).toContain('data-quint="reset"')
     expect(guest.text).toContain("<title>apple pie - Google Search · Simulation</title>")
-    expect(guest.text).toContain(`action="/sites/google/search?q=apple+pie&amp;run=${run}"`)
+    expect(guest.text).toContain(`action="/search?q=apple+pie&amp;run=${run}"`)
     expect(guest.text).toContain(`<div id="rso"><div class="MjjYud"><div class="g tF2Cxc"><div class="yuRUbf"><div><span><a jsname="UWckNb" href="/url?q=https://bakery.test/&amp;run=${run}" data-story='spec/index.md, "Story: Find and select"' data-quint="selectItem" aria-labelledby="rso-recipes"><h3 class="LC20lb MBeuO DKV0Md" id="rso-recipes">Apple pie recipe</h3>`)
     expect(guest.text).toContain('<cite class="tjvcx GvPZzd cHaqb">https://bakery.test</cite></span></div></a>')
     expect(guest.text.match(/<h3 /g)).toHaveLength(1)
@@ -954,14 +993,14 @@ it.live("search and post addresses search or open a post as the form would, only
     expect(opening.status).toBe(200)
     expect(opening.text).toContain('data-quint="signIn"')
     expect(opening.text).not.toContain('id="rso"')
-    expect(opening.text).toContain(`action="/sites/google/url?q=https%3A%2F%2Fbakery.test%2F&amp;run=${run}"`)
+    expect(opening.text).toContain(`action="/url?q=https%3A%2F%2Fbakery.test%2F&amp;run=${run}"`)
   })
   try assert(try visit("www.google.com","/search?q=nomatch7352&run=" + run), (actual) => expect(actual.text).toContain("Your search - <b>nomatch7352</b> - did not match any documents."))
   try assert(try visit("www.google.com","/search?q=+&run=" + run), (actual) => expect(actual.text).not.toContain('id="rso"'))
   try assert(try visit("x.com","/search?q=comet&run=" + run), (actual) => expect(actual.text).not.toContain('id="rso"'))
   const typed = try visit("www.google.com","/search?src=discarded&q=blue+%26+yellow%2B%23&run=" + run)
   try Effect.try(() => {
-    expect(typed.text).toContain(`action="/sites/google/search?q=blue+%26+yellow%2B%23&amp;run=${run}"`)
+    expect(typed.text).toContain(`action="/search?q=blue+%26+yellow%2B%23&amp;run=${run}"`)
     expect(typed.text).not.toContain("discarded")
   })
   try assert(try read("google",run), (actual) => expect(actual).toEqual(before))
@@ -1006,7 +1045,7 @@ it.live("search and post addresses search or open a post as the form would, only
     const thread = try visit("x.com",path + "?run=" + run)
     try Effect.try(() => {
       expect(thread.status).toBe(200)
-      expect(thread.text).toContain(`href="/sites/x/${id === mine ? "riley_park" : "maya_chen"}/status/${id}?run=${run}"`)
+      expect(thread.text).toContain(`href="/${id === mine ? "riley_park" : "maya_chen"}/status/${id}?run=${run}"`)
     })
     try assert(try read("x",run), (actual) => expect(actual).toMatchObject({selected:id,view:"item",history:searched.history}))
     const {version} = try read("x",run)
@@ -1066,7 +1105,7 @@ it.live("a /url result link redirects only to an address this simulator serves a
       expect([notice.status,notice.location]).toEqual([200,undefined])
       expect(notice.text).toContain("<h1>Redirect Notice</h1>")
       expect(notice.text).toContain(`The previous page is sending you to <a href="${target}" rel="noreferrer">${target}</a>.`)
-      expect(notice.text).toContain('<a href="/sites/google/?run=outbound">return to the previous page</a>')
+      expect(notice.text).toContain(`<a href="${host === loopback ? "/sites/google/" : "/"}?run=outbound">return to the previous page</a>`)
     })
   }
   for (const query of ["","?q=","?q=javascript%3Aalert(1)","?q=http%3A%2F%2Fa.test%2F&url=http%3A%2F%2Fb.test%2F","?q=http%3A%2F%2Fuser%3Apass%40www.google.com%2F"])
@@ -1090,7 +1129,7 @@ it.live("search and post addresses preserve the creator and the active run acros
     const start = try visit(host,location + "&discard=yes")
     try Effect.try(() => {
       expect(start.status,service).toBe(200)
-      expect(start.text).toContain('action="' + href.replaceAll("&","&amp;") + '"')
+      expect(start.text).toContain('action="' + location.replaceAll("&","&amp;") + '"')
       expect(start.text).not.toContain("discard=yes")
     })
     try assert(try read(service,run), (actual) => expect(actual).toMatchObject({phase:"guest",view:"home",history:[]}))
@@ -1120,7 +1159,7 @@ it.live("search and post addresses preserve the creator and the active run acros
   try Effect.try(() => expect(openMain).toMatchObject({phase:"active",view:"home",selected:"",query:"",history:[]}))
   try assert(try http(server.origin + "/sites/wikipedia" + main), (actual) => expect(actual.status).toBe(200))
   try assert(try visit("en.wikipedia.org","/wiki/Main_Page/extra?run=" + run), (actual) => expect(actual.status).toBe(404))
-  try assert(try visit("en.wikipedia.org","/wiki/Main_Page?run=elsewhere"), (actual) => expect(actual.text).toContain('action="/sites/wikipedia/wiki/Main_Page?run=elsewhere"'))
+  try assert(try visit("en.wikipedia.org","/wiki/Main_Page?run=elsewhere"), (actual) => expect(actual.text).toContain('action="/wiki/Main_Page?run=elsewhere"'))
   try assert(try read("wikipedia","elsewhere"), (actual) => expect(actual.phase).toBe("guest"))
   try assert(try read("wikipedia",run), (actual) => expect(actual).toEqual(openMain))
   const exact = "/w/index.php?fulltext=1&search=solar+system&title=Special%3ASearch&run=" + run
@@ -1128,7 +1167,7 @@ it.live("search and post addresses preserve the creator and the active run acros
   try Effect.try(() => {
     expect(results.status).toBe(200)
     expect(results.text).toContain('id="ooui-php-1"')
-    expect(results.text).toContain('href="/sites/wikipedia/wiki/Solar_System_(TV_series)?run=' + run + '"')
+    expect(results.text).toContain('href="/wiki/Solar_System_(TV_series)?run=' + run + '"')
   })
   const lookup = try read("wikipedia",run)
   try Effect.try(() => {
@@ -1226,7 +1265,7 @@ it.live("shared inbox and message addresses preserve run, unread status, and rep
     const guest = try visit(host,url(thread))
     try Effect.try(() => {
       expect(guest.status,id).toBe(200)
-      expect(guest.text).toContain('action="' + site + url(thread) + '"')
+      expect(guest.text).toContain('action="' + url(thread) + '"')
       expect(guest.text).not.toContain(title)
     })
     try assert(try read(id,run), (actual) => expect(actual).toMatchObject({phase:"guest",messages:[],history:[]}))
@@ -1268,7 +1307,7 @@ it.live("shared inbox and message addresses preserve run, unread status, and rep
     headers:{host:"x.com","content-type":"application/x-www-form-urlencoded"},body:"operation=readMessage&item=m1"})
   try Effect.try(() => {
     expect(opened.status).toBe(303)
-    expect(opened.headers.location).toBe("/sites/x/messages/1550000000000000101-1550000000000000102?run="+run)
+    expect(opened.headers.location).toBe("/messages/1550000000000000101-1550000000000000102?run="+run)
   })
   try assert(try read("x",run), (actual) => expect(actual).toMatchObject({view:"thread",selected:"m1",address:"/sites/x/messages/1550000000000000101-1550000000000000102"}))
   try assert(try visit("x.com","/messages/compose?run="+run), (actual) => expect(actual.text).toContain('aria-label="New message"'))

@@ -49,7 +49,11 @@ A loopback name needs the simulator's port; a listed hostname may omit it.
 This keeps pages on other hostnames from reaching a run. The same test decides
 whether a search result's `/url?q=` link may redirect to its target, counting
 as listed only the hostname the page was reached on, so a link stays on that
-host or this simulator's loopback address.
+host or this simulator's loopback address. A page reached on a listed hostname
+links, posts and redirects to the root paths the real site uses, such as
+`/search?q=` or `/in/{handle}/`, and links to another site or classified city
+at that one's own hostname; on a loopback name every site keeps its
+`/sites/{id}/` addresses.
 
 ```quint
 pure def servesHost(name: str, port: str, own: str, listed: bool, local: bool): bool =

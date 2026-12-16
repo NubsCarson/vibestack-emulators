@@ -379,7 +379,7 @@ function attachXMenus(root) {
   const path = route.pathname.replace(/^\/sites\/x(?:\/|$)/,"/")
   if (path === "/" || /^\/(?:search|[a-z0-9_-]+\/status\/[a-z0-9_-]+)\/?$/.test(path)) {
     const run = route.searchParams.get("run") ?? "default"
-    const canonical = new URL("/sites/x/",route.origin)
+    const canonical = new URL(path === route.pathname ? "/" : "/sites/x/",route.origin)
     canonical.searchParams.set("run",run)
     for (const form of root.querySelectorAll('form[method="post"]')) {
       if (form.action === canonical.href) form.action = route.pathname + route.search

@@ -3,6 +3,7 @@ import { codeCategory, isListing, isListingReply, listingCategories, listingCiti
 import { repoText } from "./platform.host.ts"
 import { raise } from "./workspace.host.ts"
 import { choice, esc, field, icon, tip } from "./ui.vibe"
+import { hostOrigin } from "./catalog.vibe"
 
 export type Section = { node:number, icon:string, title:string, heading:string, links:string[][] }
 export type RegionGroup = { name:string, tag:"a" | "button", items:string[] } | { name:string, tag:"div", items:RegionGroup[] }
@@ -33,9 +34,14 @@ export const cities: City[] = listingCities.map(id => {
   return { id, ...region }
 })
 export const city = (id: string) => cities.find(c => c.id === id)
-export const cityPath = (base: string, id: string, posting = false) =>
+export type Cities = (id: string, posting?: boolean) => string
+export const siteCities = (base: string): Cities => (id, posting = false) =>
   id === "sfbay" && !posting ? base : base + id + (posting ? "/post" : "/")
-export const searchPath = (base: string, id: string, code: string) => cityPath(base, id) + "search/" + code
+export const hostListing = (host: string) => listingCities.find(id => id === host.split(".")[0]) ?? "sfbay"
+export const hostCities = (host: string, port: string): Cities => (id, posting = false) =>
+  (id === hostListing(host) ? "/" : hostOrigin(id + ".craigslist.org", port)) + (posting ? "post" : "")
+export const cityPath = (base: Cities, id: string, posting = false) => base(id, posting)
+export const searchPath = (base: Cities, id: string, code: string) => cityPath(base, id) + "search/" + code
 
 // spec/index.md, "Story: Find and select / A category search lists only that category"
 const sectionCodes: Record<string,string> = {
@@ -58,9 +64,9 @@ export function sectionCode(section: Section) {
 export const classifiedArea = (part: string) =>
   /^(?:(?!search(?:\/|$))([a-z]+)(?:\/|$))?(?:(post)\/?|search\/([a-z]{3})\/?)?$/.exec(part)
 export function hostCity(host: string, path: string) {
-  const id = host.split(".")[0]
+  const id = hostListing(host)
   if (/^\/messages(?:\/|$)/.test(path)) return ""
-  return id !== "sfbay" && listingCities.includes(id) ? id + "/" : /^\/post\/?$/.test(path) ? "sfbay/" : ""
+  return id !== "sfbay" ? id + "/" : /^\/post\/?$/.test(path) ? "sfbay/" : ""
 }
 
 // spec/index.md, "Story: Participate on a site / A classified listing names a local city, a category and a bounded compensation"
@@ -106,14 +112,14 @@ export function relayAddress(id: string, category: string) {
 }
 
 // spec/index.md, "Story: Find and select"
-export function citySwitcher(base: string, current: City, run: string, areas = "") {
+export function citySwitcher(base: Cities, current: City, run: string, areas = "") {
   const story = `data-story='spec/index.md, "Story: Find and select"'`
   const links = cities.map(c => `<a href="${esc(cityPath(base,c.id))}?run=${run}" ${story}${c.id === current.id ? ' aria-current="page"' : ""}>${esc(c.name)}</a>`)
   return `<button tabindex="0" class="bd-button cl-goto-location-picker link-like" type="button" popovertarget="cl-cities" ${story}><span aria-hidden="true" class="icon icom-"></span><span class="label">${esc(current.name)}</span></button>${areas}
     <nav id="cl-cities" class="cl-cities" popover aria-label="Cities">${links.join("")}</nav>`
 }
 
-export function postLink(base: string, current: City, run: string) {
+export function postLink(base: Cities, current: City, run: string) {
   return `<a class="icon-btn" href="${esc(cityPath(base,current.id,true))}?run=${run}"${tip("post an ad")}>${icon("plus")}</a>`
 }
 

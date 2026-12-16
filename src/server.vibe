@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from "node:http"
-import { sites, catalog, scopedSite, type Site } from "./catalog.vibe"
+import { sites, catalog, hostPaths, scopedSite, sitePaths, type Site } from "./catalog.vibe"
 import { portalAsset } from "../emulators/wikipedia/portal.mjs"
 import { guide, references, referencePage } from "./guide.vibe"
 import { marketAsset } from "./market.vibe"
@@ -12,7 +12,7 @@ import { taskFor } from "./tasks.vibe"
 import { directory, documentPage, page } from "./page.vibe"
 import { calendarProduct, gmailProduct } from "./productivity.vibe"
 import { cloudflareHome, dnsOverview, docsAsset } from "./cloudflare.vibe"
-import { cityPath, classifiedArea, hostCity, searchPath } from "./classifieds.vibe"
+import { cityPath, classifiedArea, hostCities, hostCity, searchPath, siteCities } from "./classifieds.vibe"
 import { hostServes, meeting } from "./meetings.vibe"
 import { redirectNotice } from "./search.vibe"
 import { codeCategory, listingCities, redirectsTo, servesHost, showsCategory } from "../gen/index.effect.vibe"
@@ -25,7 +25,7 @@ const css = sourceBytes(["./styles.css","./music.css","./conversations.css","./s
 const controls = sourceText(["controls","music","suggestions","social","tools","video","ride","productivity","reference","cloudflare","calendar"].map(name => "./client/" + name + ".js"))
 const loopback = new Set(["127.0.0.1", "::1", "::ffff:127.0.0.1"])
 const wikiRoute = /^\/(?:w\/index\.php|wiki\/(?:Special:Search|[a-zA-Z0-9_-]+_\([a-zA-Z0-9_-]+\)))\/?$/
-const addressed = /^\/(?!(?:sites|api|guide|registry|references|health)(?:\/|$))(?:[a-zA-Z0-9@_-]+\/)*[a-zA-Z0-9@_-]*$/
+const addressed = /^\/(?!(?:sites|api|guide|registry|references|health|portal)(?:\/|$))(?:[a-zA-Z0-9@_-]+\/)*[a-zA-Z0-9@_-]*$/
 const allowed = new Set(["action", "version", "item", "approved", "q", "text", "detail", "position", "tier", "pickup", "date", "time", "slot", "hours", "category", "compensation", "keywords", "email", "phone", "resume", "geographic_area", "postal", "Privacy", "show_phone_ok", "contact_phone", "pwd"])
 effect function requestText(req: IncomingMessage, html: boolean) {
   const type = req.headers["content-type"]?.split(";")[0].trim()
@@ -108,6 +108,7 @@ effect function route(req: IncomingMessage, res: ServerResponse, { runs, restric
   if (!servesHost(name, port, String(req.socket.localPort), !!mapped, loopback.has(req.socket.remoteAddress ?? "")))
     throw refuse("Loopback host required.", 403)
   const base = protocol + "//" + host
+  const paths = mapped ? hostPaths(name, port) : sitePaths
   const url = try sync(() => new URL(req.url ?? "/", base))
   if (url.origin !== base || (req.headers.origin && req.headers.origin !== base) ||
       (req.method === "POST" && req.headers["sec-fetch-site"] === "cross-site"))
@@ -155,14 +156,14 @@ effect function route(req: IncomingMessage, res: ServerResponse, { runs, restric
     if (path === "/guide") return send(res, 200, guide(run,base,available(),id => runs.read(id + ":" + run)), "text/html")
     if (path === "/registry") return send(res, 200, registry(run,(url.searchParams.get("q") ?? "").slice(0,100),routes()), "text/html")
     if (path === "/sites/gmail/products/gmail/")
-      return send(res,200,documentPage("Gmail · Google Workspace",run,gmailProduct(run),"gmail-product"),"text/html")
+      return send(res,200,documentPage("Gmail · Google Workspace",run,gmailProduct(run,paths),"gmail-product"),"text/html")
     if (path === "/sites/gcal/products/calendar/")
-      return send(res,200,documentPage("Google Calendar · Google Workspace",run,calendarProduct(run),"gmail-product"),"text/html")
+      return send(res,200,documentPage("Google Calendar · Google Workspace",run,calendarProduct(run,paths),"gmail-product"),"text/html")
     if (path === "/sites/cloudflare/about/")
-      return send(res,200,documentPage("Cloudflare · Connect, protect and build everywhere",run,cloudflareHome(run,(url.searchParams.get("q") ?? "").slice(0,100)),"cloudflare-home"),"text/html")
+      return send(res,200,documentPage("Cloudflare · Connect, protect and build everywhere",run,cloudflareHome(run,(url.searchParams.get("q") ?? "").slice(0,100),paths("cloudflare")),"cloudflare-home"),"text/html")
     if (path === "/sites/cloudflare/dns/") {
-      if (runs.read("cloudflare:"+run).state.phase !== "Active") return redirect(res,"/sites/cloudflare/?run="+run)
-      return send(res,200,documentPage("Cloudflare DNS · Cloudflare DNS docs",run,dnsOverview(run),"cloudflare"),"text/html")
+      if (runs.read("cloudflare:"+run).state.phase !== "Active") return redirect(res,paths("cloudflare")+"?run="+run)
+      return send(res,200,documentPage("Cloudflare DNS · Cloudflare DNS docs",run,dnsOverview(run,paths("cloudflare")),"cloudflare"),"text/html")
     }
     // spec/index.md, "Story: Find and select"
     // spec/index.md, "Story: Enter a simulation / Only this machine reaches a site, by a loopback name or a hostname the catalog lists"
@@ -175,7 +176,7 @@ effect function route(req: IncomingMessage, res: ServerResponse, { runs, restric
         if (link.protocol === protocol && redirectsTo(link.hostname, link.port, String(req.socket.localPort), mapped ? name : ""))
           return redirect(res, link.href, 302)
         const referer = URL.parse(req.headers.referer ?? "")
-        const back = referer?.origin === base ? referer.pathname + referer.search : "/sites/google/?run=" + run
+        const back = referer?.origin === base ? referer.pathname + referer.search : paths("google") + "?run=" + run
         return send(res, 200, documentPage("Redirect Notice", run, redirectNotice(link.href, back), "google"), "text/html")
       }
     }
@@ -239,7 +240,8 @@ effect function route(req: IncomingMessage, res: ServerResponse, { runs, restric
   const typed = code ? (url.searchParams.get("query") ?? "").trim() : null
   if (typed !== null && (typed.length > 1600 || typed.includes("\u0000"))) throw refuse("Invalid field length.")
   const posted = req.method === "POST" && operation !== "state" ? try fields(req, html, target) : undefined
-  const site = scopedSite(target,restrictions.get(run))
+  const site = {...scopedSite(target,restrictions.get(run)), ...(html ? {path:paths(target.id)} : {})}
+  const areas = mapped?.id === "craigslist" && site.path === "/" ? hostCities(name, port) : siteCities(site.path)
   const key = site.id + ":" + run
   const current = () => runs.read(key)
   // spec/index.md, "Story: Find and select"
@@ -268,11 +270,11 @@ effect function route(req: IncomingMessage, res: ServerResponse, { runs, restric
   const root = joined ? "/" : site.path
   const resume = call ? root + sub + "?" + new URLSearchParams(pwd ? {pwd,run} : {run})
     : (!classified && part && !sub || typed !== null) && before.phase !== "Active"
-    ? site.path + part + "?" + new URLSearchParams([...(field ? [[field,q.trim()]] : typed ? [["query",typed]] : []),...(geo.length ? [["geoUrn",JSON.stringify(geo)]] : []),["run",run]]) : undefined
+    ? (classified ? searchPath(areas, city, code) : site.path + part) + "?" + new URLSearchParams([...(field ? [[field,q.trim()]] : typed ? [["query",typed]] : []),...(geo.length ? [["geoUrn",JSON.stringify(geo)]] : []),["run",run]]) : undefined
   const currentAddress = before.phase === "Active" && html && url.searchParams.has("run") && (!classified && part &&
     [...url.searchParams.keys()].every(key => key === "run" || Boolean(field) && key === field || field === "search" && ["title","fulltext"].includes(key) || field === "keywords")
     || typed !== null && [...url.searchParams.keys()].every(key => key === "run" || key === "query"))
-  const place = { city, posting, sub, origin:base, code, category, geo, pwd, root, hosted:!!mapped, resume:currentAddress && !call ? url.pathname + url.search : resume, home:mapped === target ? "/" : site.path,
+  const place = { city, posting, sub, origin:base, code, category, geo, pwd, root, hosted:!!mapped, resume:currentAddress && !call ? url.pathname + url.search : resume, paths, cities:areas,
     ...(/^search\/?$/.test(part) && before.phase === "Guest" ? {query:q.trim()} : {}),
     ...(site.id === "chase" ? {section:url.searchParams.get("section") ?? ""} : {}) }
   if (req.method === "GET" && html) {
@@ -294,7 +296,7 @@ effect function route(req: IncomingMessage, res: ServerResponse, { runs, restric
   }
   if (!html) return send(res, 200, snapshot(site, run, current(), city))
   const listed = code ? current().state.query : ""
-  const destination = classified ? code ? searchPath(site.path, city, code) : cityPath(site.path, city, posting && payload.action !== "post") : site.path + (mailbox(site, part) || location(site, before, current().state, sub, payload))
+  const destination = classified ? code ? searchPath(areas, city, code) : cityPath(areas, city, posting && payload.action !== "post") : site.path + (mailbox(site, part) || location(site, before, current().state, sub, payload))
   const searched = listed ? new URLSearchParams({query:listed}) + "&" : ""
   return redirect(res, resume ?? (currentAddress && staysOnPage(sub, payload.action) ? url.pathname + url.search : destination + "?" + searched + "run=" + run))
 }

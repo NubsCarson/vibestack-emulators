@@ -8,7 +8,7 @@ const read = (file: string) => repoText(folder + file)
 const shell = read("dns.html")
 const brand = shell.match(/<a aria-label="Cloudflare Docs"[^>]*>[\s\S]*?<\/a>/)?.[0]
 if (!brand) refuseAsset("Missing documentation home link")
-export const docsBrand = brand.replace('href="/?run=__RUN__"','href="/sites/cloudflare/dns/?run=__RUN__"')
+export const docsBrand = (base: string, run: string) => brand.replace('href="/?run=__RUN__"',() => `href="${base}dns/?run=${run}"`)
 const mobile = shell.match(/<div class="border-border bg-background\/95 [^>]*><nav data-nb-mobile-toc=[\s\S]*?role="none"><\/div>/)?.[0]
 if (!mobile) refuseAsset("Missing documentation table of contents")
 const jump = mobile
@@ -40,11 +40,11 @@ const search = `<dialog id="docs-search" aria-label="Search documentation">
 </dialog>`
 
 // spec/index.md, "Story: Find and select"
-export function dnsOverview(run: string) {
-  const dashboard = "/sites/cloudflare/?run="+run
+export function dnsOverview(run: string, base: string) {
+  const dashboard = base+"?run="+run
   return `<a class="skip-docs" href="#main-content">Skip to content</a>
   <div class="dns-guide" data-story='spec/index.md, "Story: Find and select"' data-quint="search">
-  ${shell.replaceAll("__RUN__",run).replace("__SEARCH__",() => search)}
+  ${shell.replace('href="/sites/cloudflare/?run=__RUN__"',() => `href="${dashboard}"`).replaceAll("__RUN__",run).replace("__SEARCH__",() => search)}
   <dialog id="doc-summary" aria-labelledby="summary-title">
     <div><h2 id="summary-title"></h2><button data-doc-close type="button" aria-label="Close preview">Esc</button></div>
     <code></code><p></p><a href="${dashboard}">Open dashboard</a>
@@ -53,7 +53,7 @@ export function dnsOverview(run: string) {
     <div><h2>Cloudflare DNS</h2><button data-doc-close type="button" aria-label="Close Markdown">Esc</button></div>
     <textarea readonly rows="18" aria-label="Page as Markdown">${esc(text)}</textarea>
   </dialog>
-  <footer>Adapted from Cloudflare Docs · developers.cloudflare.com/dns/ · CC BY 4.0 · Local navigation and summaries · <a href="/sites/cloudflare/about/?run=${run}">About Cloudflare</a></footer>
+  <footer>Adapted from Cloudflare Docs · developers.cloudflare.com/dns/ · CC BY 4.0 · Local navigation and summaries · <a href="${base}about/?run=${run}">About Cloudflare</a></footer>
   </div><script src="/controls.js" defer></script>`
 }
 
@@ -70,10 +70,10 @@ const bars = glyph('<path d="M4 8h16M4 16h16"/>')
 const searchable = (topic: Topic) => topic.join(" ").toLowerCase()
 
 // spec/index.md, "Story: Find and select"
-export function cloudflareHome(run: string, query: string) {
-  const own = "/sites/cloudflare/about/?run="+run
-  const dashboard = "/sites/cloudflare/?run="+run
-  const docs = "/sites/cloudflare/dns/?run="+run
+export function cloudflareHome(run: string, query: string, base: string) {
+  const own = base+"about/?run="+run
+  const dashboard = base+"?run="+run
+  const docs = base+"dns/?run="+run
   const find = (term: string) => esc(own+"&q="+encodeURIComponent(term)+"#search-results")
   const story = `data-story='spec/index.md, "Story: Find and select"' data-quint="search"`
   const menus: [string,[string,string,string][]][] = [
@@ -134,7 +134,7 @@ export function cloudflareHome(run: string, query: string) {
     </div>
   </header>
   <dialog id="cf-home-search" aria-label="Search Cloudflare">
-    <form role="search" action="/sites/cloudflare/about/#search-results" method="get" ${story}>
+    <form role="search" action="${base}about/#search-results" method="get" ${story}>
       <input type="hidden" name="run" value="${run}">
       <div>${magnifier}<input type="search" name="q" aria-label="Search documentation" placeholder="Search documentation topics" value="${esc(asked)}" autocomplete="off" maxlength="100" required>
         <button type="submit">Search</button><button type="button" data-cf-close aria-label="Close search">Esc</button></div>

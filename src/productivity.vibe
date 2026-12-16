@@ -1,4 +1,4 @@
-import type { Item, Site } from "./catalog.vibe"
+import type { Item, Paths, Site } from "./catalog.vibe"
 import { workspaceMark } from "./marks.vibe"
 import { mailAddress, mailLabels, signedInName, type Workspace } from "./workspace.vibe"
 import { esc, glyph, icon, iconize, tip, type IconName } from "./ui.vibe"
@@ -89,14 +89,14 @@ function answers(topics = helpTopics) {
   return topics.map(([title,answer,id]) => `<details><summary>${esc(title)}</summary><p${id ? ` id="${id}"` : ""}>${esc(answer)}</p></details>`).join("")
 }
 
-function mailHelp(run:string) {
+function mailHelp(run:string,base:string) {
   return `<dialog id="gmail-help" aria-labelledby="gmail-help-title" closedby="any">
     <header><h2 id="gmail-help-title">Gmail Help</h2>
       <div class="TemplateHeader_headerAside TemplateHeader_headerAsideWithSearch">${workspaceSearch("Search help")}</div>
       <button type="button" aria-label="Close help">${icon("close")}</button>
     </header>
     <div class="help-topics">${answers()}</div>
-    <a href="/sites/gmail/products/gmail/?run=${run}">About Gmail</a>
+    <a href="${base}products/gmail/?run=${run}">About Gmail</a>
   </dialog>`
 }
 
@@ -133,7 +133,7 @@ const calendarBinding = `data-story='spec/index.md, "Story: Find and select"' da
 const workspaceLink = (title:string,href:string,name:string,size = "") =>
   `<span class="gws-button"><a class="button${size}" href="${href}" aria-label="${name}"><span class="button__content">${title}</span></a></span>`
 
-function workspaceHeader(run:string,actions:string,calendar?:{ bar:string, topics:string[][] }) {
+function workspaceHeader(run:string,paths:Paths,actions:string,calendar?:{ bar:string, topics:string[][] }) {
   const menu = (title:string,items:string[][]) => `<details class="TemplateHeader_headerNavGroup" name="products">
     <summary class="TemplateHeader_headerNavGroupButton${title === "Products" ? " --active" : ""}">${title}</summary>
     <div>${items.map(([label,path])=>`<a class="TemplateHeader_navItem" href="${path}" aria-label="Open the ${label} page">${label}</a>`).join("")}</div></details>`
@@ -148,7 +148,7 @@ function workspaceHeader(run:string,actions:string,calendar?:{ bar:string, topic
       <nav id="gws-nav" class="TemplateHeader_headerNav" aria-label="Main navigation">
         <a class="TemplateHeader_headerSkipDesktop" href="#main">Skip to main content</a>
         ${menu("Solutions",calendar ? [["Overview","#main"],["Schedule","#schedule"],["Appointment booking","#appointment"]] : [["Overview","#main"],["Small Business","#business"],["Work Safer","#security"]])}
-        ${menu("Products",[["Gmail","/sites/gmail/?run="+run],["Calendar","/sites/gcal/?run="+run],["Google Search","/sites/google/?run="+run]])}
+        ${menu("Products",[["Gmail",paths("gmail")+"?run="+run],["Calendar",paths("gcal")+"?run="+run],["Google Search",paths("google")+"?run="+run]])}
         ${menu("Industries",calendar ? [["Retail","#organize"],["Professional services","#collaborate"]] : [["Retail","#business"],["Professional services","#customers"]])}
         <div class="TemplateHeader_headerNavGroup"><a class="TemplateHeader_headerNavGroupButton" href="${calendar ? "#ai" : "#gemini-in-gmail"}" aria-label="Open the AI page">AI</a></div>
         <div class="TemplateHeader_headerNavGroup"><a class="TemplateHeader_headerNavGroupButton" href="#plans" aria-label="Open the Pricing page">Pricing</a></div>
@@ -197,10 +197,10 @@ function workspaceJumps(id:string,links:string[][]) {
     </div></section>`
 }
 
-export function gmailProduct(run:string) {
-  const inbox = "/sites/gmail/?run=" + run
+export function gmailProduct(run:string,paths:Paths) {
+  const inbox = paths("gmail") + "?run=" + run
   const start = (size = "") => workspaceLink("Get started",inbox,"Get started with Google Workspace",size)
-  const header = workspaceHeader(run,`<div class="TemplateHeader_headerAsideSecondaryButton">${workspaceLink("Admin console","/registry?run="+run,"Visit the admin console "," button--small button--low")}</div>
+  const header = workspaceHeader(run,paths,`<div class="TemplateHeader_headerAsideSecondaryButton">${workspaceLink("Admin console","/registry?run="+run,"Visit the admin console "," button--small button--low")}</div>
         ${workspaceLink("Contact sales","#contact","Contact the sales team at Google Workspace"," button--small button--medium")}
         ${start(" button--small")}`)
   const hero = workspaceHero("gmail","#1 email used worldwide","AI-powered, secure, and easy to use email trusted by billions of people and businesses.",`${start()}
@@ -218,7 +218,7 @@ export function gmailProduct(run:string) {
     ${workspaceJumps("m3",jumpLinks)}
     <div class="gws-space"></div>
     ${topic(0,"")}${geminiAccordion(inbox)}
-    ${topic(1,`<p>Use the sample calendar to plan a meeting and the inbox to share the agenda.</p><a href="/sites/gcal/?run=${run}">Open Calendar</a>`)}
+    ${topic(1,`<p>Use the sample calendar to plan a meeting and the inbox to share the agenda.</p><a href="${paths("gcal")}?run=${run}">Open Calendar</a>`)}
     ${topic(2,'<p>Use the practice account. Approval and denial both stay on this device. Never enter a real password or verification code.</p>')}
     ${topic(3,`<p>This simulation uses a single local workspace. No plan or payment is required.</p><div id="contact"><h3>Contact sales</h3><p>Practice writing a request to the team from the sample mailbox. Delivery stays in this run.</p>${start()}</div>`)}
     ${topic(4,`<p>Find a sample customer conversation, read the latest message, and write a reply.</p><a href="${inbox}">Open Gmail</a>`)}
@@ -226,8 +226,8 @@ export function gmailProduct(run:string) {
   </main><script src="/controls.js" defer></script>`
 }
 
-export function calendarProduct(run:string) {
-  const calendar = "/sites/gcal/?run=" + run
+export function calendarProduct(run:string,paths:Paths) {
+  const calendar = paths("gcal") + "?run=" + run
   const signIn = (size = "") => workspaceLink("Sign in",calendar,"Sign in to use Google Calendar",size)
   const work = (size = "") => workspaceLink("Try Calendar for work",calendar,"Learn more about Google Calendar for work and businesses ",size+" button--medium")
   const topics = [
@@ -239,7 +239,7 @@ export function calendarProduct(run:string) {
     ["What does Calendar cost here?","The sample workspace is free to use in this run.","plans"]
   ]
   const bar = `<gws-action-bar>${signIn(" button--small")}${work(" button--small")}</gws-action-bar>`
-  const header = workspaceHeader(run,work(" button--small")+signIn(" button--small"),{bar,topics})
+  const header = workspaceHeader(run,paths,work(" button--small")+signIn(" button--small"),{bar,topics})
   const hero = workspaceHero("calendar","Shareable online calendar","Spend less time planning and more time doing with a calendar you can share.",signIn()+work())
   const sections = [
     ["schedule","Schedule",`<p>Switch between Month and Schedule to see where a meeting fits.</p><a href="${calendar}">Open Google Calendar</a>`],
@@ -318,7 +318,7 @@ export function productivity({run,site,state,matches,search,home,body,overlay,fl
     ${mail ? "" : monthPreview(matches,filter)}</nav>`
   const tips = mail ? mailSearchOptions(form,hidden) : ""
   const support = mail ? `<button type="button" class="icon-btn" aria-controls="gmail-help" aria-haspopup="dialog"${tip("Support")}>${icon("help")}</button>`
-    : `<a class="icon-btn" href="/sites/gcal/products/calendar/?run=${run}" ${calendarBinding}${tip("About Google Calendar")}>${icon("help")}</a>`
+    : `<a class="icon-btn" href="${site.path}products/calendar/?run=${run}" ${calendarBinding}${tip("About Google Calendar")}>${icon("help")}</a>`
   const mast = `<header class="top-bar mast" id="topBar">
     <div class="top-bar-left"><button type="button" class="menu-toggle icon-btn" id="menuToggle" data-testid="menu-toggle"${tip("Main menu")} aria-controls="sidebar" aria-expanded="true">${icon("menu")}</button>
     <div class="logo" data-testid="${site.id}-logo">${workspaceMark(mail ? "gmail" : "gcal")}<h1 class="logo-text">${mail ? "Gmail" : "Calendar"}</h1>${site.readOnly ? glyph("eye","Read-only") : ""}</div></div>
@@ -334,5 +334,5 @@ export function productivity({run,site,state,matches,search,home,body,overlay,fl
   const skip = mail ? '<nav class="TemplateHeader_headerNav" aria-label="Skip links"><a class="TemplateHeader_headerSkipDesktop" href="#mainContent">Skip to main content</a></nav>' : ""
   return `<div class="productivity" data-view="${state.view}">${skip}${mast}${sidebar}
     <main class="main-content" id="mainContent"${mail ? ' role="main"' : ""} tabindex="-1" data-testid="main-content">
-    ${toolbar}${flash}<div class="content-wrapper workspace" id="contentWrapper"><section>${body}${overlay}</section></div></main>${mail ? mailHelp(run) : ""}</div>`
+    ${toolbar}${flash}<div class="content-wrapper workspace" id="contentWrapper"><section>${body}${overlay}</section></div></main>${mail ? mailHelp(run,site.path) : ""}</div>`
 }

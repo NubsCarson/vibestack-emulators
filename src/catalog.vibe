@@ -92,6 +92,16 @@ const hostnames: Record<string,string> = {
   taskrabbit:"taskrabbit.com www.taskrabbit.com", wikipedia:"wikipedia.org www.wikipedia.org en.wikipedia.org",
   google:"google.com www.google.com", cloudflare:"dash.cloudflare.com", gmail:"mail.google.com", gcal:"calendar.google.com"
 }
+export type Paths = (id: string) => string
+export const sitePaths: Paths = id => `/sites/${id}/`
+export const hostOrigin = (host: string, port: string) => "//" + host + (port ? ":" + port : "") + "/"
+export function hostPaths(host: string, port: string): Paths {
+  return id => {
+    const hosts = sites.find(site => site.id === id)?.hosts ?? []
+    return !hosts.length ? sitePaths(id) : hosts.includes(host) ? "/" : hostOrigin(hosts[0], port)
+  }
+}
+
 export const joinHosts: Record<string,string[]> = { "meet.google.com":["meet"], "zoom.us":["launch","join"], "app.zoom.us":["join"] }
 const messaging = "messages readMessage reply compose writeMessage"
 const social = `${messaging} profile follow unfollow post comment like unlike save unsave`
@@ -102,7 +112,7 @@ function site(id: string, title: string, category: string, heading: string, prom
     id, title, category, heading, prompt, items,
     search: {label:surfaces[id]?.attrs["aria-label"] ?? "Search",field:surfaces[id]?.attrs.name ?? "q"},
     messages: extra.includes("messages") ? messages : [],
-    path: `/sites/${id}/`, apiPath: `/api/${id}`, hosts: hostnames[id]?.split(" ") ?? [],
+    path: sitePaths(id), apiPath: `/api/${id}`, hosts: hostnames[id]?.split(" ") ?? [],
     actions: ["signIn", "verify", "signOut", "reset", "search", "selectItem", ...extra.split(" ")]
   }
 }

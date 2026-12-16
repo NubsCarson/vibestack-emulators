@@ -813,7 +813,8 @@ if (document.body.classList.contains("gmail")) {
     const bar = document.querySelector("header.bar > a")
     const url = new URL(bar.href)
     const account = /\/mail\/u\/(0|[1-9][0-9]{0,8})\//.exec(location.pathname + "/")?.[1] ?? "0"
-    const route = "/sites/gmail/mail/u/" + account + "/"
+    const base = location.pathname.startsWith("/sites/gmail/") ? "/sites/gmail/" : "/"
+    const route = base + "mail/u/" + account + "/"
     if (sent) {
       if (document.getElementById(fragment) || location.pathname.replace(/\/$/,"").endsWith("/mail/u/" + account + "/all")) return
       if (!event && performance.getEntriesByType("navigation")[0]?.redirectCount) return history.replaceState(history.state,"",location.pathname + location.search)
@@ -825,7 +826,7 @@ if (document.body.classList.contains("gmail")) {
       try { query = search ? decodeURIComponent(search[1].replaceAll("+"," ")) : "is:starred" }
       catch { return }
       if (!query.trim() || query.length > 1600 || query.includes("\u0000")) return
-      url.pathname = "/sites/gmail/search"
+      url.pathname = base + "search"
       url.searchParams.set("q",query)
     } else url.pathname = route + fragment
     location.replace(url)
