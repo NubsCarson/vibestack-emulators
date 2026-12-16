@@ -11,7 +11,7 @@ import puppeteer from "puppeteer-core";
 import { createServer } from "node:http";
 import { expect, test } from "vitest";
 import { closeBrowser } from "../qa/close-browser.ts";
-import { androidCommand, observePage } from "../qa/android.mjs";
+import { androidCommand, checkServer, deviceSession, observePage, tour } from "../qa/android.mjs";
 import { startFrameTwins } from "../qa/frame.mjs";
 import { discoverWebsiteTwins } from "../qa/consumer.mjs";
 import { exerciseWebsite, openWebsiteResult } from "../qa/consumer-browser.mjs";
@@ -214,7 +214,16 @@ test("HTTPS device sessions use one transient loopback issuer and reject provide
       await expect(androidCommand(["link",record,"browser.apk","--serial","emulator-5554"])).rejects.toThrow("Usage");
       await expect(androidCommand(["link",record,"browser.apk"])).rejects.toThrow("Usage");
       await expect(androidCommand(["browser",record,"browser.apk","com.example.app/.MainActivity","--serial"])).rejects.toThrow("Usage");
+      await expect(androidCommand(["link",record,"browser.apk","com.example.app/.MainActivity","--journeys","--hold"])).rejects.toThrow("Usage");
       await expect(androidCommand(["__proto__",record,"browser.apk","com.example.app/.MainActivity"])).rejects.toThrow("Usage");
+      writeFileSync(record,JSON.stringify(service));
+      const savedAndroidHome = process.env.ANDROID_HOME;
+      delete process.env.ANDROID_HOME;
+      try {
+        await expect(androidCommand(["link",record,"browser.apk","com.example.app/.MainActivity","--journeys"])).rejects.toThrow("Set ANDROID_HOME");
+      } finally {
+        if (savedAndroidHome !== undefined) process.env.ANDROID_HOME = savedAndroidHome;
+      }
     } finally { rmSync(folder,{recursive:true,force:true}); }
     await expect(local("/health",{ca:undefined})).rejects.toThrow();
     const guide = (await local("/guide")).body;
@@ -304,6 +313,44 @@ test("the Android driver reacquires its local WebView before input and never rep
     await server.close();
   }
 },240_000);
+
+// spec/index.md, "Story: Enter a simulation"
+// spec/index.md, "Story: Find and select"
+// spec/index.md, "Story: Exchange messages"
+// spec/index.md, "Story: Participate on a site"
+// spec/index.md, "Story: Review and confirm"
+test("the Android driver completes full journeys and verifies HTML5 media across all 17 sites on a phone viewport", async () => {
+  const service = await startDeviceTwins(0);
+  const folder = mkdtempSync(join(tmpdir(),"android-journeys-"));
+  let browser;
+  try {
+    const record = join(folder,"session.json");
+    writeFileSync(record,JSON.stringify(service));
+    const session = deviceSession(record);
+    const run = "testing-journeys";
+    const sites = await checkServer(session,run,false,true);
+    expect(sites).toHaveLength(17);
+    const entry = session.origin + "/?run=" + run;
+    browser = await puppeteer.launch({
+      ...(process.env.CHROME ? {executablePath:process.env.CHROME} : {channel:"chrome"}),
+      acceptInsecureCerts:true,
+      args:["--ignore-certificate-errors","--mute-audio","--autoplay-policy=no-user-gesture-required"],
+      timeout:150_000,protocolTimeout:150_000,
+    });
+    const port = new URL(browser.wsEndpoint()).port;
+    const tab = await browser.newPage();
+    await tab.setViewport({ width:412, height:915, isMobile:true, hasTouch:true });
+    await tab.goto(entry,{ waitUntil:"load" });
+    const result = await tour(port,entry,sites,AbortSignal.timeout(300_000),session,true);
+    expect(result.mediaVerified).toEqual(["tiktok","youtube","spotify"]);
+  } finally {
+    try { if (browser) await closeBrowser(browser); }
+    finally {
+      rmSync(folder,{recursive:true,force:true});
+      await service.close();
+    }
+  }
+},360_000);
 
 test("a live diagnostics writer does not hold the runner open after browser exit", async () => {
   const child = spawn(process.execPath, ["-e", [
