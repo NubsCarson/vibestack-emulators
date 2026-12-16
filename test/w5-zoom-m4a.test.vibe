@@ -1,0 +1,223 @@
+// spec/index.md, "Story: Enter a simulation"
+import { expect, it } from "@effect/vitest"
+import { assert, http, readBuffer, readJson, readText } from "./journeys.vibe"
+import { blob, formData, toBytes, toText } from "./journeys.host.ts"
+import { startProvider } from "../emulators/providers.vibe"
+
+type Json = ReturnType<typeof JSON.parse>
+type Box = { type: string, start: number, end: number }
+
+const be32 = (data: Uint8Array, at: number) => (data[at] ?? 0) * 0x1000000 + ((data[at + 1] ?? 0) << 16 | (data[at + 2] ?? 0) << 8 | (data[at + 3] ?? 0))
+const be16 = (data: Uint8Array, at: number) => (data[at] ?? 0) << 8 | (data[at + 1] ?? 0)
+const bytesOf = (value: number, width: number) => Array.from({ length: width }, (_, i) => Math.floor(value / 2 ** (8 * (width - 1 - i))) % 256)
+const iso = (type: string, ...parts: number[][]) => [...bytesOf(parts.flat().length + 8, 4), ...[...type].map((c) => c.charCodeAt(0)), ...parts.flat()]
+const patched = (data: Uint8Array, at: number, value: number) => {
+  const copy = new Uint8Array(data)
+  copy.set(bytesOf(value, 4), at)
+  return copy
+}
+
+function boxes(data: Uint8Array, from: number, to: number) {
+  const found: Box[] = []
+  for (let at = from; at + 8 <= to;) {
+    const size = be32(data, at)
+    if (size < 8 || at + size > to) break
+    found.push({ type: toText(data.subarray(at + 4, at + 8), "latin1"), start: at + 8, end: at + size })
+    at += size
+  }
+  return found
+}
+
+function find(data: Uint8Array, path: string[], from = 0, to = data.length): Box | undefined {
+  const [head, ...rest] = path
+  const hit = boxes(data, from, to).find((b) => b.type === head)
+  return hit && rest.length ? find(data, rest, hit.start, hit.end) : hit
+}
+
+const table = (data: Uint8Array, box: Box | undefined, width: number, skip = 0) => box
+  ? Array.from({ length: Math.min(be32(data, box.start + 4 + skip), Math.floor((box.end - box.start - 8 - skip) / (width * 4))) }, (_, i) =>
+    Array.from({ length: width }, (_, j) => be32(data, box.start + 8 + skip + (i * width + j) * 4)))
+  : []
+
+function descriptors(data: Uint8Array, from: number, to: number): { tag: number, body: Uint8Array }[] {
+  const found: { tag: number, body: Uint8Array }[] = []
+  for (let at = from; at + 2 <= to;) {
+    const tag = data[at] ?? 0
+    let length = 0
+    let cursor = at + 1
+    for (let i = 0; i < 4; i += 1) {
+      const byte = data[cursor] ?? 0
+      cursor += 1
+      length = (length << 7) | (byte & 0x7f)
+      if (!(byte & 0x80)) break
+    }
+    found.push({ tag, body: data.subarray(cursor, cursor + length) })
+    if (tag === 3) found.push(...descriptors(data, cursor + 3, cursor + length))
+    else if (tag === 4) found.push(...descriptors(data, cursor + 13, cursor + length))
+    at = cursor + length
+  }
+  return found
+}
+
+const trak = ["moov", "trak", "mdia"]
+const stbl = [...trak, "minf", "stbl"]
+
+function m4aLayout(data: Uint8Array) {
+  const ftyp = find(data, ["ftyp"])
+  const moov = find(data, ["moov"])
+  const mvhd = find(data, ["moov", "mvhd"])
+  const mdhd = find(data, [...trak, "mdhd"])
+  const hdlr = find(data, [...trak, "hdlr"])
+  const stsd = find(data, [...stbl, "stsd"])
+  const entry = stsd ? boxes(data, stsd.start + 8, stsd.end)[0] : undefined
+  const esds = entry ? find(data, ["esds"], entry.start + 28, entry.end) : undefined
+  const parts = esds ? descriptors(data, esds.start + 4, esds.end) : []
+  const decoder = parts.find((d) => d.tag === 4)?.body
+  const mdat = find(data, ["mdat"])
+  const meta = find(data, ["moov", "udta", "meta"])
+  const lyric = meta ? find(data, ["ilst", "©lyr", "data"], meta.start + 4, meta.end) : undefined
+  const stsz = find(data, [...stbl, "stsz"])
+  return {
+    brands: ftyp ? [toText(data.subarray(ftyp.start, ftyp.start + 4), "latin1"), ...Array.from({ length: (ftyp.end - ftyp.start - 8) / 4 }, (_, i) => toText(data.subarray(ftyp.start + 8 + i * 4, ftyp.start + 12 + i * 4), "latin1"))] : [],
+    order: boxes(data, 0, data.length).map((b) => b.type),
+    tracks: moov ? boxes(data, moov.start, moov.end).filter((b) => b.type === "trak").length : 0,
+    movie: mvhd ? { timescale: be32(data, mvhd.start + 12), duration: be32(data, mvhd.start + 16) } : undefined,
+    media: mdhd ? { timescale: be32(data, mdhd.start + 12), duration: be32(data, mdhd.start + 16) } : undefined,
+    handler: hdlr ? toText(data.subarray(hdlr.start + 8, hdlr.start + 12), "latin1") : undefined,
+    entry: entry ? { type: entry.type, channels: be16(data, entry.start + 16), rate: be16(data, entry.start + 24) } : undefined,
+    decoder: decoder ? { objectType: decoder[0], streamType: (decoder[1] ?? 0) >> 2 } : undefined,
+    config: [...(parts.find((d) => d.tag === 5)?.body ?? [])],
+    sl: [...(parts.find((d) => d.tag === 6)?.body ?? [])],
+    stts: table(data, find(data, [...stbl, "stts"]), 2),
+    stsc: table(data, find(data, [...stbl, "stsc"]), 3),
+    stsz: stsz ? { uniform: be32(data, stsz.start + 4), sizes: table(data, stsz, 1, 4).map(([n]) => n ?? 0) } : undefined,
+    stco: table(data, find(data, [...stbl, "stco"]), 1).map(([n]) => n ?? 0),
+    mdat: mdat ? { start: mdat.start, length: mdat.end - mdat.start, head: [...data.subarray(mdat.start, mdat.start + 2)] } : undefined,
+    lyrics: lyric ? toText(data.subarray(lyric.start + 8, lyric.end)) : undefined,
+  }
+}
+
+const cueEnd = (vtt: string) => {
+  const [h = "0", m = "0", s = "0"] = [...vtt.matchAll(/--> (\d\d):(\d\d):(\d\d\.\d{3})/g)].at(-1)?.slice(1) ?? []
+  return Number(h) * 3600 + Number(m) * 60 + Number(s)
+}
+
+const frameCount = (layout: ReturnType<typeof m4aLayout>) => layout.stsz?.sizes.length ?? 0
+
+it.live("a Zoom M4A recording file is ISO-BMFF AAC audio that lasts as long as its transcript", () => effect {
+  const zoom = try tryPromise(() => startProvider("zoom"))
+  const openai = try tryPromise(() => startProvider("openai"))
+  try ensuring(effect {
+    const token = (try readJson(try http(zoom.origin + "/oauth/token", { method: "POST",
+      headers: { authorization: "Basic " + toText(toBytes("sim-zoom-client-id:sim-zoom-client-secret"), "base64"), "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ grant_type: "account_credentials", account_id: "sim-zoom-account-id" }) }))).access_token as string
+    const auth = { authorization: "Bearer " + token }
+    const uuid = encodeURIComponent(encodeURIComponent("4444AAAiAAAAAiAiAiiAii=="))
+    const recording = (try readJson(try http(zoom.origin + "/v2/meetings/" + uuid + "/recordings", { headers: auth }))) as Json
+    const files = recording.recording_files as Json[]
+    const meta = files.find((f) => f.file_type === "M4A")
+    try Effect.try(() => expect(meta).toMatchObject({ file_extension: "M4A", recording_type: "audio_only", status: "completed" }))
+    const response = try http(String(meta.download_url), { headers: auth })
+    try Effect.try(() => {
+      expect(response.status).toBe(200)
+      expect(response.headers.get("content-type")).toContain("audio/mp4")
+      expect(response.headers.get("content-disposition")).toContain(".m4a")
+    })
+    const bytes = new Uint8Array(try readBuffer(response))
+    const vtt = try readText(try http(String(files.find((f) => f.file_type === "TRANSCRIPT").download_url), { headers: auth }))
+    const layout = m4aLayout(bytes)
+    try Effect.try(() => {
+      expect(bytes.length).toBe(meta.file_size)
+      expect(recording.total_size).toBe(files.reduce((sum: number, f) => sum + Number(f.file_size), 0))
+      expect(layout.order).toEqual(["ftyp", "moov", "mdat"])
+      expect(layout.brands).toEqual(["M4A ", "M4A ", "mp42", "isom"])
+      expect(layout.tracks).toBe(1)
+      expect(layout.handler).toBe("soun")
+      expect(layout.entry).toEqual({ type: "mp4a", channels: 1, rate: 16000 })
+      expect(layout.decoder).toEqual({ objectType: 0x40, streamType: 5 })
+      expect(layout.config).toEqual([0x14, 0x08])
+      expect(layout.sl).toEqual([2])
+      const frames = layout.stsz?.sizes ?? []
+      expect(layout.stsz?.uniform).toBe(0)
+      expect(frames.length).toBeGreaterThan(0)
+      expect(layout.stts).toEqual([[frames.length, 1024]])
+      expect(layout.stsc).toEqual([[1, frames.length, 1]])
+      expect(layout.stco).toEqual([layout.mdat?.start])
+      expect(layout.mdat?.length).toBe(frames.reduce((sum, n) => sum + n, 0))
+      expect(((layout.mdat?.head[0] ?? 0) << 4) | ((layout.mdat?.head[1] ?? 0) >> 4)).not.toBe(0xfff)
+      expect(layout.media).toEqual({ timescale: 16000, duration: frames.length * 1024 })
+      const seconds = frames.length * 1024 / 16000
+      expect(cueEnd(vtt)).toBe(23)
+      expect(seconds).toBeGreaterThanOrEqual(cueEnd(vtt))
+      expect(seconds - cueEnd(vtt)).toBeLessThan(1024 / 16000)
+      expect(layout.movie).toEqual({ timescale: 1000, duration: Math.round(seconds * 1000) })
+      expect(layout.lyrics).toContain("The onboarding redesign ships in two weeks.")
+    })
+    const transcribe = effect (audio: Uint8Array) => {
+      const upload = formData([["file", blob([new Uint8Array(audio)], { type: "audio/mp4" }), "meeting.m4a"], ["model", "whisper-1"], ["response_format", "verbose_json"]])
+      const answer = try http(openai.origin + "/v1/audio/transcriptions", { method: "POST", headers: { authorization: "Bearer sim-openai-api-key" }, body: upload })
+      try Effect.try(() => expect(answer.status).toBe(200))
+      return (try readJson(answer)) as Json
+    }
+    const heard = try transcribe(bytes)
+    try Effect.try(() => {
+      expect(heard.text).toBe("Thanks for joining. Let's review the plan for next quarter. The onboarding redesign ships in two weeks. Support volume dropped twelve percent after the help center refresh. Great. Jordan owns the launch checklist and Priya the support follow-up.")
+      expect(heard.duration).toBeCloseTo(frameCount(layout) * 1024 / 16000, 3)
+    })
+
+    const unknown = (fallback: Json) => Effect.try(() => {
+      expect(fallback.text).toBe("This is a synthetic transcription of the uploaded audio.")
+      expect(fallback.duration).toBe(Math.round(fallback.text.length * 0.06 * 1000) / 1000)
+      expect(fallback.segments[0].end).toBe(fallback.duration)
+    })
+    const ftyp = iso("ftyp", [..."M4A ".split("").map((c) => c.charCodeAt(0)), 0, 0, 0, 0])
+    try unknown(try transcribe(new Uint8Array([...ftyp, ...iso("moov", iso("mvhd", [0, 0, 0, 0], bytesOf(0, 8), bytesOf(1, 4), bytesOf(0xffffffff, 4)))])))
+    try unknown(try transcribe(new Uint8Array([...ftyp, ...iso("moov", iso("mvhd", [1, 0, 0, 0], bytesOf(0, 16), bytesOf(1, 4), bytesOf(2 ** 63, 8)))])))
+    const stts = find(bytes, [...stbl, "stts"])
+    const stsz = find(bytes, [...stbl, "stsz"])
+    const mdhd = find(bytes, [...trak, "mdhd"])
+    const frames = frameCount(layout)
+    try assert(try transcribe(patched(bytes, (stts?.start ?? 0) + 8, frames * 1000)), (actual) => expect(actual.duration).toBeCloseTo(frames * 1024 / 16000, 3))
+    try assert(try transcribe(patched(bytes, (stsz?.end ?? 0) - 4, 0x7fffffff)), (actual) => expect(actual.duration).toBeCloseTo((frames - 1) * 1024 / 16000, 3))
+    try assert(try transcribe(patched(bytes, (mdhd?.start ?? 0) + 12, 1)), (actual) => expect(actual.duration).toBeCloseTo(frames * 4096 / 8000, 3))
+
+    try assert(try http(String(meta.download_url)), (actual) => expect(actual.status).toBe(401))
+    try assert(try http(zoom.origin + "/rec/download/" + String(meta.id) + "x", { headers: auth }), (actual) => expect(actual.status).toBe(404))
+    const short = (try readJson(try http(zoom.origin + "/__control/meetings", { method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ id: 81000000123, topic: "Stand-up", start_time: "2026-11-03T16:00:00Z", transcript: [{ speaker: "Mina Park", text: "Shipping today." }] }) }))) as Json
+    const shortFiles = (try readJson(try http(zoom.origin + "/v2/meetings/" + encodeURIComponent(encodeURIComponent(String(short.uuid))) + "/recordings", { headers: auth }))).recording_files as Json[]
+    const shortAudio = shortFiles.find((f) => f.file_type === "M4A")
+    const shortBytes = new Uint8Array(try readBuffer(try http(String(shortAudio.download_url), { headers: auth })))
+    const shortLayout = m4aLayout(shortBytes)
+    try Effect.try(() => {
+      expect(shortBytes.length).toBe(shortAudio.file_size)
+      expect(shortLayout.stts).toEqual([[Math.ceil(5 * 16000 / 1024), 1024]])
+      expect(shortLayout.lyrics).toBe("Shipping today.")
+    })
+
+    const lines = Array.from({ length: 1000 }, (_, i) => ({ speaker: "Mina Park", text: "Line " + String(i + 1) + "." }))
+    try http(zoom.origin + "/__control/meetings", { method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ id: 81000000124, topic: "All-hands", start_time: "2026-11-21T16:00:00Z", transcript: lines }) })
+    const long = try http(zoom.origin + "/v2/meetings/81000000124/recordings", { headers: auth })
+    try Effect.try(() => expect(long.status).toBe(200))
+    const longFiles = (try readJson(long)).recording_files as Json[]
+    const longAudio = longFiles.find((f) => f.file_type === "M4A")
+    const longBytes = new Uint8Array(try readBuffer(try http(String(longAudio.download_url), { headers: auth })))
+    const longLayout = m4aLayout(longBytes)
+    const longFrames = Math.ceil((999 * 6 + 5) * 16000 / 1024)
+    try Effect.try(() => {
+      expect(longFrames * 1024 / 16000).toBeGreaterThan(70 * 60)
+      expect(longBytes.length).toBe(longAudio.file_size)
+      expect(longLayout.stsz?.sizes.length).toBe(longFrames)
+      expect(longLayout.stts).toEqual([[longFrames, 1024]])
+      expect(longLayout.stco).toEqual([longLayout.mdat?.start])
+      expect(longLayout.mdat?.length).toBe(longLayout.stsz?.sizes.reduce((sum, n) => sum + n, 0))
+    })
+    const listing = try http(zoom.origin + "/v2/users/me/recordings?from=2026-11-01&to=2026-11-30", { headers: auth })
+    try Effect.try(() => expect(listing.status).toBe(200))
+    try assert(try readJson(listing), (actual) => expect(actual.meetings.map((m: Json) => m.id)).toContain(81000000124))
+  }, orDie(effect {
+    try tryPromise(() => zoom.stop())
+    try tryPromise(() => openai.stop())
+  }))
+}, { timeout: 120000 })
