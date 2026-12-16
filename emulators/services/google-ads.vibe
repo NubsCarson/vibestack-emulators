@@ -26,6 +26,7 @@ const FIELDS: Record<string, string[]> = {
   campaign_budget: ["id", "name", "amount_micros", "delivery_method", "explicitly_shared", "status", "resource_name"],
   conversion_action: ["id", "name", "type", "status", "category", "resource_name"],
 };
+const IDENTIFIER_FIELDS = ["hashedEmail", "hashedPhoneNumber", "mobileId", "thirdPartyUserId", "addressInfo"];
 const METRICS = ["impressions", "clicks", "cost_micros", "conversions", "conversions_value", "ctr", "average_cpc"];
 const SEGMENTED = ["customer", "campaign"];
 const CHANNELS = ["SEARCH", "DISPLAY", "SHOPPING", "VIDEO", "MULTI_CHANNEL", "PERFORMANCE_MAX", "DEMAND_GEN"];
@@ -358,26 +359,33 @@ function upload(res: ServerResponse, state: GoogleAdsEmulatorState, input: Json,
     const click = asString(c.gclid) ?? asString(c.gbraid) ?? asString(c.wbraid);
     const action = asString(c.conversionAction);
     const when = asString(c.conversionDateTime);
-    const identifiers = Array.isArray(c.userIdentifiers) ? c.userIdentifiers.map((u) => asRecord(u) ?? {}) : [];
-    const hashes = identifiers.flatMap((u) => [u.hashedEmail, u.hashedPhoneNumber, ...Object.entries(asRecord(u.addressInfo) ?? {}).filter(([k]) => k.startsWith("hashed")).map(([, v]) => v)]
-      .filter((v) => v !== undefined));
+    const braidOnly = c.gclid === undefined && (c.gbraid !== undefined || c.wbraid !== undefined);
+    const listed = braidOnly || c.userIdentifiers === undefined ? [] : Array.isArray(c.userIdentifiers) ? c.userIdentifiers : undefined;
     if (c.gbraid !== undefined && c.wbraid !== undefined) { failure("GBRAID_WBRAID_BOTH_SET", "Both gbraid and wbraid are set; send only one."); continue; }
-    if (identifiers.length > 5 || hashes.some((v) => typeof v !== "string" || !/^[0-9a-f]{64}$/.test(v)) || identifiers.some((u) => [u.hashedEmail, u.hashedPhoneNumber, u.addressInfo].every((v) => v === undefined))) {
-      failure("INVALID_USER_IDENTIFIER", "User identifiers must be lowercase hex SHA-256 hashes of normalized values, at most five per conversion."); continue;
+    if (listed === undefined || listed.length > 5) { failure("INVALID_USER_IDENTIFIER", "userIdentifiers must be a list of at most five user identifiers."); continue; }
+    const identifiers = listed.map((u) => asRecord(u) ?? {});
+    const kinds = identifiers.map((u) => IDENTIFIER_FIELDS.filter((k) => u[k] !== undefined));
+    if (kinds.some((set) => set.some((k) => k !== "hashedEmail" && k !== "hashedPhoneNumber"))) {
+      failure("UNSUPPORTED_USER_IDENTIFIER", "Only hashedEmail and hashedPhoneNumber are supported for conversion uploads."); continue;
     }
+    if (kinds.some((set) => set.length !== 1) || identifiers.some((u) => !/^[0-9a-f]{64}$/.test(String(u.hashedEmail ?? u.hashedPhoneNumber)))) {
+      failure("INVALID_USER_IDENTIFIER", "Each user identifier sets exactly one of hashedEmail or hashedPhoneNumber as a lowercase hex SHA-256 hash of the normalized value."); continue;
+    }
+    const hashes = identifiers.map((u) => String(u.hashedEmail ?? u.hashedPhoneNumber));
     if (click === undefined && !hashes.length) { failure("UNPARSEABLE_GCLID", "The click ID could not be decoded."); continue; }
     if (click !== undefined && !/^[\w-]{10,}$/.test(click)) { failure("UNPARSEABLE_GCLID", "The click ID could not be decoded."); continue; }
     if (!action || !CONVERSION_ACTIONS.some((a) => `${prefix}/conversionActions/${a.id}` === action)) { failure("NO_CONVERSION_ACTION_FOUND", "The conversion action was not found."); continue; }
     if (!when || !/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$/.test(when)) { failure("INVALID_CONVERSION_ACTION_TYPE", "conversionDateTime must be yyyy-mm-dd hh:mm:ss+|-hh:mm."); continue; }
     if (Date.parse(when.replace(" ", "T")) > Date.now() + 60_000) { failure("CONVERSION_PRECEDES_EVENT", "The conversion time is in the future."); continue; }
-    const match = click ?? `identifiers:${hashes.map(String).sort().join(",")}`;
-    const duplicate = [...state.conversions, ...accepted].some((e) => e.customer === customer && e.click === match && e.conversionAction === action && e.conversionDateTime === when);
     const order = asString(c.orderId);
-    if (duplicate || (order && [...state.conversions, ...accepted].some((e) => e.customer === customer && e.orderId === order && e.conversionAction === action))) {
-      failure("CLICK_CONVERSION_ALREADY_EXISTS", "A conversion with the same click ID, conversion action and time, or the same order ID, already exists.");
+    const prior = [...state.conversions, ...accepted].filter((e) => e.customer === customer && e.conversionAction === action);
+    const sameEvent = (e: Json) => e.conversionDateTime === when && (click !== undefined ? e.click === click : Array.isArray(e.hashes) && e.hashes.some((h) => hashes.includes(String(h))));
+    if (prior.some((e) => (order !== undefined && e.orderId === order) || sameEvent(e))) {
+      failure("CLICK_CONVERSION_ALREADY_EXISTS", "A conversion with the same click ID or user identifier, conversion action and time, or the same order ID, already exists.");
       continue;
     }
-    accepted.push({ customer, click: match, conversionAction: action, conversionDateTime: when, orderId: order, conversionValue: c.conversionValue, currencyCode: c.currencyCode });
+    accepted.push({ customer, click, hashes, conversionAction: action, conversionDateTime: when, orderId: order, conversionValue: c.conversionValue, currencyCode: c.currencyCode,
+      ...(identifiers.length ? { userIdentifiers: identifiers } : {}) });
     results.push({ ...(click === undefined ? {} : c.gclid ? { gclid: click } : c.gbraid ? { gbraid: click } : { wbraid: click }), conversionAction: action, conversionDateTime: when,
       ...(identifiers.length ? { userIdentifiers: identifiers } : {}) });
   }
