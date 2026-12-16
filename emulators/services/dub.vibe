@@ -46,6 +46,14 @@ function linkProblem(input: Json): [string, string] | undefined {
   return undefined;
 }
 
+function decodedKey(raw: string): string | undefined {
+  try {
+    return decodeURIComponent(raw) || "_root";
+  } catch {
+    return undefined;
+  }
+}
+
 const shortLink = (link: Json) => `https://${String(link.domain)}/${String(link.key)}`;
 
 function present(link: Json, base: string) {
@@ -177,8 +185,8 @@ export async function createDubEmulator(options: EmulatorOptions = {}): Promise<
       const short = /^\/([a-z0-9-]+(?:\.[a-z0-9-]+)+)\/(.*)$/i.exec(req.pathname);
       if (req.method === "GET" && short) {
         const site = state.domains.find((d) => d.slug === short[1]?.toLowerCase() && d.archived !== true);
-        const key = decodeURIComponent(short[2] ?? "") || "_root";
-        const link = state.links.find((l) => l.domain === short[1]?.toLowerCase() && l.key === key);
+        const key = decodedKey(short[2] ?? "");
+        const link = key === undefined ? undefined : state.links.find((l) => l.domain === short[1]?.toLowerCase() && l.key === key);
         if (!link) return typeof site?.notFoundUrl === "string" ? sendRedirect(res, site.notFoundUrl) : fail(res, 404, "not_found", "Link not found.");
         if (typeof link.expiresAt === "string" && Date.parse(link.expiresAt) < Date.now()) {
           const expired = typeof link.expiredUrl === "string" ? link.expiredUrl : site?.expiredUrl;

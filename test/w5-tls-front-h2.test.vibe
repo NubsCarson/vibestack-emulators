@@ -42,12 +42,16 @@ it.live("the front offers h2 and http/1.1 by ALPN and gives REST hosts HTTP/1.1 
   const curled = try tryPromise(() => curlVersion(front.origin, caFile, "https://api.github.com/rate_limit"))
   const rest = try send({ path: "/rate_limit", headers: { accept: "application/vnd.github+json" } }, "api.github.com")
   const misdirected = try send({ path: "/", authority: "unrouted.example.com" }, "api.github.com")
+  const coalesced = try send({ method: "POST", path: "/3/device/abc", authority: "api.push.apple.com", body: "{}" }, "api.github.com")
+  const sameHost = try send({ path: "/rate_limit", authority: "API.GITHUB.COM:443" }, "api.github.com")
   try Effect.try(() => {
     expect([preferred, legacy]).toEqual(["h2", "http/1.1"])
     expect(curled).toEqual({ version: "2", status: 200 })
     expect([rest.alpn, rest.status, rest.headers.connection, rest.headers["transfer-encoding"]]).toEqual(["h2", 200, undefined, undefined])
     expect([JSON.parse(rest.body).resources.core.limit, rest.headers["content-type"]]).toEqual([60, expect.stringContaining("application/json")])
     expect([misdirected.status, JSON.parse(misdirected.body)]).toEqual([421, { ok: false, error: "misdirected_request", host: "unrouted.example.com" }])
+    expect([coalesced.status, JSON.parse(coalesced.body)]).toEqual([421, { ok: false, error: "misdirected_request", host: "api.push.apple.com" }])
+    expect(sameHost.status).toBe(200)
   })
 }, 60000)
 

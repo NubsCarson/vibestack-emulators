@@ -175,11 +175,11 @@ function inward(table: ReadonlyMap<string, Route>, value: string, path: boolean)
   return route && url ? route.inner + (path ? route.prefix + url.pathname + url.search : "") : value
 }
 
-export function authorityOf(table: ReadonlyMap<string, Route>, headers: IncomingHttpHeaders) {
+export function authorityOf(table: ReadonlyMap<string, Route>, headers: IncomingHttpHeaders, servername?: string) {
   const value = headers[":authority"] ?? headers.host
   const [, name = "", port = "443"] = /^([a-z0-9.-]{1,253})(?::(\d{1,5}))?$/i.exec(typeof value === "string" ? value : "") ?? []
   const host = name.toLowerCase()
-  const route = table.get(host)
+  const route = servername === undefined || servername.toLowerCase() === host ? table.get(host) : undefined
   return { host, route: route?.ports.includes(Number(port)) === true ? route : undefined }
 }
 
@@ -242,7 +242,7 @@ export async function createTlsFront(options: TlsFrontOptions = {}): Promise<Run
   const host = options.host ?? "127.0.0.1"
   const front = await serveFront({
     table, leafKey: authority.leafKey, leafPem: authority.leafPem, controlPort: control.port, host, port: options.port ?? 0, select, unavailable, plainHeaders,
-    authority: headers => authorityOf(table, headers), tunnels: (name, at) => tunnels(table, name, at),
+    authority: (headers, servername) => authorityOf(table, headers, servername), tunnels: (name, at) => tunnels(table, name, at),
     outward: (current, name) => outward(table, current, name),
     forwardHeaders: (route, name, headers, keep) => forwardHeaders(table, route, name, headers, keep)
   })

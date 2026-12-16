@@ -6,7 +6,7 @@ import { Bytes, digest } from "./shared.host.ts";
 
 type FeedId = "phishing" | "hagezi" | "cert";
 type Version = { added: string[]; removed: string[] };
-type Seeded = { content: string; type: string; modified: number };
+type Seeded = { content: string; type: string; modified: number; bytes: number };
 
 export interface ThreatFeedsEmulatorState {
   versions: Record<FeedId, Version[]>;
@@ -85,7 +85,9 @@ function sendText(req: ParsedRequest, res: ServerResponse, text: string, type: s
   res.end(req.method === "HEAD" ? undefined : text);
 }
 
-function seed(state: ThreatFeedsEmulatorState, input: unknown, at: number): { files: string[] } | { error: string } {
+const seededBytes = (state: ThreatFeedsEmulatorState) => Object.values(state.files).reduce((sum, file) => sum + file.bytes, 0);
+
+function seed(state: ThreatFeedsEmulatorState, input: unknown, at: number, elsewhere: number): { files: string[] } | { error: string } {
   const files = asRecord(input)?.files;
   if (!Array.isArray(files) || files.length === 0 || files.length > MAX_FILES) return { error: `files must be an array of 1 to ${String(MAX_FILES)} {host, path, content, contentType?, lastModified?}` };
   const next: Record<string, Seeded> = { ...state.files };
@@ -97,14 +99,15 @@ function seed(state: ThreatFeedsEmulatorState, input: unknown, at: number): { fi
     const type = asString(file.contentType) ?? "text/plain; charset=utf-8";
     const stamp = file.lastModified === undefined ? at : Date.parse(asString(file.lastModified) ?? "");
     if (!DOMAIN.test(host) || !PATH.test(path) || path.includes("?") || path.includes("#")) return { error: `files[${String(index)}] needs a host name and a path starting with /` };
-    if (content === undefined || Bytes.byteLength(content) > MAX_FILE_BYTES) return { error: `files[${String(index)}].content must be text of at most ${String(MAX_FILE_BYTES)} bytes` };
+    const bytes = content === undefined ? 0 : Bytes.byteLength(content);
+    if (content === undefined || bytes > MAX_FILE_BYTES) return { error: `files[${String(index)}].content must be text of at most ${String(MAX_FILE_BYTES)} bytes` };
     if (!/^[\w.+-]+\/[\w.+-]+(?:;\s*[\w-]+=[\w.-]+)*$/.test(type) || type.length > 200) return { error: `files[${String(index)}].contentType must be a media type` };
     if (Number.isNaN(stamp)) return { error: `files[${String(index)}].lastModified must be an HTTP or ISO date` };
-    next[`/${host}${path}`] = { content, type, modified: Math.floor(stamp / 1000) * 1000 };
+    next[`/${host}${path}`] = { content, type, modified: Math.floor(stamp / 1000) * 1000, bytes };
   }
   const keys = Object.keys(next);
   if (keys.length > MAX_FILES) return { error: `At most ${String(MAX_FILES)} seeded files` };
-  if (keys.reduce((sum, key) => sum + Bytes.byteLength(next[key]?.content ?? ""), 0) > MAX_TOTAL_BYTES) return { error: `Seeded files may hold at most ${String(MAX_TOTAL_BYTES)} bytes` };
+  if (elsewhere + keys.reduce((sum, key) => sum + (next[key]?.bytes ?? 0), 0) > MAX_TOTAL_BYTES) return { error: `Seeded files across all namespaces may hold at most ${String(MAX_TOTAL_BYTES)} bytes; reset a namespace to free space` };
   state.files = next;
   return { files: files.map((raw) => `/${(asString(asRecord(raw)?.host) ?? "").toLowerCase()}${asString(asRecord(raw)?.path) ?? ""}`) };
 }
@@ -134,7 +137,8 @@ export async function createThreatFeedsEmulator(options: EmulatorOptions = {}): 
     createInitial: () => ({ versions: { phishing: [{ added: [], removed: [] }], hagezi: [{ added: [], removed: [] }], cert: [{ added: [], removed: [] }] }, fetches: [], files: {} }),
     onControl: (req, res, ctx) => {
       if (req.method === "POST" && req.pathname === "/__control/seed") {
-        const result = seed(ctx.getState(), req.body, Date.now());
+        const elsewhere = ctx.listNamespaces().filter((name) => name !== ctx.namespace).reduce((sum, name) => sum + seededBytes(ctx.getState(name)), 0);
+        const result = seed(ctx.getState(), req.body, Date.now(), elsewhere);
         if ("error" in result) sendJson(res, 400, { ok: false, error: result.error });
         else sendJson(res, 200, { ok: true, ...result });
         return true;

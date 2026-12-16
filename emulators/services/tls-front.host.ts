@@ -5,7 +5,7 @@ import { request, type IncomingHttpHeaders, type IncomingMessage, type ServerRes
 import { connect as connectH2, createSecureServer, type ClientHttp2Session, type Http2ServerRequest, type Http2ServerResponse } from "node:http2"
 import { connect, createServer, type AddressInfo, type Server, type Socket } from "node:net"
 import type { Duplex } from "node:stream"
-import { createSecureContext, type SecureContext } from "node:tls"
+import { createSecureContext, type SecureContext, type TLSSocket } from "node:tls"
 import { sendJson } from "vibestack/emulate"
 import type { Route } from "./tls-front.vibe"
 
@@ -37,7 +37,7 @@ export interface FrontPlan {
   readonly controlPort: number
   readonly host: string
   readonly port: number
-  readonly authority: (headers: IncomingHttpHeaders) => { readonly host: string, readonly route: Route | undefined }
+  readonly authority: (headers: IncomingHttpHeaders, servername?: string) => { readonly host: string, readonly route: Route | undefined }
   readonly tunnels: (host: string, port: string) => boolean
   readonly plainHeaders: (headers: IncomingHttpHeaders) => Record<string, string | string[]>
   readonly select: (route: Route, url: string, headers: IncomingHttpHeaders) => Promise<Route>
@@ -54,7 +54,7 @@ type Response = ServerResponse | Http2ServerResponse
 type Sessions = Map<string, ClientHttp2Session>
 
 function proxy(plan: FrontPlan, sessions: Sessions, req: Request, res: Response) {
-  const { host, route } = plan.authority(req.headers)
+  const { host, route } = plan.authority(req.headers, req.httpVersionMajor === 2 ? (req.socket as TLSSocket).servername || "" : undefined)
   if (!route) {
     req.resume()
     return sendJson(res as ServerResponse, 421, { ok: false, error: "misdirected_request", host })

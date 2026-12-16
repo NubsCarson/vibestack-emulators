@@ -101,21 +101,32 @@ export function seedGithubWorld(active: GitHubFake, body: unknown) {
       }
     }
   }
+  const rejected: Array<Readonly<Record<string, string>>> = [];
   const apps = Array.isArray(rec.apps) ? rec.apps.slice(0, 20).flatMap((raw) => {
     const a = asRecord(raw);
     const kind = a?.kind === undefined ? "github_app" : a.kind;
     const text = (value: unknown) => typeof value === "string" && /^[\w.-]{1,100}$/u.test(value) ? value : undefined;
     if (a === undefined || (kind !== "github_app" && kind !== "oauth_app") || text(a.slug) === undefined || ((typeof a.id !== "string" || text(a.id) === undefined) && !(typeof a.id === "number" && Number.isSafeInteger(a.id) && a.id > 0))) return [];
-    const id = String(a.id), clientId = text(a.clientId), clientSecret = text(a.clientSecret);
-    const held = world.app(id) ?? world.app(clientId ?? (kind === "oauth_app" ? `Ov23li${String(a.slug)}` : `Iv1.${String(a.slug)}`));
-    if (held === undefined && kind === "github_app" && world.findAccount(`${String(a.slug)}[bot]`) !== undefined) return [];
+    const id = String(a.id), slug = String(a.slug), clientId = text(a.clientId), clientSecret = text(a.clientSecret);
+    const wanted = clientId ?? (kind === "oauth_app" ? `Ov23li${slug}` : `Iv1.${slug}`);
+    const held = world.appById(id);
+    const conflict = held !== undefined
+      ? held.kind === kind && held.slug === slug && (clientId === undefined || held.clientId === clientId) ? undefined : `app ${id} already exists as the ${held.kind} ${held.slug}`
+      : world.app(id) !== undefined ? `${id} is already another app's client_id`
+      : world.app(wanted) !== undefined ? `client_id ${wanted} already belongs to another app`
+      : kind === "github_app" && world.findAccount(`${slug}[bot]`) !== undefined ? `the account ${slug}[bot] already exists`
+      : undefined;
+    if (conflict !== undefined) {
+      rejected.push({ type: "app", id, slug, reason: conflict });
+      return [];
+    }
     const app = held ?? world.addApp({
-      id, kind, slug: String(a.slug),
+      id, kind, slug,
       ...(typeof a.botId === "number" && Number.isSafeInteger(a.botId) && a.botId > 0 && world.accountById(a.botId) === undefined ? { botId: a.botId } : {}),
       ...(clientId === undefined ? {} : { clientId }),
       ...(clientSecret === undefined ? {} : { clientSecret }),
     });
-    return [{ id: app.id, kind: app.kind, slug: app.slug, clientId: app.clientId, ...(app.bot === undefined ? {} : { botId: app.bot.id }) }];
+    return [{ id: app.id, kind: app.kind, slug: app.slug, clientId: app.clientId, ...(app.bot === undefined ? {} : { botId: app.bot.id, privateKey: app.privateKeyPem }) }];
   }) : undefined;
   if (Array.isArray(rec.repos)) {
     for (const raw of rec.repos) {
@@ -250,7 +261,7 @@ export function seedGithubWorld(active: GitHubFake, body: unknown) {
         name: a.name, content, ...(typeof a.contentType === "string" ? { contentType: a.contentType } : {}), ...(typeof a.label === "string" ? { label: a.label } : {}),
       }];
     });
-    const release = world.addRelease(r.repo, {
+    const input = {
       tag: r.tag, assets,
       ...(typeof r.name === "string" ? { name: r.name } : {}),
       ...(typeof r.body === "string" ? { body: r.body } : {}),
@@ -259,7 +270,12 @@ export function seedGithubWorld(active: GitHubFake, body: unknown) {
       ...(typeof r.prerelease === "boolean" ? { prerelease: r.prerelease } : {}),
       ...(typeof r.author === "string" && world.findAccount(r.author) !== undefined ? { author: r.author } : {}),
       ...(typeof r.createdAt === "string" ? { createdAt: r.createdAt } : {}),
-    });
+    };
+    if (!world.assetRoom(world.seededBytes(r.repo, input))) {
+      rejected.push({ type: "release", repo: r.repo, tag: r.tag, reason: "The simulated asset store is full; delete assets or reset a run" });
+      return [];
+    }
+    const release = world.addRelease(r.repo, input);
     return [{ id: release.id, tag: release.tagName, assets: release.assets.map((asset) => ({ id: asset.id, name: asset.name, size: asset.bytes.length })) }];
   }) : undefined;
   const artifacts = Array.isArray(rec.artifacts) ? rec.artifacts.flatMap((raw) => {
@@ -277,12 +293,13 @@ export function seedGithubWorld(active: GitHubFake, body: unknown) {
   return {
     ok: true,
     seeded: { users, repos, installations, pulls },
-    app: { id: active.app.id, slug: active.app.slug, botId: active.app.bot?.id, clientId: active.app.clientId },
+    app: { id: active.app.id, slug: active.app.slug, botId: active.app.bot?.id, clientId: active.app.clientId, privateKey: active.app.privateKeyPem },
     tokens,
     ...(apps === undefined ? {} : { apps }),
     ...(runs === undefined ? {} : { runs }),
     ...(releases === undefined ? {} : { releases }),
     ...(artifacts === undefined ? {} : { artifacts }),
+    ...(rejected.length === 0 ? {} : { rejected }),
   };
 }
 

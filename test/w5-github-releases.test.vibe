@@ -1,8 +1,7 @@
 // spec/index.md, "Story: Enter a simulation"
 import { expect, it } from "@effect/vitest"
 import { http, parse, readBuffer, readJson, readText } from "./journeys.vibe"
-import { blob, digest, env, launch, toBytes, toText } from "./journeys.host.ts"
-import { githubFake } from "../emulators/platform/github.vibe"
+import { blob, digest, env, launch, signature, toBytes, toText } from "./journeys.host.ts"
 import { createTlsFront } from "../emulators/services/tls-front.vibe"
 import { caDirectory, client as frontClient, startGithub, stopServer } from "./w4-tls-front-wave4.host.ts"
 
@@ -62,6 +61,8 @@ it.live("GitHub releases are created, edited, published and deleted with push ac
       expect(duplicate.status).toBe(422)
       expect(duplicate.json).toMatchObject({ message: "Validation Failed", errors: [{ resource: "Release", code: "already_exists", field: "tag_name" }] })
     })
+    const unparsable = try call(releases, { headers: { ...writer, "content-type": "application/json" }, bytes: "not json" })
+    try Effect.try(() => expect([unparsable.status, unparsable.json]).toEqual([400, { message: "Problems parsing JSON", documentation_url: "https://docs.github.com/rest/releases/releases#create-a-release", status: "400" }]))
     const unnamed = try call(releases, { headers: writer, json: { name: "No tag" } })
     try Effect.try(() => expect([unnamed.status, unnamed.json.message]).toEqual([422, "Invalid request.\n\n\"tag_name\" wasn't supplied."]))
     const badTarget = try call(releases, { headers: writer, json: { tag_name: "v0.9.0", target_commitish: "no-such-branch" } })
@@ -99,6 +100,12 @@ it.live("GitHub releases are created, edited, published and deleted with push ac
     try Effect.try(() => expect(latest.json.tag_name).toBe("v2.0.0"))
     const clash = try call(releases + "/" + quiet.json.id, { method: "PATCH", headers: writer, json: { tag_name: "v1.0.0" } })
     try Effect.try(() => expect(clash.json.errors).toEqual([{ resource: "Release", code: "already_exists", field: "tag_name" }]))
+    const garbled = try call(releases + "/" + quiet.json.id, { method: "PATCH", headers: { ...writer, "content-type": "application/json" }, bytes: "nope" })
+    const unchanged = try call(releases + "/" + quiet.json.id, { headers: writer })
+    try Effect.try(() => {
+      expect([garbled.status, garbled.json.message, garbled.json.documentation_url]).toEqual([400, "Problems parsing JSON", "https://docs.github.com/rest/releases/releases#update-a-release"])
+      expect(unchanged.json.updated_at).toBe(quiet.json.updated_at)
+    })
     const readerEdit = try call(releases + "/" + quiet.json.id, { method: "PATCH", headers: reader, json: { name: "Taken" } })
     try Effect.try(() => expect(readerEdit.status).toBe(404))
 
@@ -171,6 +178,8 @@ it.live("GitHub release assets upload to the uploads authority, download, rename
       expect(renamed.json.browser_download_url).toBe(origin + "/asset-writer/tool/releases/download/v1/bundle-1.0.zip")
     })
     const taken = try call(assetPath, { method: "PATCH", headers: writer, json: { name: second.name } })
+    const garbledAsset = try call(assetPath, { method: "PATCH", headers: { ...writer, "content-type": "application/json" }, bytes: "{\"name\":" })
+    try Effect.try(() => expect([garbledAsset.status, garbledAsset.json.message]).toEqual([400, "Problems parsing JSON"]))
     const readerRename = try call(assetPath, { method: "PATCH", headers: reader, json: { name: "x.zip" } })
     try Effect.try(() => {
       expect(taken.json.errors).toEqual([{ resource: "ReleaseAsset", code: "already_exists", field: "name" }])
@@ -229,27 +238,83 @@ it.live("outside the default namespace every followable GitHub URL carries the r
     try Effect.try(() => expect(elsewhere.status).toBe(404))
   }), 90000)
 
-it.live("an installation token needs contents:write to create a release and upload to uploads.github.com", () => effect {
-  const fake = githubFake()
-  fake.world.addOrg({ id: 2001, login: "rel-org" })
-  fake.world.addRepo({ id: 2011, owner: "rel-org", name: "service" })
-  fake.world.addInstallation({ id: 2021, account: "rel-org", repositories: "all", permissions: { metadata: "read", contents: "write" } })
-  const send = (url: string, token: string, init: RequestInit) => tryPromise(() => fake.fetch(url, { ...init, headers: { authorization: "Bearer " + token, accept: "application/vnd.github+json", ...init.headers } }))
-  const readOnly = fake.tokens.installation(2021, { permissions: { contents: "read" } })
-  const refused = try send("https://api.github.com/repos/rel-org/service/releases", readOnly, { method: "POST", body: JSON.stringify({ tag_name: "v1" }) })
-  const refusal = try readJson(refused)
-  try Effect.try(() => expect([refused.status, refusal.message]).toEqual([403, "Resource not accessible by integration"]))
-  const writing = fake.tokens.installation(2021)
-  const created = try send("https://api.github.com/repos/rel-org/service/releases", writing, { method: "POST", body: JSON.stringify({ tag_name: "v1", draft: true }) })
-  const release = try readJson(created)
-  try Effect.try(() => {
-    expect([created.status, release.author.login, release.upload_url]).toEqual([201, "local-app[bot]", "https://uploads.github.com/repos/rel-org/service/releases/" + release.id + "/assets{?name,label}"])
-  })
-  const draftSeen = try send("https://api.github.com/repos/rel-org/service/releases/" + release.id, writing, {})
-  const uploaded = try send(expand(release.upload_url, "?name=service.tar.gz"), writing, { method: "POST", headers: { "content-type": "application/gzip" }, body: "tarball" })
-  const blocked = try send(expand(release.upload_url, "?name=other.tar.gz"), readOnly, { method: "POST", headers: { "content-type": "application/gzip" }, body: "tarball" })
-  try Effect.try(() => expect([draftSeen.status, uploaded.status, blocked.status]).toEqual([200, 201, 403]))
-})
+effect function appJwt(pem: string, issuer: string) {
+  const now = Math.floor(Date.now() / 1000)
+  const part = (value: object) => toText(toBytes(JSON.stringify(value)), "base64url")
+  const unsigned = part({ alg: "RS256", typ: "JWT" }) + "." + part({ iat: now - 60, exp: now + 540, iss: issuer })
+  return unsigned + "." + toText(try Effect.try(() => signature("RSA-SHA256", unsigned, pem)), "base64url")
+}
+
+it.live("an installation token needs contents:write to create a release and upload to the uploads authority", () =>
+  withPlatform(effect (call, origin) => {
+    const seeded = (try call("/__control/seed", { json: {
+      orgs: [{ id: 2001, login: "rel-org" }],
+      repos: [{ id: 2011, owner: "rel-org", name: "service" }],
+      installations: [{ id: 2021, account: "rel-org", repositories: "all", permissions: { metadata: "read", contents: "write" } }]
+    } })).json
+    const jwt = { authorization: "Bearer " + (try appJwt(seeded.app.privateKey, seeded.app.id)) }
+    const mint = effect (permissions?: Record<string, string>) => {
+      const minted = try call("/app/installations/2021/access_tokens", { headers: jwt, json: permissions === undefined ? {} : { permissions } })
+      try Effect.try(() => expect([minted.status, minted.json.token]).toEqual([201, expect.stringMatching(/^local_ghs_/u)]))
+      return { authorization: "Bearer " + minted.json.token }
+    }
+    const readOnly = try mint({ contents: "read" })
+    const refused = try call("/repos/rel-org/service/releases", { headers: readOnly, json: { tag_name: "v1" } })
+    try Effect.try(() => expect([refused.status, refused.json.message]).toEqual([403, "Resource not accessible by integration"]))
+    const writing = try mint()
+    const created = try call("/repos/rel-org/service/releases", { headers: writing, json: { tag_name: "v1", draft: true } })
+    try Effect.try(() => {
+      expect([created.status, created.json.author.login, created.json.upload_url]).toEqual([201, "local-app[bot]", origin + "/__uploads/repos/rel-org/service/releases/" + created.json.id + "/assets{?name,label}"])
+    })
+    const draftSeen = try call("/repos/rel-org/service/releases/" + created.json.id, { headers: writing })
+    const draftHidden = try call("/repos/rel-org/service/releases/" + created.json.id, { headers: readOnly })
+    const uploaded = try call(expand(created.json.upload_url, "?name=service.tar.gz"), { headers: { ...writing, "content-type": "application/gzip" }, bytes: "tarball" })
+    const blocked = try call(expand(created.json.upload_url, "?name=other.tar.gz"), { headers: { ...readOnly, "content-type": "application/gzip" }, bytes: "tarball" })
+    try Effect.try(() => expect([draftSeen.status, draftHidden.status, uploaded.status, blocked.status]).toEqual([200, 404, 201, 403]))
+  }), 90000)
+
+it.live("release asset bytes share one budget across every run on the server, and seeding is charged against it", () =>
+  withPlatform(effect (call) => {
+    const chunk = "z".repeat(1_040_000)
+    const runs = [["budget-a", 40], ["budget-b", 24]] as const
+    const writers: Record<string, Record<string, string>> = {}
+    const releases: Record<string, Json> = {}
+    for (const [run, count] of runs) {
+      const headers = { "x-vibestack-namespace": run }
+      const seeded = (try call("/__control/seed", { headers, json: { users: [{ id: 2101, login: "budget-writer" }], repos: [{ id: 2111, owner: "budget-writer", name: "store" }] } })).json
+      const writer = { ...headers, authorization: "Bearer " + seeded.tokens["budget-writer"] }
+      const release = (try call("/repos/budget-writer/store/releases", { headers: writer, json: { tag_name: "v1" } })).json
+      writers[run] = writer
+      releases[run] = release
+      const statuses = new Set<number>()
+      for (let index = 0; index < count; index += 1) {
+        statuses.add((try call(expand(release.upload_url, "?name=part-" + String(index) + ".bin"), { headers: { ...writer, "content-type": "application/octet-stream" }, bytes: chunk })).status)
+      }
+      try Effect.try(() => expect([...statuses]).toEqual([201]))
+    }
+    const full = try call(expand(releases["budget-b"].upload_url, "?name=over.bin"), { headers: { ...writers["budget-b"], "content-type": "application/octet-stream" }, bytes: "y".repeat(600_000) })
+    try Effect.try(() => {
+      expect(full.status).toBe(422)
+      expect(full.json.errors).toEqual([{ resource: "ReleaseAsset", code: "custom", field: "size", message: "The simulated asset store is full; delete assets or reset the run" }])
+    })
+    const seedRun = { "x-vibestack-namespace": "budget-c" }
+    const seeded = (try call("/__control/seed", { headers: seedRun, json: {
+      users: [{ id: 2121, login: "budget-seeder" }], repos: [{ id: 2131, owner: "budget-seeder", name: "kit" }],
+      releases: [
+        { repo: "budget-seeder/kit", tag: "big", assets: [{ name: "big.bin", base64: toText(toBytes("q".repeat(600_000)), "base64") }] },
+        { repo: "budget-seeder/kit", tag: "small", assets: [{ name: "small.bin", content: "fits" }] }
+      ]
+    } })).json
+    const big = try call("/repos/budget-seeder/kit/releases/tags/big", { headers: seedRun })
+    try Effect.try(() => {
+      expect(seeded.rejected).toEqual([{ type: "release", repo: "budget-seeder/kit", tag: "big", reason: "The simulated asset store is full; delete assets or reset a run" }])
+      expect(seeded.releases.map((release: Json) => [release.tag, release.assets.map((asset: Json) => asset.size)])).toEqual([["small", [4]]])
+      expect(big.status).toBe(404)
+    })
+    try call("/__control/reset", { headers: { "x-vibestack-namespace": "budget-a" }, json: {} })
+    const freed = try call(expand(releases["budget-b"].upload_url, "?name=over.bin"), { headers: { ...writers["budget-b"], "content-type": "application/octet-stream" }, bytes: "y".repeat(600_000) })
+    try Effect.try(() => expect([freed.status, freed.json.size]).toEqual([201, 600_000]))
+  }), 180000)
 
 it.live("behind the TLS front upload_url names uploads.github.com and uploads land in the same world", () => effect {
   try scoped(effect {

@@ -234,6 +234,11 @@ export interface AssetUpload {
 
 export const releaseLimits = { releases: 1000, assets: 1000, bytes: 64 * 1024 * 1024 } as const;
 
+export interface AssetStore {
+  readonly bytes: number;
+  readonly used: () => number;
+}
+
 export interface Artifact {
   readonly id: number;
   readonly nodeId: string;
@@ -729,9 +734,11 @@ export class GitHubWorld {
   #advisories = 0;
 
   readonly now: () => number;
+  readonly #store: AssetStore;
 
-  constructor(now: () => number) {
+  constructor(now: () => number, store?: AssetStore) {
     this.now = now;
+    this.#store = store ?? { bytes: releaseLimits.bytes, used: () => this.assetBytes() };
   }
 
   #at(iso: string | undefined): string {
@@ -796,6 +803,10 @@ export class GitHubWorld {
 
   installations(app: App): ReadonlyArray<Installation> {
     return [...this.#installations.values()].filter((installation) => installation.app === app);
+  }
+
+  appById(id: string): App | undefined {
+    return this.#apps.get(id);
   }
 
   app(idOrClient: string): App | undefined {
@@ -1181,7 +1192,7 @@ export class GitHubWorld {
   }
 
   addApp(input: AppInput): App {
-    if (this.#apps.has(input.id)) refuse(`GitHub App ${input.id} already exists`);
+    if (this.app(input.id) !== undefined) refuse(`GitHub App ${input.id} already exists`);
     const kind = input.kind ?? "github_app";
     const clientId = input.clientId ?? (kind === "oauth_app" ? `Ov23li${input.slug}` : `Iv1.${input.slug}`);
     if (this.app(clientId) !== undefined) refuse(`GitHub client_id ${clientId} already exists`);
@@ -1322,6 +1333,7 @@ export class GitHubWorld {
   addRelease(fullName: string, input: ReleaseInput): Release {
     const repo = this.repo(fullName);
     const found = repo.releases.find((release) => release.tagName === input.tag);
+    if (!this.assetRoom(this.seededBytes(fullName, input))) refuse(`the simulated asset store holds at most ${String(this.#store.bytes)} bytes`);
     const createdAt = this.#at(input.createdAt);
     const id = this.#next();
     const release: Release = found ?? {
@@ -1417,6 +1429,17 @@ export class GitHubWorld {
   removeRelease(repo: Repository, release: Release): void {
     repo.releases.splice(repo.releases.indexOf(release), 1);
     if (repo.latestRelease === release.id) repo.latestRelease = undefined;
+  }
+
+  seededBytes(fullName: string, input: ReleaseInput): number {
+    const found = this.repo(fullName).releases.find((release) => release.tagName === input.tag);
+    const names = new Set((input.assets ?? []).map((asset) => asset.name));
+    const kept = (input.assets ?? []).filter((asset, index, all) => all.findLastIndex((other) => other.name === asset.name) === index);
+    return kept.reduce((sum, asset) => sum + bytesOf(asset.content).length, 0) - (found?.assets.filter((asset) => names.has(asset.name)).reduce((sum, asset) => sum + asset.bytes.length, 0) ?? 0);
+  }
+
+  assetRoom(bytes: number): boolean {
+    return this.#store.used() + bytes <= this.#store.bytes;
   }
 
   assetBytes(): number {

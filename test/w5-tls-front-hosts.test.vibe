@@ -4,6 +4,7 @@ import { startGtmService } from "../emulators/gtm/service.vibe"
 import { startProvider } from "../emulators/providers.vibe"
 import { createTlsFront } from "../emulators/services/tls-front.vibe"
 import { http, readJson, readText } from "./journeys.vibe"
+import { digest } from "./journeys.host.ts"
 import { caDirectory, startGithub, stopServer, type Stoppable } from "./w4-tls-front-wave4.host.ts"
 import { curl, curlRefused, parsed, websocketRpc, type CurlCall } from "./w5-tls-front-hosts.host.ts"
 
@@ -159,6 +160,29 @@ it.live("threat-feeds serves seeded host and path files with Last-Modified, ETag
   })
 }, 60000)
 
+it.live("threat-feeds bounds seeded text across every namespace, so a second namespace cannot add another full budget", () => effect {
+  const seedIn = effect (namespace: string, index: number) => {
+    const response = try http(upstreams["threat-feeds"]!.origin + "/__control/seed", { method: "POST", headers: { "content-type": "application/json", "x-vibestack-namespace": namespace },
+      body: JSON.stringify({ files: [{ host: "lists.example.org", path: "/cap/" + String(index) + ".txt", content: "a".repeat(1_000_000) }] }) })
+    return { status: response.status, body: (try readJson(response)) as Json }
+  }
+  const reset = (namespace: string) => http(upstreams["threat-feeds"]!.origin + "/__control/reset", { method: "POST", headers: { "content-type": "application/json", "x-vibestack-namespace": namespace }, body: "{}" })
+  const first = [] as number[]
+  for (const index of [1, 2, 3, 4, 5]) first.push((try seedIn("tf-cap-a", index)).status)
+  const second = [] as number[]
+  for (const index of [1, 2, 3]) second.push((try seedIn("tf-cap-b", index)).status)
+  const over = try seedIn("tf-cap-b", 4)
+  try reset("tf-cap-a")
+  const freed = try seedIn("tf-cap-b", 4)
+  try reset("tf-cap-b")
+  try Effect.try(() => {
+    expect(first).toEqual([200, 200, 200, 200, 200])
+    expect(second).toEqual([200, 200, 200])
+    expect([over.status, over.body.error]).toEqual([400, "Seeded files across all namespaces may hold at most 8388608 bytes; reset a namespace to free space"])
+    expect([freed.status, freed.body.files]).toEqual([200, ["/lists.example.org/cap/4.txt"]])
+  })
+}, 60000)
+
 it.live("graph.facebook.com sends ad accounts and ad objects to meta-ads and everything else to the social emulator", () => effect {
   const meta = "access_token=sim-meta-access-token"
   const created = try get("https://graph.facebook.com/v21.0/act_100000000000001/campaigns?" + meta, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" },
@@ -208,6 +232,8 @@ it.live("Dub custom domains given as extra routes serve short links, the domain'
   const visit = try get(String(parsed(link.body).shortLink))
   const absent = try get("https://go.brand.test/absent")
   const unregistered = try get("https://links.other.test/anything")
+  const malformed = try get("https://go.brand.test/%E0%A4%A")
+  const malformedBare = try get("https://links.other.test/%E0%A4%A")
   const foreign = try get("https://api.dub.co/links", { method: "POST", headers: auth, body: JSON.stringify({ url: "https://brand.example/x", domain: "links.other.test" }) })
   const pac = try readText(try http(front.origin + "/__control/proxy.pac"))
   const state = (try readJson(try http(front.origin + "/__control/state"))) as { state: { hosts: string[] } }
@@ -218,6 +244,8 @@ it.live("Dub custom domains given as extra routes serve short links, the domain'
     expect([visit.status, visit.redirect]).toEqual([302, "https://brand.example/spring"])
     expect([absent.status, absent.redirect]).toEqual([302, "https://brand.example/missing"])
     expect([unregistered.status, parsed(unregistered.body).error.code]).toEqual([404, "not_found"])
+    expect([malformed.status, malformed.redirect]).toEqual([302, "https://brand.example/missing"])
+    expect([malformedBare.status, parsed(malformedBare.body).error.code]).toEqual([404, "not_found"])
     expect(foreign.status).toBe(403)
     expect(pac).toContain('"go.brand.test"')
     expect(pac).toContain('"lists.example.org"')
@@ -233,6 +261,27 @@ it.live("extra routes must name a host and a routed service, and the CA covers o
     expect(Exit.isFailure(badHost)).toBe(true)
     expect(Exit.isFailure(badService)).toBe(true)
     expect(unrouted).not.toBe("connected")
+  })
+}, 60000)
+
+it.live("github.com serves the OAuth web authorize step and its code exchange for an OAuth App", () => effect {
+  const seeded = try control("github", "/__control/seed", { users: [{ id: 975, login: "front-signer" }], apps: [{ id: "976", kind: "oauth_app", slug: "front-cli", clientSecret: "front-cli-client-secret" }] })
+  const verifier = "front-cli-verifier-0123456789abcdefghijklmnopqrstuvwxyz"
+  const challenge = digest("sha256", verifier, "base64url")
+  const query = new URLSearchParams({ client_id: String(seeded.body.apps[0].clientId), login: "front-signer", scope: "notifications", redirect_uri: "http://127.0.0.1:9/callback", state: "s1", code_challenge: challenge, code_challenge_method: "S256" })
+  const authorized = try get("https://github.com/login/oauth/authorize?" + query.toString())
+  const code = new URL(authorized.headers.location ?? "http://127.0.0.1:9/").searchParams.get("code") ?? ""
+  const exchange = (secret: string) => get("https://github.com/login/oauth/access_token", { method: "POST", headers: { accept: "application/json", "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ client_id: String(seeded.body.apps[0].clientId), client_secret: secret, code, code_verifier: verifier, redirect_uri: "http://127.0.0.1:9/callback" }).toString() })
+  const token = try exchange("front-cli-client-secret")
+  const replayed = try exchange("front-cli-client-secret")
+  const unknownClient = try get("https://github.com/login/oauth/authorize?" + new URLSearchParams({ ...Object.fromEntries(query), client_id: "Ov23linone" }).toString())
+  try Effect.try(() => {
+    expect([authorized.status, authorized.headers.location?.startsWith("http://127.0.0.1:9/callback?code=")]).toEqual([302, true])
+    expect(new URL(authorized.headers.location ?? "http://127.0.0.1:9/").searchParams.get("state")).toBe("s1")
+    expect([token.status, parsed(token.body).scope, String(parsed(token.body).access_token).slice(0, 10)]).toEqual([200, "notifications", "local_gho_"])
+    expect(parsed(replayed.body).error).toBe("bad_verification_code")
+    expect(unknownClient.status).toBe(404)
   })
 }, 60000)
 

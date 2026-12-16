@@ -51,6 +51,12 @@ export function failure(status: number, message: string, headers: Readonly<Recor
   return reply(status, { message, documentation_url: docs, status: String(status) }, headers);
 }
 
+export const malformedJson: unique symbol = Symbol("malformed JSON body");
+
+function problemsParsing(path: string): Response {
+  return reply(400, { message: "Problems parsing JSON", documentation_url: `${docs}/${path}`, status: "400" });
+}
+
 export error MalformedPath { cause: unknown }
 
 effect function decoded(text: string) {
@@ -982,6 +988,7 @@ function releaseNotes(repo: Repository, tag: string): string {
 function releaseEdit(ctx: Context, repo: Repository, release: Release | undefined): ReleaseEdit | { readonly refused: Answer } {
   const body = fields(ctx.body);
   const path = release === undefined ? `${releaseDocs}#create-a-release` : `${releaseDocs}#update-a-release`;
+  if (ctx.body === malformedJson) return { refused: problemsParsing(path) };
   if (release === undefined && body.tag_name === undefined) return { refused: invalidRequest(`"tag_name" wasn't supplied.`, path) };
   const wrong = typed(body, "tag_name", "string") ?? typed(body, "target_commitish", "string") ?? typed(body, "name", "string", true) ?? typed(body, "body", "string", true)
     ?? typed(body, "draft", "boolean") ?? typed(body, "prerelease", "boolean") ?? typed(body, "generate_release_notes", "boolean") ?? typed(body, "make_latest", "string")
@@ -1032,7 +1039,7 @@ function uploadAsset(ctx: Context, repo: Repository, release: Release): Answer {
   if (upload.contentType === null || upload.contentType.trim() === "") return failure(400, "Bad Content-Type header value: ''");
   if (release.assets.some((asset) => asset.name === name)) return unprocessable("Validation Failed", [{ resource: "ReleaseAsset", code: "already_exists", field: "name" }], path);
   if (release.assets.length >= releaseLimits.assets) return unprocessable("Validation Failed", [{ resource: "ReleaseAsset", code: "custom", field: "release", message: `A release can have at most ${releaseLimits.assets} assets` }], path);
-  if (ctx.world.assetBytes() + upload.bytes.length > releaseLimits.bytes) return unprocessable("Validation Failed", [{ resource: "ReleaseAsset", code: "custom", field: "size", message: "The simulated asset store is full; delete assets or reset the run" }], path);
+  if (!ctx.world.assetRoom(upload.bytes.length)) return unprocessable("Validation Failed", [{ resource: "ReleaseAsset", code: "custom", field: "size", message: "The simulated asset store is full; delete assets or reset the run" }], path);
   const asset = ctx.world.uploadAsset(release, { name, label: label === null || label === "" ? null : label, contentType: upload.contentType, bytes: upload.bytes, uploader: actorOf(ctx) });
   return reply(201, assetJson(ctx, repo, release, asset));
 }
@@ -1504,6 +1511,7 @@ const repoRoutes: ReadonlyArray<RepoRoute> = [
       return withAsset(ctx, repo, id, (release, asset) => {
         const body = fields(ctx.body);
         const path = `${assetDocs}#update-a-release-asset`;
+        if (ctx.body === malformedJson) return problemsParsing(path);
         const wrong = typed(body, "name", "string") ?? typed(body, "label", "string", true) ?? typed(body, "state", "string");
         if (wrong !== undefined) return invalidRequest(wrong, path);
         const name = typeof body.name === "string" ? assetFileName(body.name) : undefined;
@@ -1652,6 +1660,14 @@ function installationFor(ctx: Context, account: Account, repo?: Repository): Res
   return found === undefined ? notFound() : reply(200, installationJson(ctx.authority, found));
 }
 
+function notificationScoped(credential: Credential): boolean {
+  return allows(credential, "notifications") || allows(credential, "repo");
+}
+
+function notificationScopeMissing(): Response {
+  return reply(403, { message: "Forbidden", documentation_url: `${docs}/activity/notifications`, status: "403" });
+}
+
 effect function repoRoute(ctx: Context, repo: Repository, rest: string) {
   if (rest === "/installation" && ctx.method === "GET") return installationFor(ctx, repo.owner, repo);
   if (ctx.credential.kind === "app") return failure(401, "A JSON web token could not be decoded");
@@ -1665,7 +1681,8 @@ effect function repoRoute(ctx: Context, repo: Repository, rest: string) {
       const outcomes = [route.need.permission].flat().map((permission) => granted(credential, repo, ctx.world, permission, route.need.level));
       if (!outcomes.includes("granted")) return outcomes.includes("hidden") ? notFound() : failure(403, "Resource not accessible by integration");
     } else if (ctx.method !== "GET" && credential.kind === "anonymous") return failure(401, "Requires authentication");
-    else if (ctx.method !== "GET" && !(rest === "/notifications" ? allows(credential, "notifications") || allows(credential, "repo") : allows(credential, "public_repo"))) return notFound();
+    else if (rest === "/notifications" && !notificationScoped(credential)) return notificationScopeMissing();
+    else if (ctx.method !== "GET" && rest !== "/notifications" && !allows(credential, "public_repo")) return notFound();
     return route.run(ctx, repo, params);
   }
   return notFound();
@@ -1825,9 +1842,12 @@ function withAccount(ctx: Context, login: string, run: (account: Account) => Ans
   return account === undefined ? notFound() : run(account);
 }
 
+const notificationPath = /^\/notifications(?:\/|$)/u;
+
 export function acceptedScopes(path: string): string {
-  const repo = /^\/(?:repos\/[^/]+\/[^/]+|repositories\/\d+)(\/.*)?$/u.exec(path.replace(/\/+$/u, ""));
-  return repo === null ? "" : repo[1] === "/notifications" ? "notifications, repo" : "repo";
+  const trimmed = path.replace(/\/+$/u, "");
+  const repo = /^\/(?:repos\/[^/]+\/[^/]+|repositories\/\d+)(\/.*)?$/u.exec(trimmed);
+  return notificationPath.test(trimmed) || repo?.[1] === "/notifications" ? "notifications, repo" : repo === null ? "" : "repo";
 }
 
 export effect function rest(ctx: Context) {
@@ -1847,6 +1867,7 @@ export effect function rest(ctx: Context) {
     return repo === undefined ? notFound() : try repoRoute(ctx, repo, byId[2] ?? "");
   }
   if (ctx.upload !== undefined) return notFound();
+  if (notificationPath.test(path) && !notificationScoped(ctx.credential)) return notificationScopeMissing();
   for (const route of routes) {
     if (route.method !== ctx.method) continue;
     const params = try match(route.path, path);

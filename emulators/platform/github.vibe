@@ -1,12 +1,12 @@
 import { graphql } from "./github/graphql.vibe";
 import { Credentials, type Credential, type TokenScope, label, oauthScopes, signAppJwt } from "./github/oauth.vibe";
-import { MalformedPath, acceptedScopes, failure, installationJson, issueJson, pullJson, raw, releaseAsset, repositoryJson, reply, rest, userJson, visibleTo, web as webPage } from "./github/rest.vibe";
-import { type App, GitHubWorld } from "./github/world.vibe";
+import { MalformedPath, acceptedScopes, failure, malformedJson, installationJson, issueJson, pullJson, raw, releaseAsset, repositoryJson, reply, rest, userJson, visibleTo, web as webPage } from "./github/rest.vibe";
+import { type App, type AssetStore, GitHubWorld } from "./github/world.vibe";
 import { randomHex, refuse } from "./github/world.host.ts";
 import { headers, request, respond } from "./platform.host.ts";
 
-export { GitHubWorld } from "./github/world.vibe";
-export type { Access, Account, Advisory, App, Artifact, ChangedFile, CheckRun, CommitStatus, Deployment, DeploymentStatus, ForcePushInput, Installation, Item, MergePullInput, Permission, Permissions, Pull, PushCommitInput, Release, ReleaseAsset, Repository, Thread, WorkflowRun } from "./github/world.vibe";
+export { GitHubWorld, releaseLimits } from "./github/world.vibe";
+export type { Access, Account, AssetStore, Advisory, App, Artifact, ChangedFile, CheckRun, CommitStatus, Deployment, DeploymentStatus, ForcePushInput, Installation, Item, MergePullInput, Permission, Permissions, Pull, PushCommitInput, Release, ReleaseAsset, Repository, Thread, WorkflowRun } from "./github/world.vibe";
 export { reply } from "./github/rest.vibe";
 
 export interface GitHubFakeOptions {
@@ -22,6 +22,7 @@ export interface GitHubFakeOptions {
   readonly appPrivateKeyPem?: string;
   readonly webhookSecret?: string;
   readonly now?: () => number;
+  readonly assetStore?: AssetStore;
 }
 
 export type ScriptedFailure =
@@ -90,6 +91,15 @@ function parsedBody(bytes: Uint8Array): unknown {
   }
 }
 
+function restBody(bytes: Uint8Array): unknown {
+  if (bytes.length === 0) return undefined;
+  try {
+    return JSON.parse(new TextDecoder().decode(bytes));
+  } catch {
+    return malformedJson;
+  }
+}
+
 export function requestId(): string {
   return [2, 2, 3, 4, 4].map((size) => randomHex(size).toUpperCase()).join(":");
 }
@@ -114,7 +124,7 @@ export function githubFake(options: GitHubFakeOptions = {}): GitHubFake {
   const uploadsAuthority = trimmed(options.uploadsAuthority ?? "https://uploads.github.com");
   const api = new URL(authority), web = new URL(webAuthority), rawHost = new URL(rawAuthority), assets = new URL(`${assetsAuthority}/`), uploads = new URL(`${uploadsAuthority}/`);
   const prefix = api.pathname.replace(/\/+$/u, "");
-  const world = new GitHubWorld(now);
+  const world = new GitHubWorld(now, options.assetStore);
   const app = world.addApp({
     id: options.appId ?? "1001",
     slug: options.appSlug ?? "local-app",
@@ -191,7 +201,7 @@ export function githubFake(options: GitHubFakeOptions = {}): GitHubFake {
         rateLimit: { cost: 1, limit: state.limit, remaining: state.limit - state.used, used: state.used, resetAt: new Date(state.resetAt).toISOString().replace(/\.\d{3}Z$/u, "Z") },
       }))
       : await decodedPath(rest({ world, credentials, credential, method: incoming.method, url, accept: incoming.headers.get("accept") ?? "", authority, webAuthority, assetsAuthority, uploadsAuthority,
-        ...(upload ? { upload: { bytes: incoming.bytes, contentType: incoming.headers.get("content-type") }, body: undefined } : { body: parsedBody(incoming.bytes) }) }));
+        ...(upload ? { upload: { bytes: incoming.bytes, contentType: incoming.headers.get("content-type") }, body: undefined } : { body: restBody(incoming.bytes) }) }));
     for (const [name, value] of Object.entries(headers)) answer.headers.set(name, value);
     const granted = oauthScopes(credential);
     if (granted !== undefined) {
