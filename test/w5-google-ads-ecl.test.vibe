@@ -1,0 +1,171 @@
+// spec/index.md, "Story: Enter a simulation"
+import { expect, it } from "@effect/vitest"
+import { assert, http, parse, readText } from "./journeys.vibe"
+import { digest } from "./journeys.host.ts"
+import { startProvider } from "../emulators/providers.vibe"
+
+type Provider = Awaited<ReturnType<typeof startProvider>>
+type Upload = { results: Record<string, unknown>[], partialFailureError?: { details: { errors: { errorCode: { conversionUploadError: string }, location: { fieldPathElements: { index: number }[] } }[] }[] } }
+
+const sha = (text: string) => digest("sha256", text)
+
+effect function run<E>(journey: (provider: Provider) => void!E!Scope) {
+  try scoped(effect {
+    const provider = try acquireRelease(tryPromise(() => startProvider("google-ads")), (provider) => promise(() => provider.stop()))
+    try journey(provider)
+  })
+}
+
+function client(origin: string) {
+  return effect (path: string, data: unknown) => {
+    const response = try http(origin + path, { method: "POST",
+      headers: { "x-vibestack-namespace": "wave5-ecl", "content-type": "application/json", authorization: "Bearer ya29.sim-google-ads-token", "developer-token": "sim-google-ads-developer-token" },
+      body: JSON.stringify(data) })
+    return { status: response.status, body: try parse(try readText(response)) }
+  }
+}
+
+const day = new Date(Date.now() - 2 * 86_400_000).toISOString().slice(0, 10)
+const action = "customers/1234567890/conversionActions/987654321"
+const email = { hashedEmail: sha("lead@example.test"), userIdentifierSource: "FIRST_PARTY" }
+const phone = { hashedPhoneNumber: sha("+15555550123") }
+const lead = (time: string, extra: Record<string, unknown> = {}) => ({ conversionAction: action, conversionDateTime: day + " " + time + "+00:00", ...extra })
+
+it.live("Google Ads uploads enhanced conversions for leads without a click id, refusing bad identifiers row by row", () => run(effect (provider) => {
+  const call = client(provider.origin)
+  const path = "/v21/customers/1234567890:uploadClickConversions"
+  const upload = effect (conversions: unknown[]) => {
+    const response = try call(path, { partialFailure: true, conversions })
+    const body: Upload = response.body
+    return { status: response.status, body, codes: (body.partialFailureError?.details[0]?.errors ?? []).map((e) => [e.location.fieldPathElements[0]?.index, e.errorCode.conversionUploadError]) }
+  }
+  const counted = effect () => {
+    const response = try call("/v21/customers/1234567890/googleAds:search", { query: "SELECT metrics.conversions, segments.date FROM customer WHERE segments.date = '" + day + "'" })
+    return Number(response.body.results[0].metrics.conversions)
+  }
+  const before = try counted()
+  const five = [email, phone, { hashedEmail: sha("second@example.test") }, { hashedEmail: sha("third@example.test") }, { hashedPhoneNumber: sha("+15555550199") }]
+  const first = try upload([
+    lead("09:00:00", { userIdentifiers: [email, phone] }),
+    lead("09:05:00", { userIdentifiers: [{ hashedEmail: sha("lead@example.test"), hashedPhoneNumber: sha("+15555550123") }] }),
+    lead("09:10:00", { userIdentifiers: [{ hashedEmail: sha("lead@example.test").toUpperCase() }] }),
+    lead("09:15:00", { userIdentifiers: [{ addressInfo: { hashedFirstName: sha("pat"), hashedLastName: sha("example"), countryCode: "US", postalCode: "94043" } }] }),
+    lead("09:20:00", { userIdentifiers: [...five, { hashedEmail: sha("sixth@example.test") }] }),
+    lead("09:25:00", { userIdentifiers: five }),
+    lead("09:30:00", { userIdentifiers: [{ userIdentifierSource: "FIRST_PARTY" }] }),
+  ])
+  try Effect.try(() => {
+    expect(first.status).toBe(200)
+    expect(first.body.results[0]).toEqual({ conversionAction: action, conversionDateTime: day + " 09:00:00+00:00", userIdentifiers: [email, phone] })
+    expect(first.body.results[0]).not.toHaveProperty("gclid")
+    expect(first.body.results[5]).toEqual({ conversionAction: action, conversionDateTime: day + " 09:25:00+00:00", userIdentifiers: five })
+    expect([1, 2, 3, 4, 6].map((i) => first.body.results[i])).toEqual([{}, {}, {}, {}, {}])
+    expect(first.codes).toEqual([[1, "INVALID_USER_IDENTIFIER"], [2, "INVALID_USER_IDENTIFIER"], [3, "UNSUPPORTED_USER_IDENTIFIER"], [4, "INVALID_USER_IDENTIFIER"], [6, "INVALID_USER_IDENTIFIER"]])
+  })
+  try assert(try counted(), (actual) => expect(actual).toBe(before + 2))
+  try assert(try upload([lead("09:00:00", { userIdentifiers: [phone] })]), (actual) => expect(actual.codes).toEqual([[0, "CLICK_CONVERSION_ALREADY_EXISTS"]]))
+  try assert(try upload([lead("09:40:00", { userIdentifiers: [phone], orderId: "ORDER-1001" }), lead("09:45:00", { userIdentifiers: [{ hashedEmail: sha("other@example.test") }], orderId: "ORDER-1001" })]),
+    (actual) => expect(actual.codes).toEqual([[1, "CLICK_CONVERSION_ALREADY_EXISTS"]]))
+  try assert(try upload([lead("09:50:00", { userIdentifiers: [{ hashedEmail: sha("lead@example.test") }] })]), (actual) => expect(actual.codes).toEqual([]))
+  try assert(try upload([lead("09:55:00"), lead("09:55:00", { userIdentifiers: [] })]), (actual) => expect(actual.codes).toEqual([[0, "UNPARSEABLE_GCLID"], [1, "UNPARSEABLE_GCLID"]]))
+  try assert(try counted(), (actual) => expect(actual).toBe(before + 4))
+  const validated = try call(path, { partialFailure: true, validateOnly: true, conversions: [lead("10:00:00", { userIdentifiers: [email] })] })
+  try assert(validated, (actual) => expect(actual.body.results).toEqual([{ conversionAction: action, conversionDateTime: day + " 10:00:00+00:00", userIdentifiers: [email] }]))
+  try assert(try counted(), (actual) => expect(actual).toBe(before + 4))
+}))
+
+it.live("Google Ads ignores user identifiers on gbraid and wbraid rows without a gclid", () => run(effect (provider) => {
+  const call = client(provider.origin)
+  const path = "/v21/customers/1234567890:uploadClickConversions"
+  const malformed = [{ hashedEmail: "lead@example.test" }, { hashedPhoneNumber: "+15555550123" }]
+  const braid = (try call(path, { partialFailure: true, conversions: [
+    lead("11:00:00", { gbraid: "GbraidExample1234", userIdentifiers: malformed }),
+    lead("11:00:00", { wbraid: "WbraidExample1234", userIdentifiers: [email] }),
+    lead("11:00:00", { gclid: "GclidExample12345", gbraid: "GbraidExample5678", userIdentifiers: malformed }),
+  ] })).body
+  try Effect.try(() => {
+    expect(braid.results.slice(0, 2)).toEqual([
+      { gbraid: "GbraidExample1234", conversionAction: action, conversionDateTime: day + " 11:00:00+00:00" },
+      { wbraid: "WbraidExample1234", conversionAction: action, conversionDateTime: day + " 11:00:00+00:00" },
+    ])
+    expect(braid.results[2]).toEqual({})
+    expect(braid.partialFailureError.details[0].errors.map((e: { errorCode: { conversionUploadError: string } }) => e.errorCode.conversionUploadError)).toEqual(["INVALID_USER_IDENTIFIER"])
+  })
+  const again = (try call(path, { partialFailure: true, conversions: [lead("11:00:00", { userIdentifiers: [email] }), lead("11:00:00", { gbraid: "GbraidExample1234" })] })).body
+  try Effect.try(() => {
+    expect(again.results[0]).toEqual({ conversionAction: action, conversionDateTime: day + " 11:00:00+00:00", userIdentifiers: [email] })
+    expect(again.partialFailureError.details[0].errors.map((e: { errorCode: { conversionUploadError: string } }) => e.errorCode.conversionUploadError)).toEqual(["CLICK_CONVERSION_ALREADY_EXISTS"])
+  })
+}))
+
+it.live("Google Ads reads empty and null fields as unset, stores only documented identifier fields and deduplicates large uploads by index", () => run(effect (provider) => {
+  const call = client(provider.origin)
+  const path = "/v21/customers/1234567890:uploadClickConversions"
+  const upload = effect (conversions: unknown[]) => {
+    const response = try call(path, { partialFailure: true, conversions })
+    const body: Upload = response.body
+    return { status: response.status, body, codes: (body.partialFailureError?.details[0]?.errors ?? []).map((e) => [e.location.fieldPathElements[0]?.index, e.errorCode.conversionUploadError]) }
+  }
+  const empty = try upload([
+    lead("12:00:00", { gclid: "GclidEmpty00001", orderId: "" }),
+    lead("12:05:00", { gclid: "GclidEmpty00002", orderId: "" }),
+    lead("12:10:00", { gclid: "GclidEmpty00003", orderId: "ORDER-2002" }),
+    lead("12:15:00", { gclid: "GclidEmpty00004", orderId: "ORDER-2002" }),
+  ])
+  try Effect.try(() => {
+    expect(empty.body.results.slice(0, 3).map((r) => r.gclid)).toEqual(["GclidEmpty00001", "GclidEmpty00002", "GclidEmpty00003"])
+    expect(empty.codes).toEqual([[3, "CLICK_CONVERSION_ALREADY_EXISTS"]])
+  })
+  const nulls = try upload([
+    lead("12:20:00", { gclid: "GclidNull00001", userIdentifiers: null }),
+    lead("12:25:00", { userIdentifiers: [{ hashedEmail: sha("null@example.test"), hashedPhoneNumber: null, userIdentifierSource: null }] }),
+    lead("12:30:00", { gbraid: "GbraidNull00001", wbraid: null }),
+    lead("12:35:00", { userIdentifiers: [{ hashedEmail: null }] }),
+  ])
+  try Effect.try(() => {
+    expect(nulls.body.results.slice(0, 3)).toEqual([
+      { gclid: "GclidNull00001", conversionAction: action, conversionDateTime: day + " 12:20:00+00:00" },
+      { conversionAction: action, conversionDateTime: day + " 12:25:00+00:00", userIdentifiers: [{ hashedEmail: sha("null@example.test") }] },
+      { gbraid: "GbraidNull00001", conversionAction: action, conversionDateTime: day + " 12:30:00+00:00" },
+    ])
+    expect(nulls.codes).toEqual([[3, "INVALID_USER_IDENTIFIER"]])
+  })
+  const normalized = try upload([
+    lead("12:40:00", { userIdentifiers: [{ hashed_email: sha("snake@example.test"), user_identifier_source: 3 }] }),
+    lead("12:45:00", { userIdentifiers: [{ hashedPhoneNumber: sha("+15555550144"), userIdentifierSource: "UNSPECIFIED" }] }),
+  ])
+  try Effect.try(() => {
+    expect(normalized.body.results.map((r) => r.userIdentifiers)).toEqual([[{ hashedEmail: sha("snake@example.test"), userIdentifierSource: "THIRD_PARTY" }], [{ hashedPhoneNumber: sha("+15555550144") }]])
+    expect(normalized.codes).toEqual([])
+  })
+  const nested = Array.from({ length: 100 }).reduce<unknown[]>((inner) => [inner], [])
+  const refused = [
+    [{ hashedEmail: sha("junk@example.test"), userIdentifierSource: nested }, "conversions[0].user_identifiers[0].user_identifier_source"],
+    [{ hashedEmail: sha("junk@example.test"), userIdentifierSource: "SECOND_PARTY" }, "conversions[0].user_identifiers[0].user_identifier_source"],
+    [{ hashedEmail: sha("junk@example.test"), stashed: "junk-payload" }, "conversions[0].user_identifiers[0]"],
+  ] as const
+  for (const [identifier, field] of refused) {
+    const response = try call(path, { partialFailure: true, conversions: [lead("12:50:00", { userIdentifiers: [identifier] })] })
+    try Effect.try(() => {
+      expect(response.status).toBe(400)
+      expect(response.body.error.status).toBe("INVALID_ARGUMENT")
+      expect(response.body.error.details[0]["@type"]).toBe("type.googleapis.com/google.rpc.BadRequest")
+      expect(response.body.error.details[0].fieldViolations[0].field).toBe(field)
+    })
+  }
+  try Effect.try(() => {
+    const stored = JSON.stringify(provider.getState("wave5-ecl"))
+    expect(stored).not.toMatch(/junk|SECOND_PARTY|stashed|\[\[\[/)
+    expect(stored).toContain(JSON.stringify([{ hashedEmail: sha("snake@example.test"), userIdentifierSource: "THIRD_PARTY" }]))
+  })
+  const bulk = (round: number) => Array.from({ length: 2000 }, (_, i) => lead("13:00:00", { userIdentifiers: [{ hashedEmail: sha("bulk" + String(round) + "-" + String(i) + "@example.test") }] }))
+  for (const round of [1, 2, 3, 4, 5]) try assert(try upload(bulk(round)), (actual) => expect(actual.codes).toEqual([]))
+  const started = try Clock.currentTimeMillis
+  const repeated = try upload(bulk(5))
+  const elapsed = (try Clock.currentTimeMillis) - started
+  try Effect.try(() => {
+    expect(new Set(repeated.codes.map(([, code]) => code))).toEqual(new Set(["CLICK_CONVERSION_ALREADY_EXISTS"]))
+    expect(repeated.codes).toHaveLength(2000)
+    expect(elapsed).toBeLessThan(750)
+  })
+}))
