@@ -13,12 +13,21 @@ it.live("the vector map draws Alderbrook from the streets, POIs and boundary Nom
   try ensuring(effect {
     const get = (path: string) => http(tiles.origin + path,{ redirect:"error", headers:{ origin:"http://localhost:5173" } })
     const nominatim = effect (path: string) => (try readJson(try http(osm.origin + "/nominatim/" + path,{ headers:agent, redirect:"error" }))) as Json
-    const tile = effect (lon: number, lat: number, z: number) => {
-      const [x,y] = try Effect.try(() => tileOf(lon,lat,z))
+    const tileAt = effect (z: number, x: number, y: number) => {
       const response = try get(`/tiles/${z}/${x}/${y}.pbf`)
       try Effect.try(() => expect(response.status).toBe(200))
       const bytes = new Uint8Array(try readBuffer(response))
       return try Effect.try(() => decodeTile(bytes,x,y))
+    }
+    const tile = effect (lon: number, lat: number, z: number) => {
+      const [x,y] = tileOf(lon,lat,z)
+      return try tileAt(z,x,y)
+    }
+    const area = effect (west: number, south: number, east: number, north: number, z: number) => {
+      const [[x0,y0],[x1,y1]] = [tileOf(west,north,z),tileOf(east,south,z)]
+      const features: TileFeature[] = []
+      for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) features.push(...(try tileAt(z,x,y)))
+      return features
     }
     const drawn = (features: TileFeature[], layer: string, name: string) => features.filter(feature => feature.layer === layer && feature.props.name === name)
 
@@ -28,7 +37,9 @@ it.live("the vector map draws Alderbrook from the streets, POIs and boundary Nom
       expect(style.center).toEqual([-120.1,36.9])
       expect(tilejson.center).toEqual([-120.1,36.9,13])
       expect(style.layers.map((layer: Json) => layer.id)).toEqual(expect.arrayContaining(["highway-tertiary","place-town"]))
-      expect(tilejson.vector_layers.map((layer: Json) => layer.id)).toEqual(["water","water_name","park","transportation","building","place","poi"])
+      expect(style.layers.find((layer: Json) => layer.id === "highway-name")).toMatchObject({ "source-layer":"transportation_name", layout:{ "symbol-placement":"line" } })
+      expect(tilejson.vector_layers.map((layer: Json) => layer.id)).toEqual(["water","water_name","park","transportation","transportation_name","building","place","poi"])
+      expect(tilejson.vector_layers.find((layer: Json) => layer.id === "transportation_name").fields).toMatchObject({ name:"String", "name:latin":"String", class:"String" })
     })
 
     const [street] = (try nominatim("search?q=Main+Street+Alderbrook&layer=address&format=jsonv2")) as Json[]
@@ -40,6 +51,9 @@ it.live("the vector map draws Alderbrook from the streets, POIs and boundary Nom
       expect(Math.min(...mainStreet.map(feature => distanceToLine(pixel(Number(street.lon),Number(street.lat),14),feature.parts[0]!)))).toBeLessThanOrEqual(1.5)
       expect(drawn(streetTile,"transportation","Market Walk")[0]?.props).toMatchObject({ class:"path", subclass:"pedestrian" })
       expect(drawn(streetTile,"transportation","Beacon Street")[0]?.props).toMatchObject({ class:"minor" })
+      expect(drawn(streetTile,"transportation_name","Main Street").map(feature => feature.props)).toEqual([0,1].map(() => ({ name:"Main Street", "name:latin":"Main Street", name_en:"Main Street", class:"primary" })))
+      expect(drawn(streetTile,"transportation_name","Market Walk")[0]?.props).toMatchObject({ "name:latin":"Market Walk", class:"path", subclass:"pedestrian" })
+      expect(drawn(streetTile,"transportation_name","Main Street").map(feature => feature.parts)).toEqual(mainStreet.map(feature => feature.parts))
     })
     try assert(drawn(try tile(-120.107,36.9045,14),"park","Fernwood Park"), (actual) => expect(actual).toHaveLength(1))
 
@@ -91,6 +105,37 @@ it.live("the vector map draws Alderbrook from the streets, POIs and boundary Nom
       expect(drawn(lumen,"poi","Lumen Bay General Hospital")).toHaveLength(1)
       expect(drawn(lumen,"place","Lumen Bay")).toHaveLength(1)
       expect(drawn(lumen,"transportation","Main Street")).toEqual([])
+    })
+
+    const bay = try area(-122.45,37.75,-122.39,37.79,14)
+    try Effect.try(() => {
+      expect(bay.filter(feature => feature.layer === "transportation_name").map(feature => feature.props.name).toSorted())
+        .toEqual(bay.filter(feature => feature.layer === "transportation" && feature.props.name !== undefined).map(feature => feature.props.name).toSorted())
+      expect(bay.some(feature => feature.layer === "transportation" && feature.props.name === undefined)).toBe(true)
+    })
+    const lumenNames = new Set([...lumen,...bay].flatMap(feature => typeof feature.props.name === "string" ? [feature.props.name] : []))
+    try Effect.try(() => expect(lumenNames).toContain("Seawall Avenue"))
+    for (const name of lumenNames) {
+      const found = (try nominatim(`search?q=${encodeURIComponent(name)}&limit=40&format=jsonv2`)) as Json[]
+      try Effect.try(() => expect(found.map(place => place.name)).not.toContain(name))
+    }
+    const fernwood = (try nominatim("search?q=Fernwood+Park&format=jsonv2")) as Json[]
+    try Effect.try(() => {
+      expect(fernwood.map(place => place.name)).toEqual(["Fernwood Park"])
+      expect(lumenNames).not.toContain("Fernwood Park")
+    })
+
+    const sprite = try readJson(try get("/sprites/ofm.json"))
+    const alderbrook = try area(-120.115,36.8875,-120.085,36.9125,14)
+    const shops = (try nominatim("search?q=Alderbrook&layer=poi&limit=40&format=jsonv2")) as Json[]
+    const icons = alderbrook.filter(feature => feature.layer === "poi")
+    try Effect.try(() => {
+      expect(style.layers.find((layer: Json) => layer.id === "poi").layout["icon-image"]).toEqual(["concat",["get","class"],"_11"])
+      expect(icons.length).toBeGreaterThanOrEqual(16)
+      for (const poi of icons) expect(Object.keys(sprite)).toContain(`${String(poi.props.class)}_11`)
+      expect(shops.find(place => place.name === "Ridge Fitness")).toMatchObject({ category:"leisure", type:"fitness_centre" })
+      expect(icons.map(poi => poi.props.name)).not.toContain("Ridge Fitness")
+      expect(new Set(icons.map(poi => poi.props.name))).toEqual(new Set([...shops.map(place => place.name).filter(name => name !== "Ridge Fitness"),"Alderbrook Station"]))
     })
     try assert(try get("/tiles/15/5726/12648.pbf"), (actual) => expect(actual.status).toBe(404))
   }, orDie(effect {
