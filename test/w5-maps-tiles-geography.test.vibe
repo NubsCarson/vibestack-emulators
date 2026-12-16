@@ -1,0 +1,100 @@
+// spec/index.md, "Story: Enter a simulation"
+import { expect, it } from "@effect/vitest"
+import { assert, http, readBuffer, readJson } from "./journeys.vibe"
+import { decodeTile, distanceToLine, pixel, tileOf, type TileFeature } from "./w5-maps-tiles-geography.host.ts"
+import { startProvider } from "../emulators/providers.vibe"
+
+type Json = ReturnType<typeof JSON.parse>
+const agent = { "user-agent":"ExampleMaps/1.0 (maps@example.com)" }
+
+it.live("the vector map draws Alderbrook from the streets, POIs and boundary Nominatim and GraphHopper serve, beside Lumen Bay", () => effect {
+  const tiles = try tryPromise(() => startProvider("openfreemap"))
+  const osm = try tryPromise(() => startProvider("nominatim"))
+  try ensuring(effect {
+    const get = (path: string) => http(tiles.origin + path,{ redirect:"error", headers:{ origin:"http://localhost:5173" } })
+    const nominatim = effect (path: string) => (try readJson(try http(osm.origin + "/nominatim/" + path,{ headers:agent, redirect:"error" }))) as Json
+    const tile = effect (lon: number, lat: number, z: number) => {
+      const [x,y] = try Effect.try(() => tileOf(lon,lat,z))
+      const response = try get(`/tiles/${z}/${x}/${y}.pbf`)
+      try Effect.try(() => expect(response.status).toBe(200))
+      const bytes = new Uint8Array(try readBuffer(response))
+      return try Effect.try(() => decodeTile(bytes,x,y))
+    }
+    const drawn = (features: TileFeature[], layer: string, name: string) => features.filter(feature => feature.layer === layer && feature.props.name === name)
+
+    const style = try readJson(try get("/styles/liberty"))
+    const tilejson = try readJson(try get("/planet"))
+    try Effect.try(() => {
+      expect(style.center).toEqual([-120.1,36.9])
+      expect(tilejson.center).toEqual([-120.1,36.9,13])
+      expect(style.layers.map((layer: Json) => layer.id)).toEqual(expect.arrayContaining(["highway-tertiary","place-town"]))
+      expect(tilejson.vector_layers.map((layer: Json) => layer.id)).toEqual(["water","water_name","park","transportation","building","place","poi"])
+    })
+
+    const [street] = (try nominatim("search?q=Main+Street+Alderbrook&layer=address&format=jsonv2")) as Json[]
+    const streetTile = try tile(Number(street.lon),Number(street.lat),14)
+    const mainStreet = drawn(streetTile,"transportation","Main Street")
+    try Effect.try(() => {
+      expect(street).toMatchObject({ category:"highway", type:"primary" })
+      expect(mainStreet.map(feature => feature.props.class)).toEqual(["primary","primary"])
+      expect(Math.min(...mainStreet.map(feature => distanceToLine(pixel(Number(street.lon),Number(street.lat),14),feature.parts[0]!)))).toBeLessThanOrEqual(1.5)
+      expect(drawn(streetTile,"transportation","Market Walk")[0]?.props).toMatchObject({ class:"path", subclass:"pedestrian" })
+      expect(drawn(streetTile,"transportation","Beacon Street")[0]?.props).toMatchObject({ class:"minor" })
+    })
+    try assert(drawn(try tile(-120.107,36.9045,14),"park","Fernwood Park"), (actual) => expect(actual).toHaveLength(1))
+
+    for (const [name,kind,klass] of [["Lantern Coffee","cafe","cafe"],["Alderbrook Market","supermarket","grocery"],["Pier Street Tavern","pub","beer"],["Alderbrook Station","station","railway"]]) {
+      const [place] = (try nominatim(`search?q=${encodeURIComponent(name)}&layer=poi,railway&format=jsonv2`)) as Json[]
+      const here = pixel(Number(place.lon),Number(place.lat),14)
+      const [poi] = drawn(try tile(Number(place.lon),Number(place.lat),14),"poi",name)
+      try Effect.try(() => {
+        expect(place.type).toBe(kind)
+        expect(poi?.props).toMatchObject({ class:klass, subclass:kind })
+        expect(Math.hypot(poi!.parts[0]![0]![0] - here[0],poi!.parts[0]![0]![1] - here[1])).toBeLessThanOrEqual(1)
+      })
+    }
+    const [house] = (try nominatim("search?q=303+Harbor+Avenue+Alderbrook&layer=address&format=jsonv2")) as Json[]
+    const harbor = drawn(try tile(Number(house.lon),Number(house.lat),14),"transportation","Harbor Avenue")
+    try Effect.try(() => {
+      expect(harbor[0]?.props).toMatchObject({ class:"tertiary" })
+      expect(distanceToLine(pixel(Number(house.lon),Number(house.lat),14),harbor[0]!.parts[0]!)).toBeGreaterThan(20)
+    })
+
+    const boundary = (try nominatim("lookup?osm_ids=R19000001&format=jsonv2")) as Json[]
+    const town = drawn(try tile(Number(boundary[0].lon),Number(boundary[0].lat),10),"place","Alderbrook")
+    try Effect.try(() => {
+      expect(boundary[0]).toMatchObject({ category:"boundary", addresstype:"town", name:"Alderbrook" })
+      expect(town).toHaveLength(1)
+      expect(town[0]!.props).toMatchObject({ class:"town", "name:latin":"Alderbrook" })
+      expect(Math.hypot(...[0,1].map(i => town[0]!.parts[0]![0]![i]! - pixel(Number(boundary[0].lon),Number(boundary[0].lat),10)[i]!) as [number,number])).toBeLessThanOrEqual(1)
+    })
+    try assert(drawn(try tile(-120.1,36.9,6),"place","Alderbrook"), (actual) => expect(actual).toEqual([]))
+    try assert(drawn(try tile(-120.1,36.9,12),"poi","Lantern Coffee"), (actual) => expect(actual).toEqual([]))
+
+    const routed = try http(osm.origin + "/graphhopper/route",{ method:"POST", headers:{ "content-type":"application/json" }, redirect:"error",
+      body:JSON.stringify({ points:[[-120.1080,36.8930],[-120.0920,36.9060]], profile:"car", points_encoded:false }) })
+    const [path] = ((try readJson(routed)) as Json).paths as Json[]
+    const coordinates = path.points.coordinates as [number,number][]
+    const streets: TileFeature[] = []
+    for (const key of new Set(coordinates.map(([lon,lat]) => tileOf(lon,lat,14).join("/")))) {
+      const [lon,lat] = coordinates.find(([one,two]) => tileOf(one,two,14).join("/") === key)!
+      streets.push(...(try tile(lon,lat,14)).filter(feature => feature.layer === "transportation"))
+    }
+    try Effect.try(() => {
+      expect(coordinates.length).toBeGreaterThan(2)
+      for (const [lon,lat] of coordinates) expect(Math.min(...streets.map(feature => distanceToLine(pixel(lon,lat,14),feature.parts[0]!)))).toBeLessThanOrEqual(1.5)
+      for (const step of path.instructions.filter((one: Json) => one.street_name !== "")) expect(streets.map(feature => feature.props.name)).toContain(step.street_name)
+    })
+
+    const lumen = try tile(-122.4185,37.7715,14)
+    try Effect.try(() => {
+      expect(drawn(lumen,"poi","Lumen Bay General Hospital")).toHaveLength(1)
+      expect(drawn(lumen,"place","Lumen Bay")).toHaveLength(1)
+      expect(drawn(lumen,"transportation","Main Street")).toEqual([])
+    })
+    try assert(try get("/tiles/15/5726/12648.pbf"), (actual) => expect(actual.status).toBe(404))
+  }, orDie(effect {
+    try tryPromise(() => tiles.stop())
+    try tryPromise(() => osm.stop())
+  }))
+})

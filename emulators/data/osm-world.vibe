@@ -1,0 +1,61 @@
+import type { LatLng } from "./venues.vibe";
+import { refuse } from "../environment.host.ts";
+
+type Address = Readonly<Record<string, string>>;
+
+export const fixed = (value: number) => Number(value.toFixed(7));
+export const SOUTH = 36.8925;
+export const WEST = -120.109;
+export const ALDERBROOK = { name: "Alderbrook", center: { latitude: 36.9, longitude: -120.1 } as LatLng, box: [36.8875, 36.9125, -120.1150, -120.0850] as const, population: 8400 };
+export const town: Address = { town: "Alderbrook", state: "California", "ISO3166-2-lvl4": "US-CA", postcode: "93999", country: "United States", country_code: "us" };
+const avenues = ["Harbor Avenue", "Mill Avenue", "Main Street", "Orchard Avenue", "Lantern Avenue", "Ridge Avenue"];
+const crossings = ["Copper Street", "Ash Street", "Station Road", "Beacon Street", "Pier Street", "Willow Street"];
+export const nodes: readonly LatLng[] = Array.from({ length: 36 }, (_, index) => ({ latitude: fixed(SOUTH + Math.floor(index / 6) * 0.003), longitude: fixed(WEST + (index % 6) * 0.0036) }));
+export const node = (row: number, column: number) => row * 6 + column;
+
+export interface Way { readonly id: number; readonly name: string; readonly highway: string; readonly path: readonly number[]; readonly along: "row" | "column" }
+const stretch = (name: string, highway: string, path: readonly number[], along: "row" | "column") => ({ name, highway, path, along });
+export const ways: readonly Way[] = [
+  ...avenues.flatMap((name, row) => (row === 2
+    ? [stretch(name, "primary", [0, 1, 2], "row"), stretch("Market Walk", "pedestrian", [2, 3], "row"), stretch(name, "primary", [3, 4, 5], "row")]
+    : [stretch(name, row === 0 ? "tertiary" : "residential", [0, 1, 2, 3, 4, 5], "row")]).map(way => ({ ...way, path: way.path.map(column => node(row, column)) }))),
+  ...crossings.map((name, column) => stretch(name, column === 2 ? "secondary" : "residential", [0, 1, 2, 3, 4, 5].map(row => node(row, column)), "column")),
+  stretch("Fernwood Path", "footway", [node(4, 0), node(5, 1)], "row"),
+].map((way, index) => ({ ...way, id: 9100001 + index }));
+
+export const houses = ways.filter(way => way.highway !== "pedestrian" && way.highway !== "footway").flatMap(way => way.path.slice(1).flatMap((end, index) => {
+  const [a, b] = [nodes[way.path[index]], nodes[end]];
+  const block = way.along === "row" ? end % 6 : Math.floor(end / 6);
+  return [[1 / 3, 1, 1], [1 / 3, 2, -1], [2 / 3, 3, 1], [2 / 3, 4, -1]].map(([share, unit, side]) => ({
+    road: way.name, number: String(block * 100 + unit),
+    at: { latitude: fixed(a.latitude + (b.latitude - a.latitude) * share + (way.along === "row" ? side * 0.0002 : 0)),
+      longitude: fixed(a.longitude + (b.longitude - a.longitude) * share - (way.along === "column" ? side * 0.0002 : 0)) },
+  }));
+}));
+export const houseAt = (road: string, number: string) =>
+  houses.find(house => house.road === road && house.number === number) ?? refuse("Unknown fixture address " + number + " " + road);
+
+export type Poi = readonly [name: string, key: string, value: string, road: string, number: string, hours: string, website: boolean, extra?: Address];
+export const pois: readonly Poi[] = [
+  ["Lantern Coffee", "amenity", "cafe", "Lantern Avenue", "201", "Mo-Fr 07:00-18:00; Sa,Su 08:00-16:00", true],
+  ["Copper Kettle Café", "amenity", "cafe", "Copper Street", "302", "Mo-Su 06:30-15:00", false],
+  ["Harbor Bakehouse", "shop", "bakery", "Harbor Avenue", "303", "Tu-Su 06:00-14:00", true],
+  ["Main Street Diner", "amenity", "restaurant", "Main Street", "101", "Mo-Su 07:00-21:00", true, { cuisine: "american" }],
+  ["Orchard Trattoria", "amenity", "restaurant", "Orchard Avenue", "402", "Tu-Su 17:00-22:00", true, { cuisine: "italian" }],
+  ["Station Pharmacy", "amenity", "pharmacy", "Station Road", "203", "Mo-Sa 09:00-19:00", false],
+  ["Alderbrook Public Library", "amenity", "library", "Beacon Street", "301", "Mo-Th 10:00-20:00; Fr,Sa 10:00-17:00", true],
+  ["Alderbrook Market", "shop", "supermarket", "Mill Avenue", "404", "Mo-Su 07:00-22:00", true],
+  ["Beacon Books", "shop", "books", "Beacon Street", "104", "Mo-Sa 10:00-19:00; Su 11:00-17:00", true],
+  ["Mill Avenue Fuel", "amenity", "fuel", "Mill Avenue", "102", "24/7", false],
+  ["Ridge Fitness", "leisure", "fitness_centre", "Ridge Avenue", "302", "Mo-Fr 05:00-22:00; Sa,Su 07:00-20:00", true],
+  ["Alderbrook Inn", "tourism", "hotel", "Main Street", "403", "", true],
+  ["Alderbrook History Museum", "tourism", "museum", "Pier Street", "201", "We-Su 10:00-17:00", true],
+  ["Pier Street Tavern", "amenity", "pub", "Pier Street", "404", "Mo-Su 16:00-01:00", false],
+  ["Alderbrook Credit Union", "amenity", "bank", "Station Road", "401", "Mo-Fr 09:00-17:00", true],
+  ["Alderbrook Clinic", "amenity", "clinic", "Willow Street", "202", "Mo-Fr 08:00-18:00", true],
+];
+export const poiAt = (poi: Poi) => houseAt(poi[3], poi[4]).at;
+
+export const station = { name: "Alderbrook Station", id: 9300101, at: nodes[node(0, 2)] };
+export const park = { name: "Fernwood Park", id: 9100101, at: { latitude: fixed(SOUTH + 0.0135), longitude: fixed(WEST + 0.0018) } as LatLng,
+  outline: [nodes[node(4, 0)], nodes[node(4, 1)], nodes[node(5, 1)], nodes[node(5, 0)]] };

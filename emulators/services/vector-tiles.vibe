@@ -1,6 +1,8 @@
 import type { ServerResponse } from "node:http";
 import { createPngFixture, sendBytes, sendJson, type EmulatorOptions, type ParsedRequest, type RunningEmulator } from "vibestack/emulate";
 import { createFixtureServer } from "../data/fixture-server.vibe";
+import { ALDERBROOK, park, poiAt, pois, station, nodes, ways } from "../data/osm-world.vibe";
+import type { LatLng } from "../data/venues.vibe";
 import { isLoopbackHost } from "./shared.vibe";
 import { decodeComponent, toBuffer, utf8 } from "./vector-tiles.host.ts";
 
@@ -18,11 +20,33 @@ type Feature = { readonly layer: string; readonly type: 1 | 2 | 3; readonly minz
 
 const EXTENT = 4096;
 const MAXZOOM = 14;
-const CENTER: Point = [-122.42, 37.77];
+const LUMEN_BAY: Point = [-122.42, 37.77];
+const CENTER: Point = [ALDERBROOK.center.longitude, ALDERBROOK.center.latitude];
 const FONTS = ["Noto Sans Regular", "Noto Sans Bold", "Noto Sans Italic"];
 const ICONS = ["hospital_11", "pharmacy_11", "bus_11", "park_11", "town_hall_11"];
-const at = (dx: number, dy: number): Point => [CENTER[0] + dx, CENTER[1] + dy];
+const at = (dx: number, dy: number): Point => [LUMEN_BAY[0] + dx, LUMEN_BAY[1] + dy];
+const lonLat = (point: LatLng): Point => [point.longitude, point.latitude];
 const box = (x0: number, y0: number, x1: number, y1: number): Point[] => [at(x0, y0), at(x1, y0), at(x1, y1), at(x0, y1)];
+
+const ROADS: Readonly<Record<string, { readonly class: string; readonly subclass?: string; readonly minzoom: number }>> = {
+  primary: { class: "primary", minzoom: 7 }, secondary: { class: "secondary", minzoom: 9 }, tertiary: { class: "tertiary", minzoom: 11 },
+  residential: { class: "minor", minzoom: 12 }, pedestrian: { class: "path", subclass: "pedestrian", minzoom: 14 }, footway: { class: "path", subclass: "footway", minzoom: 14 },
+};
+const POI_CLASSES: Readonly<Record<string, string>> = { supermarket: "grocery", books: "library", hotel: "lodging", pub: "beer", clinic: "hospital", station: "railway" };
+const named = (name: string) => ({ name, "name:latin": name, name_en: name });
+
+const ALDERBROOK_FEATURES: readonly Feature[] = [
+  { layer: "park", type: 3, minzoom: 10, parts: [park.outline.map(lonLat)], props: { class: "park", name: park.name } },
+  ...ways.flatMap((way): Feature[] => {
+    const road = ROADS[way.highway];
+    return road === undefined ? [] : [{ layer: "transportation", type: 2, minzoom: road.minzoom, parts: [way.path.map(index => lonLat(nodes[index]))],
+      props: { class: road.class, ...(road.subclass === undefined ? {} : { subclass: road.subclass }), name: way.name } }];
+  }),
+  { layer: "place", type: 1, minzoom: 7, parts: [[CENTER]], props: { class: "town", ...named(ALDERBROOK.name), rank: 10 } },
+  { layer: "poi", type: 1, minzoom: 12, parts: [[lonLat(station.at)]], props: { class: "railway", subclass: "station", name: station.name, rank: 1 } },
+  ...pois.map((poi, index): Feature => ({ layer: "poi", type: 1, minzoom: 14, parts: [[lonLat(poiAt(poi))]],
+    props: { class: POI_CLASSES[poi[2]] ?? poi[2], subclass: poi[2], name: poi[0], rank: index + 2 } })),
+];
 
 const FEATURES: readonly Feature[] = [
   { layer: "water", type: 3, minzoom: 0, parts: [box(0.02, -0.04, 0.06, 0.04)], props: { class: "ocean" } },
@@ -46,6 +70,7 @@ const FEATURES: readonly Feature[] = [
   { layer: "place", type: 1, minzoom: 10, parts: [[at(0.012, -0.014)]], props: { class: "suburb", name: "Kestrel Heights", "name:latin": "Kestrel Heights", name_en: "Kestrel Heights", rank: 11 } },
   { layer: "poi", type: 1, minzoom: 13, parts: [[at(0.006, 0.009)]], props: { class: "hospital", subclass: "hospital", name: "Lumen Bay General Hospital", rank: 1 } },
   { layer: "poi", type: 1, minzoom: 14, parts: [[at(-0.009, 0.009)]], props: { class: "pharmacy", subclass: "pharmacy", name: "Cedar Hollow Pharmacy", rank: 5 } },
+  ...ALDERBROOK_FEATURES,
 ];
 
 const LAYERS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
@@ -255,12 +280,14 @@ function style(name: keyof typeof PALETTES, origin: string) {
       { id: "building", type: "fill", source: "openmaptiles", "source-layer": "building", minzoom: 13, paint: { "fill-color": c.building, "fill-outline-color": "#cfc8c1" } },
       { id: "highway-path", type: "line", source: "openmaptiles", "source-layer": "transportation", filter: ["==", ["get", "class"], "path"], paint: { "line-color": "#cba", "line-dasharray": [1.5, 0.75], "line-width": 1 } },
       { id: "highway-minor", type: "line", source: "openmaptiles", "source-layer": "transportation", filter: ["==", ["get", "class"], "minor"], paint: { "line-color": c.minor, "line-width": ["interpolate", ["linear"], ["zoom"], 12, 0.5, 14, 4] } },
+      { id: "highway-tertiary", type: "line", source: "openmaptiles", "source-layer": "transportation", filter: ["==", ["get", "class"], "tertiary"], paint: { "line-color": c.minor, "line-width": ["interpolate", ["linear"], ["zoom"], 11, 1, 14, 5] } },
       { id: "highway-secondary", type: "line", source: "openmaptiles", "source-layer": "transportation", filter: ["==", ["get", "class"], "secondary"], paint: { "line-color": c.primary, "line-width": ["interpolate", ["linear"], ["zoom"], 9, 1, 14, 6] } },
       { id: "highway-primary", type: "line", source: "openmaptiles", "source-layer": "transportation", filter: ["==", ["get", "class"], "primary"], paint: { "line-color": c.primary, "line-width": ["interpolate", ["linear"], ["zoom"], 7, 1, 14, 8] } },
       label("highway-name", "transportation", "Noto Sans Regular", 11, { minzoom: 13, layout: { "symbol-placement": "line" } }),
       label("water-name", "water_name", "Noto Sans Italic", 13),
       label("poi", "poi", "Noto Sans Regular", 11, { layout: { "icon-image": ["concat", ["get", "class"], "_11"], "text-offset": [0, 1.2], "text-anchor": "top" } }),
       label("place-suburb", "place", "Noto Sans Regular", 12, { filter: ["==", ["get", "class"], "suburb"] }),
+      label("place-town", "place", "Noto Sans Regular", 14, { filter: ["in", ["get", "class"], ["literal", ["town", "village"]]] }),
       label("place-city", "place", "Noto Sans Bold", 16, { filter: ["==", ["get", "class"], "city"] }),
     ],
   };
