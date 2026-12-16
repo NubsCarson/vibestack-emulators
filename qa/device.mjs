@@ -4,7 +4,7 @@ import { createHash, X509Certificate } from "node:crypto"
 import { mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { startTwins } from "../src/server.vibe"
+import "vibelang/register"
 
 function issue(directory) {
   const openssl = (...args) => execFileSync("openssl",args,{cwd:directory,stdio:["ignore","pipe","pipe"]})
@@ -26,6 +26,7 @@ function issue(directory) {
 }
 
 export async function startDeviceTwins(port = 4479) {
+  const { startTwins } = await import("../src/server.vibe")
   if (!Number.isInteger(port) || port < 0 || port > 65535 || port === 443)
     throw new Error("Choose a local HTTPS port other than 443, or use 0 to select one.")
   const directory = mkdtempSync(join(tmpdir(),"vibestack-device-"))

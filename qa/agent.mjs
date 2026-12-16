@@ -25,6 +25,13 @@ async function check(site, run, phase, query = "") {
 
 export const resultActionVersion = 1;
 
+// spec/index.md, "Story: Enter a simulation / Only this machine reaches a site, by a loopback name or a hostname the catalog lists"
+export async function startWebsiteTwins({ port = 0 } = {}) {
+  if (!Number.isInteger(port) || port < 0 || port > 65535) throw new RangeError("Expected a local port");
+  const { startTwins } = await import("../src/server.vibe");
+  return startTwins({ port });
+}
+
 // spec/index.md, "Story: Find and select"
 // spec/index.md, "Story: Exchange messages"
 async function inspectResult(exerciseResult, task, site, run, active, previous) {

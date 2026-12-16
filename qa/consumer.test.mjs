@@ -6,9 +6,38 @@ import { discoverWebsiteTwins as discoverFromVibestack } from "vibestack/emulate
 import { createServer } from "node:http";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { tmpdir } from "node:os";
 import { expect, test } from "vitest";
 import { startTwins } from "../src/server.vibe";
 import { discoverWebsiteTwins, websiteCommand } from "./consumer.mjs";
+
+// spec/index.md, "Story: Enter a simulation"
+test("a plain Node app can request a task from an embedded checkout without a loader flag",async () => {
+  const entry = new URL("./agent.mjs",import.meta.url).href;
+  const client = new URL("./consumer.mjs",import.meta.url).href;
+  const frame = new URL("./frame.mjs",import.meta.url).href;
+  const device = new URL("./device.mjs",import.meta.url).href;
+  const { stdout } = await promisify(execFile)(process.execPath, ["--input-type=module","-e",[
+    "const [entry,client,frame,device] = process.argv.slice(1)",
+    "const [{ startWebsiteTwins }] = await Promise.all([import(entry),import(device)])",
+    "const assert = await import('node:assert/strict')",
+    "await assert.rejects(startWebsiteTwins({port:'bad'}), RangeError)",
+    "const isolated = await startWebsiteTwins()",
+    "try {",
+    "  const response = await fetch(isolated.origin + '/api/tasks?run=outside')",
+    "  assert.equal(response.status,200)",
+    "  assert.equal((await response.json()).tasks.length,17)",
+    "} finally { await isolated.close() }",
+    "const { startFrameTwins } = await import(frame)",
+    "const { websiteCommand } = await import(client)",
+    "const server = await startFrameTwins('http://127.0.0.1:5196','import_test')",
+    "try {",
+    "  const result = await websiteCommand({baseUrl:server.origin,run:'import_test',sites:['gmail'],tasks:true})",
+    "  process.stdout.write(JSON.stringify(result.data.tasks))",
+    "} finally { await server.close() }"
+  ].join("\n"),entry,client,frame,device],{cwd:tmpdir(),env:{...process.env,NODE_OPTIONS:""}});
+  expect(JSON.parse(stdout)).toMatchObject([{id:"gmail",prompt:expect.stringContaining("Observatory open night")}]);
+},180000);
 
 // spec/index.md, "Story: Enter a simulation"
 test("a consumer can hand the same scoped website and API to a browser agent", async () => {
