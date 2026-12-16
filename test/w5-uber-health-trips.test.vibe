@@ -1,6 +1,6 @@
 // spec/index.md, "Story: Enter a simulation"
 import { expect, it } from "@effect/vitest"
-import { assert, http, parse, readText } from "./journeys.vibe"
+import { assert, http, listen, parse, readText } from "./journeys.vibe"
 import { startProvider } from "../emulators/providers.vibe"
 
 type Json = ReturnType<typeof JSON.parse>
@@ -11,6 +11,8 @@ const query = "?pickup_latitude=37.7749&pickup_longitude=-122.4194&dropoff_latit
 const pickup = { latitude:37.7749, longitude:-122.4194 }
 const dropoff = { latitude:37.7936, longitude:-122.3965 }
 const ids = (actual: { json: Json }) => actual.json.trips.map((trip: Json) => trip.request_id)
+const refused = { code:"invalid_request_parameters", message:"The driver was unable to change to this state. Try a different state" }
+const unaccepted = { code:"entity_not_found", message:"The driver was unable to accept. Try again or set driver location closer to pickup" }
 
 function client(origin: string, ns: string) {
   return effect (path: string, { method, body, headers = {} }: { method?: string, body?: unknown, headers?: Record<string,string> } = {}) => {
@@ -59,6 +61,7 @@ it.live("Uber Health lists trips by ACTIVE or PAST status, pages with an opaque 
   })
   const one = try api("/v1/health/trips?limit=1")
   try Effect.try(() => expect([ids(one),typeof one.json.next_key,one.json.next_key.length > 0]).toEqual([[later],"string",true]))
+  try assert(try api("/v1/health/trips?limit=1&start_key="), (actual) => expect(actual).toEqual({ status:200, json:one.json }))
   const two = try api("/v1/health/trips?limit=1&start_key=" + encodeURIComponent(one.json.next_key))
   try Effect.try(() => expect(ids(two)).toEqual([third]))
   const three = try api("/v1/health/trips?limit=1&start_key=" + encodeURIComponent(two.json.next_key))
@@ -108,8 +111,9 @@ it.live("Uber Health sandbox runs last eight hours, tie fares and trips to the r
   const header = { "x-uber-sandbox-runuuid":runId }
   try assert(try api("/v1/health/trips/estimates" + query,{ headers:{ "x-uber-sandbox-runuuid":"4c11a40a-950a-4486-baf4-59858300190b" } }), (actual) => expect(actual).toMatchObject({ status:404, json:{ message:"RunID is not valid" } }))
   const sandboxed = try api("/v1/health/trips/estimates" + query,{ headers:header })
-  try Effect.try(() => expect(sandboxed.json.product_estimates.map((e: Json) => e.estimate_info.no_cars_available)).toEqual([false,true,true,true]))
-  try Effect.try(() => expect(estimate.json.product_estimates[0].estimate_info).not.toHaveProperty("no_cars_available"))
+  try Effect.try(() => expect(sandboxed.json.product_estimates.map((e: Json) => ["no_cars_available" in e.estimate_info,e.estimate_info.no_cars_available,e.estimate_info.pickup_estimate]))
+    .toEqual([[false,undefined,4],[true,true,null],[true,true,null],[true,true,null]]))
+  try Effect.try(() => expect(estimate.json.product_estimates.map((e: Json) => "no_cars_available" in e.estimate_info)).toEqual([false,false,false,false]))
   const ride = { guest:{ first_name:"Avery", phone_number:"+15555550123" }, pickup, dropoff, product_id:uberX }
   try assert(try api("/v1/health/trips",{ body:{ ...ride, fare_id:estimate.json.product_estimates[0].estimate_info.fare.fare_id }, headers:header }), (actual) => expect(actual)
     .toMatchObject({ status:400, json:{ fields:{ fare_id:"Unknown fare for this product" } } }))
@@ -120,7 +124,7 @@ it.live("Uber Health sandbox runs last eight hours, tie fares and trips to the r
   const trip: string = tied.json.request_id
 
   const drive = (driver_state: string, driver_id = "actor_driver0") => api("/v1/health/sandbox/driver-state",{ body:{ run_id:runId, driver_id, driver_state } })
-  try assert(try drive("ARRIVED"), (actual) => expect(actual).toMatchObject({ status:400, json:{ code:"invalid_request_parameters" } }))
+  try assert(try drive("ARRIVED"), (actual) => expect(actual).toEqual({ status:400, json:refused }))
   try assert(try drive("TELEPORT"), (actual) => expect(actual).toMatchObject({ status:400, json:{ fields:{ driver_state:expect.any(String) } } }))
   try assert(try drive("ACCEPT","actor_driver9"), (actual) => expect(actual).toMatchObject({ status:404, json:{ code:"entity_not_found" } }))
   try assert(try drive("ACCEPT"), (actual) => expect(actual.status).toBe(200))
@@ -132,13 +136,22 @@ it.live("Uber Health sandbox runs last eight hours, tie fares and trips to the r
     try assert(try drive(step), (actual) => expect(actual.status).toBe(200))
     try assert(try api("/v1/health/trips/" + trip), (actual) => expect(actual.json.status).toBe(status))
   }
-  try assert(try drive("ACCEPT"), (actual) => expect(actual).toMatchObject({ status:404, json:{ code:"entity_not_found" } }))
+  try assert(try drive("ACCEPT"), (actual) => expect(actual).toEqual({ status:404, json:unaccepted }))
   try assert(try api("/v1/health/trips/" + outside), (actual) => expect(actual.json.status).toBe("processing"))
 
   try assert(try drive("GO_OFFLINE"), (actual) => expect(actual.status).toBe(200))
   try assert(try api("/v1/health/trips/estimates" + query,{ headers:header }), (actual) => expect(actual.json.product_estimates[0].estimate_info.no_cars_available).toBe(true))
-  try assert(try drive("GO_ONLINE"), (actual) => expect(actual.status).toBe(200))
+  const locate = (driver_location: unknown) => api("/v1/health/sandbox/driver-state",{ body:{ run_id:runId, driver_id:"actor_driver0", driver_state:"GO_ONLINE", driver_location } })
+  try assert(try locate("garbage"), (actual) => expect(actual).toMatchObject({ status:400, json:{ code:"invalid_request_parameters", fields:{ driver_location:"Must be an object" } } }))
+  try assert(try locate({ latitude:91, longitude:0 }), (actual) => expect(actual).toMatchObject({ status:400, json:{ fields:{ "driver_location.latitude":expect.any(String) } } }))
+  try assert(try api("/v1/health/trips/estimates" + query,{ headers:header }), (actual) => expect(actual.json.product_estimates[0].estimate_info.no_cars_available).toBe(true))
+  try assert(try locate({ latitude:37.8044, longitude:-122.2712 }), (actual) => expect(actual).toEqual({ status:200, json:{} }))
+  try assert(try api("/v1/health/trips/estimates" + query,{ headers:header }), (actual) => expect(actual.json.product_estimates[0].estimate_info.no_cars_available).toBe(true))
   const canceled = (try api("/v1/health/trips",{ body:ride, headers:header })).json.request_id
+  try assert(try drive("ACCEPT"), (actual) => expect(actual).toEqual({ status:404, json:unaccepted }))
+  try assert(try api("/v1/health/trips/" + String(canceled)), (actual) => expect(actual.json).toMatchObject({ status:"processing", driver:null }))
+  try assert(try locate({ latitude:37.7760, longitude:-122.4180 }), (actual) => expect(actual.status).toBe(200))
+  try assert(try api("/v1/health/trips/estimates" + query,{ headers:header }), (actual) => expect(actual.json.product_estimates[0].estimate_info).not.toHaveProperty("no_cars_available"))
   try assert(try drive("ACCEPT"), (actual) => expect(actual.status).toBe(200))
   try assert(try drive("CANCEL"), (actual) => expect(actual.status).toBe(200))
   try assert(try api("/v1/health/trips/" + String(canceled)), (actual) => expect(actual.json).toMatchObject({ status:"driver_canceled" }))
@@ -146,7 +159,7 @@ it.live("Uber Health sandbox runs last eight hours, tie fares and trips to the r
 
   const idle = (try api("/v1/health/trips",{ body:ride, headers:header })).json.request_id
   try assert(try control("/__control/clock",{ advance_seconds:301 }), (actual) => expect(actual.status).toBe(200))
-  try assert(try drive("ACCEPT"), (actual) => expect(actual).toMatchObject({ status:404, json:{ code:"entity_not_found" } }))
+  try assert(try drive("ACCEPT"), (actual) => expect(actual).toEqual({ status:404, json:unaccepted }))
   try assert(try drive("GO_ONLINE"), (actual) => expect(actual.status).toBe(200))
   try assert(try drive("ACCEPT"), (actual) => expect(actual.status).toBe(200))
   try assert(try api("/v1/health/trips/" + String(idle)), (actual) => expect(actual.json.status).toBe("accepted"))
@@ -157,4 +170,58 @@ it.live("Uber Health sandbox runs last eight hours, tie fares and trips to the r
   try assert(try api("/v1/health/trips",{ body:ride, headers:header }), (actual) => expect(actual.status).toBe(404))
   try assert(try drive("ARRIVED"), (actual) => expect(actual).toMatchObject({ status:404, json:{ message:"RunID is not valid" } }))
   try assert(try api("/v1/health/sandbox/run",{ body:runBody }), (actual) => expect(actual.status).toBe(200))
+}))
+
+it.live("Uber Health lets a sandbox driver accept one trip while the accept webhook is still in flight, and moves that trip on", () => run(effect (provider) => {
+  const { call, api } = try session(provider, "race")
+  const sink = try listen(() => undefined)
+  const uberX: string = (try api("/v1/health/trips/estimates" + query)).json.product_estimates[0].product.product_id
+  const runId: string = (try api("/v1/health/sandbox/run",{ body:{ driver_locations:[{}], pickup_location:pickup, dropoff_location:dropoff, parent_product_type_id:uberX } })).json.run_id
+  const ride = { guest:{ first_name:"Avery", phone_number:"+15555550123" }, pickup, dropoff, product_id:uberX }
+  const header = { "x-uber-sandbox-runuuid":runId }
+  const first: string = (try api("/v1/health/trips",{ body:ride, headers:header })).json.request_id
+  const second: string = (try api("/v1/health/trips",{ body:ride, headers:header })).json.request_id
+  try assert(try call("/__control/webhook",{ body:{ url:sink.url("/held") } }), (actual) => expect(actual.status).toBe(200))
+  const drive = (driver_state: string) => api("/v1/health/sandbox/driver-state",{ body:{ run_id:runId, driver_id:"actor_driver0", driver_state } })
+
+  const accepting = fork drive("ACCEPT")
+  try sink.until(() => sink.hits.length >= 1)
+  const [again, arrived] = try.all [drive("ACCEPT"), drive("ARRIVED")]
+  try assert(join accepting, (actual) => expect(actual).toEqual({ status:200, json:{} }))
+  try Effect.try(() => {
+    expect(again).toEqual({ status:404, json:unaccepted })
+    expect(arrived).toEqual({ status:200, json:{} })
+  })
+  try assert(try api("/v1/health/trips/" + first), (actual) => expect(actual.json).toMatchObject({ status:"arriving", driver:{ name:expect.any(String) } }))
+  try assert(try api("/v1/health/trips/" + second), (actual) => expect(actual.json).toMatchObject({ status:"processing", driver:null }))
+  try assert(try call("/__control/webhook",{ body:{ url:null } }), (actual) => expect(actual.status).toBe(200))
+  for (const [step, status] of [["BEGIN_TRIP","in_progress"],["DROPOFF","completed"]]) {
+    try assert(try drive(step), (actual) => expect(actual.status).toBe(200))
+    try assert(try api("/v1/health/trips/" + first), (actual) => expect(actual.json.status).toBe(status))
+  }
+  try assert(try drive("ACCEPT"), (actual) => expect(actual.status).toBe(200))
+  try assert(try api("/v1/health/trips/" + second), (actual) => expect(actual.json.status).toBe("accepted"))
+}), 30_000)
+
+it.live("Uber Health auto-accepts the first trip of a run that sets auto_accept_trip one minute after it is created, and only that trip", () => run(effect (provider) => {
+  const { call, api } = try session(provider, "auto")
+  const uberX: string = (try api("/v1/health/trips/estimates" + query)).json.product_estimates[0].product.product_id
+  const runBody = { driver_locations:[{},{}], pickup_location:pickup, dropoff_location:dropoff, parent_product_type_id:uberX }
+  const auto: string = (try api("/v1/health/sandbox/run",{ body:{ ...runBody, preferences:{ auto_accept_trip:true } } })).json.run_id
+  const manual: string = (try api("/v1/health/sandbox/run",{ body:runBody })).json.run_id
+  const ride = { guest:{ first_name:"Avery", phone_number:"+15555550123" }, pickup, dropoff, product_id:uberX }
+  const create = (runId: string) => effect { return String((try api("/v1/health/trips",{ body:ride, headers:{ "x-uber-sandbox-runuuid":runId } })).json.request_id) }
+  const first = try create(auto)
+  const second = try create(auto)
+  const untouched = try create(manual)
+  const status = (id: string) => effect { return (try api("/v1/health/trips/" + id)).json.status }
+  try assert(try call("/__control/clock",{ body:{ advance_seconds:59 } }), (actual) => expect(actual.status).toBe(200))
+  try assert(try status(first), (actual) => expect(actual).toBe("processing"))
+  try assert(try call("/__control/clock",{ body:{ advance_seconds:1 } }), (actual) => expect(actual.status).toBe(200))
+  try assert(try api("/v1/health/trips/" + first), (actual) => expect(actual.json).toMatchObject({ status:"accepted", driver:{ name:expect.any(String) } }))
+  try assert(try call("/__control/clock",{ body:{ advance_seconds:120 } }), (actual) => expect(actual.status).toBe(200))
+  try assert(try api("/v1/health/trips?limit=50"), (actual) => expect(actual.json.trips.map((trip: Json) => [trip.request_id,trip.status]))
+    .toEqual([[untouched,"processing"],[second,"processing"],[first,"accepted"]]))
+  try assert(try api("/v1/health/sandbox/driver-state",{ body:{ run_id:auto, driver_id:"actor_driver0", driver_state:"ARRIVED" } }), (actual) => expect(actual).toEqual({ status:200, json:{} }))
+  try assert(try status(first), (actual) => expect(actual).toBe("arriving"))
 }))

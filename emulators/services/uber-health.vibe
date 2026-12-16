@@ -37,6 +37,7 @@ interface SandboxDriver {
   online: boolean;
   active_at: number;
   request_id: string | null;
+  location: Place | null;
 }
 
 interface SandboxRun {
@@ -44,7 +45,7 @@ interface SandboxRun {
   readonly product_id: string;
   readonly valid: boolean;
   readonly expires_at: number;
-  readonly auto_accept_trip: boolean;
+  auto_accept_trip: boolean;
   readonly drivers: Record<string, SandboxDriver>;
 }
 
@@ -104,6 +105,8 @@ const PRODUCTS = [
 const PHONES = ["+15555550141", "+15555550142", "+15555550143"];
 const RUN_SECONDS = 8 * 3600;
 const DRIVER_IDLE_SECONDS = 5 * 60;
+const AUTO_ACCEPT_SECONDS = 60;
+const PICKUP_RADIUS_MILES = 5;
 const MAX_RUNS = 50;
 const MAX_RUN_DRIVERS = 10;
 const DRIVER_STATES = ["GO_ONLINE", "GO_OFFLINE", "ACCEPT", "ARRIVED", "BEGIN_TRIP", "DROPOFF", "CANCEL"] as const;
@@ -165,6 +168,7 @@ function estimates(res: ServerResponse, state: UberHealthState, pickup: Place, d
   const issued = now(state);
   const product_estimates = PRODUCTS.map((entry) => {
     const { value, duration, display } = quote(entry, distance);
+    const noCars = run !== null && (entry.product.product_id !== run.product_id || !Object.values(run.drivers).some((driver) => available(state, driver, pickup)));
     state.seq += 1;
     const fare: Fare = { fare_id: digest(`${entry.product.product_id}:${String(state.seq)}:${String(issued)}`).slice(0, 32),
       product_id: entry.product.product_id, value, currency_code: "USD", display, expires_at: issued + 120, ...(run ? { run_id: run.run_id } : {}) };
@@ -173,9 +177,9 @@ function estimates(res: ServerResponse, state: UberHealthState, pickup: Place, d
       product: entry.product,
       estimate_info: {
         fare: { fare_id: fare.fare_id, value, currency_code: "USD", display, expires_at: fare.expires_at },
-        pickup_estimate: pickupTime === undefined ? entry.eta : null,
+        pickup_estimate: pickupTime === undefined && !noCars ? entry.eta : null,
         trip: { distance_estimate: Math.round(distance * 100) / 100, distance_unit: "mile", duration_estimate: duration },
-        ...(run ? { no_cars_available: entry.product.product_id !== run.product_id || !Object.values(run.drivers).some((driver) => idle(state, driver)) } : {}),
+        ...(noCars ? { no_cars_available: true } : {}),
       },
       fulfillment_indicator: entry.product.product_group === "wav" ? "YELLOW" : "GREEN",
     };
@@ -227,11 +231,37 @@ function activeTrip(state: UberHealthState, driver: SandboxDriver): Trip | undef
   return trip && !terminal.includes(trip.status) ? trip : undefined;
 }
 
-function online(state: UberHealthState, driver: SandboxDriver): boolean {
-  return driver.online && (activeTrip(state, driver) !== undefined || now(state) - driver.active_at < DRIVER_IDLE_SECONDS);
+function online(state: UberHealthState, driver: SandboxDriver, at = now(state)): boolean {
+  return driver.online && (activeTrip(state, driver) !== undefined || at - driver.active_at < DRIVER_IDLE_SECONDS);
 }
 
-const idle = (state: UberHealthState, driver: SandboxDriver) => online(state, driver) && !activeTrip(state, driver);
+const idle = (state: UberHealthState, driver: SandboxDriver, at = now(state)) => online(state, driver, at) && !activeTrip(state, driver);
+
+const near = (location: Place | null, pickup: Place) => location === null || miles(location, pickup) <= PICKUP_RADIUS_MILES;
+
+const available = (state: UberHealthState, driver: SandboxDriver, pickup: Place, at = now(state)) => idle(state, driver, at) && near(driver.location, pickup);
+
+const offer = (state: UberHealthState, run: SandboxRun, accepts: (trip: Trip) => boolean) => Object.values(state.trips).find((trip) =>
+  state.tripRuns[trip.request_id] === run.run_id && trip.status === "processing" && trip.product.product_id === run.product_id && accepts(trip));
+
+function take(state: UberHealthState, driver: SandboxDriver, trip: Trip, location: Place | null) {
+  driver.request_id = trip.request_id;
+  driver.location = location;
+  driver.active_at = now(state);
+}
+
+async function autoAccept(state: UberHealthState, origin: string) {
+  const due = (trip: Trip) => now(state) - trip.request_time >= AUTO_ACCEPT_SECONDS;
+  for (const run of Object.values(state.runs)) {
+    if (!run.auto_accept_trip || !liveRun(state, run.run_id)) continue;
+    const trip = offer(state, run, due);
+    const driver = trip && Object.values(run.drivers).find((candidate) => available(state, candidate, trip.pickup, trip.request_time + AUTO_ACCEPT_SECONDS));
+    if (!trip || !driver) continue;
+    run.auto_accept_trip = false;
+    take(state, driver, trip, driver.location);
+    await move(state, origin, trip, "accepted");
+  }
+}
 
 function readLocation(raw: unknown, field: string, fields: Fields): Place | undefined {
   const rec = asRecord(raw);
@@ -263,9 +293,9 @@ function createRun(req: ParsedRequest, res: ServerResponse, state: UberHealthSta
   if (Object.keys(state.runs).length >= MAX_RUNS) return fail(res, 429, "rate_limited", "Too many sandbox runs are active. Reuse a run_id or wait for one to expire.");
   const run_id = uuid();
   const valid = PRODUCTS.some((entry) => entry.product.product_id === productId) && miles(pickup, dropoff) <= 100 &&
-    located.every((place) => place === undefined || miles(place, pickup) <= 5);
+    located.every((place) => near(place ?? null, pickup));
   state.runs[run_id] = { run_id, product_id: productId, valid, expires_at: at + RUN_SECONDS, auto_accept_trip: preferences?.auto_accept_trip === true,
-    drivers: Object.fromEntries(located.map((_, index) => [`actor_driver${String(index)}`, { online: true, active_at: at, request_id: null }])) };
+    drivers: Object.fromEntries(located.map((place, index) => [`actor_driver${String(index)}`, { online: true, active_at: at, request_id: null, location: place ?? null }])) };
   sendJson(res, 200, { run_id });
 }
 
@@ -285,29 +315,31 @@ async function driverState(req: ParsedRequest, res: ServerResponse, state: UberH
   if (!runId) fields.run_id = "Required";
   if (!driverId) fields.driver_id = "Required";
   if (!wanted) fields.driver_state = `Must be one of ${DRIVER_STATES.join(", ")}`;
-  if (!runId || !driverId || !wanted) return badParameters(res, "Invalid driver state request.", fields);
+  const moved = body.driver_location === undefined ? undefined : readLocation(body.driver_location, "driver_location", fields);
+  if (!runId || !driverId || !wanted || Object.keys(fields).length > 0) return badParameters(res, "Invalid driver state request.", fields);
   const run = liveRun(state, runId);
   if (!run) return badRun(res);
   const driver = Object.hasOwn(run.drivers, driverId) ? run.drivers[driverId] : undefined;
   if (!driver) return fail(res, 404, "entity_not_found", `Driver ${driverId} is not part of run ${runId}.`);
   const current = activeTrip(state, driver);
-  const refuse = () => badParameters(res, `Driver ${driverId} could not change to state ${wanted}. Try a different state.`);
+  const location = moved ?? driver.location;
+  const refuse = () => badParameters(res, "The driver was unable to change to this state. Try a different state");
   if (wanted === "GO_ONLINE" || wanted === "GO_OFFLINE") {
     if (current && wanted === "GO_OFFLINE") return refuse();
     driver.online = wanted === "GO_ONLINE";
+    [driver.location, driver.active_at] = [location, now(state)];
   } else if (wanted === "ACCEPT") {
-    const offered = idle(state, driver) ? Object.values(state.trips).find((trip) =>
-      state.tripRuns[trip.request_id] === run.run_id && trip.status === "processing" && trip.product.product_id === run.product_id) : undefined;
-    if (!offered) return fail(res, 404, "entity_not_found", `Driver ${driverId} could not accept a trip. Retry, or move the driver closer to the pickup.`);
+    const offered = idle(state, driver) ? offer(state, run, (trip) => near(location, trip.pickup)) : undefined;
+    if (!offered) return fail(res, 404, "entity_not_found", "The driver was unable to accept. Try again or set driver location closer to pickup");
+    take(state, driver, offered, location);
     await move(state, origin, offered, "accepted");
-    driver.request_id = offered.request_id;
   } else {
     const step = wanted === "CANCEL" ? (current?.status === "accepted" || current?.status === "arriving" ? "driver_canceled" : undefined)
       : DRIVER_MOVES[wanted]?.[0] === current?.status ? DRIVER_MOVES[wanted]?.[1] : undefined;
     if (!current || !step) return refuse();
+    [driver.location, driver.active_at] = [location, now(state)];
     await move(state, origin, current, step);
   }
-  driver.active_at = now(state);
   sendJson(res, 200, {});
 }
 
@@ -416,7 +448,7 @@ function listTrips(req: ParsedRequest, res: ServerResponse, state: UberHealthSta
   if (status !== "ACTIVE" && status !== "PAST") fields.trip_status = "Must be ACTIVE or PAST";
   const editable = q.include_editable_fields;
   if (editable !== undefined && editable !== "true" && editable !== "false") fields.include_editable_fields = "Must be true or false";
-  const before = q.start_key === undefined ? Number.MAX_SAFE_INTEGER
+  const before = q.start_key === undefined || q.start_key === "" ? Number.MAX_SAFE_INTEGER
     : Number(/^trips:(\d{1,15})$/.exec(q.start_key.length > 64 ? "" : utf8Text.decode(decodeBase64(q.start_key, "base64url")))?.[1] ?? Number.NaN);
   if (Number.isNaN(before)) fields.start_key = "Must be a next_key from a previous response";
   if (Object.keys(fields).length > 0 || limit === undefined) return invalid(res, fields);
@@ -491,6 +523,7 @@ export async function createUberHealthEmulator(options: EmulatorOptions = {}): P
       if (!req.pathname.startsWith("/v1/health/")) return fail(res, 404, "not_found", "Resource not found.");
       if (req.headers.authorization === undefined) return fail(res, 401, "unauthorized", "No authentication provided.");
       if (!authorized(req, state)) return fail(res, 401, "unauthorized", "Invalid OAuth 2.0 credentials provided.");
+      await autoAccept(state, origin);
       if (req.pathname === "/v1/health/trips/estimates" && (req.method === "GET" || req.method === "POST")) {
         const body = req.method === "GET" ? undefined : asRecord(req.body);
         const q = req.query;
