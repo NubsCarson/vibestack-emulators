@@ -1,9 +1,10 @@
 // spec/index.md, "Story: Enter a simulation"
 import { expect, it } from "@effect/vitest"
 import { assert, http, parse, readText } from "./journeys.vibe"
-import { keyPair, publicKey, toBytes, toText, verified } from "./journeys.host.ts"
+import { digest, hmac, keyPair, publicKey, toBytes, toText, verified } from "./journeys.host.ts"
 import { jwt, rs256 } from "./cloud-infra.host.ts"
 import { startProvider } from "../emulators/providers.vibe"
+import { createFcmEmulator } from "../emulators/services/push.vibe"
 
 type Json = ReturnType<typeof JSON.parse>
 type Reply = { status: number, body: Json, location?: string }
@@ -28,14 +29,14 @@ function api(origin: string, ns: string) {
     try Effect.try(() => expect(authorized.status).toBe(302))
     return new URL(authorized.location).searchParams.get("code") ?? ""
   }
-  return { send, form, json, codeFor }
+  return { send, form, json, codeFor, origin }
 }
 
 type Api = ReturnType<typeof api>
 
 effect function providers<E>(ns: string, exercise: (google: Api, fcm: Api) => void!E!Scope) {
   const google = try tryPromise(() => startProvider("google"))
-  const fcm = try tryPromise(() => startProvider("fcm"))
+  const fcm = try tryPromise(() => createFcmEmulator({ host: "127.0.0.1", port: 0, googleOrigin: google.origin }))
   try ensuring(scoped(effect { try exercise(api(google.origin, ns), api(fcm.origin, ns)) }), orDie(effect {
     try tryPromise(() => google.stop())
     try tryPromise(() => fcm.stop())
@@ -81,11 +82,21 @@ it.live("Google's token endpoint grants RS256 service-account assertions and FCM
   try expectReply(try push(issued.body.access_token, "other-project"), 403, { error: { status: "PERMISSION_DENIED" } })
   const drive = try grant({ scope: SCOPE + "drive" })
   try expectReply(try push(drive.body.access_token), 403, { error: { status: "PERMISSION_DENIED", message: "Request had insufficient authentication scopes.", details: [{ reason: "ACCESS_TOKEN_SCOPE_INSUFFICIENT" }] } })
-  const [, , payload = "", signature = ""] = (issued.body.access_token as string).split(".")
-  const claims: Json = try parse(toText(toBytes(payload, "base64url")))
-  const forged = "ya29.c." + toText(toBytes(JSON.stringify({ ...claims, prj: "other-project" })), "base64url") + "." + signature
-  try expectReply(try push(forged, "other-project"), 401, { error: { status: "UNAUTHENTICATED" } })
+  const payload = toText(toBytes(JSON.stringify({ iss: "never-registered@made-up-proj.iam.gserviceaccount.com", prj: "made-up-proj", uid: "1", scope: SCOPE + "cloud-platform", exp: 4102444800 })), "base64url")
+  const forged = "ya29.c." + payload + "." + hmac("sha256", digest("sha256", "sim-google-service-account-access-token"), payload, "base64url")
+  try expectReply(try push(forged, "made-up-proj"), 401, { error: { status: "UNAUTHENTICATED" } })
   try expectReply(try google.json("/tokeninfo?access_token=" + encodeURIComponent(forged)), 400, { error: "invalid_token" })
+  try Effect.try(() => expect(Number(info.body.expires_in)).toBeLessThanOrEqual(3599))
+
+  try expectReply(try grant({ sub: "user@example.test" }), 401, { error: "unauthorized_client", error_description: "Client is unauthorized to retrieve access tokens using this method, or client not authorized for any of the scopes requested." })
+  try expectReply(try grant({ sub: account.client_email }), 200, { token_type: "Bearer" })
+
+  const revocable = try grant()
+  try expectReply(try push(revocable.body.access_token), 200, { name: expect.any(String) })
+  try expectReply(try google.form("/revoke", { token: revocable.body.access_token }), 200, {})
+  try expectReply(try google.json("/tokeninfo?access_token=" + encodeURIComponent(revocable.body.access_token)), 400, { error: "invalid_token" })
+  try expectReply(try push(revocable.body.access_token), 401, { error: { status: "UNAUTHENTICATED" } })
+  try expectReply(try google.form("/revoke", { token: revocable.body.access_token }), 400, { error: "invalid_token" })
 
   const registered = try google.json("/__control/service-accounts", { client_email: "builder-bot@acme-project.iam.gserviceaccount.com" })
   try expectReply(registered, 200, { type: "service_account", project_id: "acme-project", client_email: "builder-bot@acme-project.iam.gserviceaccount.com", private_key: expect.stringContaining("PRIVATE KEY") })
@@ -97,6 +108,26 @@ it.live("Google's token endpoint grants RS256 service-account assertions and FCM
   try expectReply(try grant(bot, account.private_key), 400, { error: "invalid_grant", error_description: "Invalid JWT Signature." })
   try expectReply(try google.json("/__control/service-accounts", { client_email: "not-an-account@example.com" }), 400, { ok: false })
   try expectReply(try google.json("/__control/service-accounts", { client_email: account.client_email }), 400, { ok: false })
+  try expectReply(try google.send("/__control/service-accounts", { method: "POST", body: "{", headers: { "content-type": "application/json" } }), 400, { ok: false })
+
+  const rotated = try google.json("/__control/service-accounts", { client_email: registered.body.client_email })
+  try expectReply(rotated, 200, { client_id: registered.body.client_id, private_key_id: expect.not.stringMatching(registered.body.private_key_id) })
+  try expectReply(try grant(bot, registered.body.private_key), 200, { token_type: "Bearer" })
+  try expectReply(try google.form("/token", { grant_type: JWT_BEARER, assertion: try sign(bot, registered.body.private_key, { alg: "RS256", typ: "JWT", kid: registered.body.private_key_id }) }), 200, { token_type: "Bearer" })
+  try expectReply(try google.form("/token", { grant_type: JWT_BEARER, assertion: try sign(bot, registered.body.private_key, { alg: "RS256", typ: "JWT", kid: rotated.body.private_key_id }) }), 400, { error: "invalid_grant", error_description: "Invalid JWT Signature." })
+  try expectReply(try grant(bot, rotated.body.private_key), 200, { token_type: "Bearer" })
+  for (const keys of [3, 4, 5, 6, 7, 8, 9, 10]) {
+    const added = try google.json("/__control/service-accounts", { client_email: registered.body.client_email })
+    try Effect.try(() => expect([keys, added.status, added.body.client_id]).toEqual([keys, 200, registered.body.client_id]))
+  }
+  try expectReply(try google.json("/__control/service-accounts", { client_email: registered.body.client_email }), 400, { ok: false, error: expect.stringContaining("at most 10 keys") })
+
+  const elsewhereGoogle = api(google.origin, "grants-elsewhere")
+  try expectReply(try elsewhereGoogle.json("/tokeninfo?access_token=" + encodeURIComponent(botToken.body.access_token)), 400, { error: "invalid_token" })
+  try expectReply(try api(fcm.origin, "grants-elsewhere").json("/v1/projects/acme-project/messages:send", { message: { token: registration } }, botToken.body.access_token), 401, { error: { status: "UNAUTHENTICATED" } })
+  try expectReply(try google.json("/__control/reset", {}), 200, {})
+  try expectReply(try google.json("/tokeninfo?access_token=" + encodeURIComponent(botToken.body.access_token)), 400, { error: "invalid_token" })
+  try expectReply(try push(botToken.body.access_token, "acme-project"), 401, { error: { status: "UNAUTHENTICATED" } })
   const elsewhere = try api(new URL(account.token_uri).origin, "other").json("/__control/service-account")
   try Effect.try(() => expect(elsewhere.body.private_key_id).toBe(account.private_key_id))
 }), 120000)
@@ -130,7 +161,16 @@ it.live("Device sign-in returns a server auth code that /token redeems without a
   const omitted = try deviceGrant({ android_client_id: undefined, nonce: undefined })
   try assert(try claimsOf(omitted.body.id_token), (claims) => expect([claims.aud, claims.azp, claims.nonce]).toEqual([web, web, undefined]))
   try expectReply(try redeem(omitted.body.server_auth_code), 200, { token_type: "Bearer" })
-  try expectReply(try redeem((try deviceGrant({})).body.server_auth_code, { redirect_uri: "https://app.example.com/callback" }), 400, { error: "redirect_uri_mismatch" })
+  try expectReply(try redeem((try deviceGrant({})).body.server_auth_code, { redirect_uri: "postmessage", client_secret: "sim-google-client-secret" }), 200, { token_type: "Bearer", refresh_token: expect.any(String) })
+  try expectReply(try redeem((try deviceGrant({})).body.server_auth_code, { redirect_uri: "https://app.example.test/cb" }), 200, { token_type: "Bearer" })
+  try expectReply(try redeem((try deviceGrant({})).body.server_auth_code, { redirect_uri: "not a redirect" }), 400, { error: "redirect_uri_mismatch" })
+  const confidential = "123456789012-server.apps.googleusercontent.com"
+  try expectReply(try google.json("/__control/clients", { client_id: confidential, client_secret: "server-secret", redirect_uris: ["https://app.example.test/oauth"] }), 200, { ok: true })
+  const serverCode = effect () => (try google.json("/__control/device-grant", { client_id: confidential, login_hint: "riley@example.test", scope: "openid email" })).body.server_auth_code as string
+  const redeemServer = (code: string, redirect: string) => google.form("/token", { grant_type: "authorization_code", code, client_id: confidential, client_secret: "server-secret", redirect_uri: redirect })
+  try expectReply(try redeemServer(try serverCode(), "https://app.example.test/elsewhere"), 400, { error: "redirect_uri_mismatch" })
+  try expectReply(try redeemServer(try serverCode(), "https://app.example.test/oauth"), 200, { token_type: "Bearer" })
+  try expectReply(try redeemServer(try serverCode(), "postmessage"), 200, { token_type: "Bearer" })
   try expectReply(try google.form("/token", { grant_type: "authorization_code", code: (try deviceGrant({})).body.server_auth_code, client_id: "999-other.apps.googleusercontent.com", redirect_uri: "" }), 400, { error: "invalid_grant" })
 
   const redirect = "https://app.example.com/oauth/callback"

@@ -72,6 +72,21 @@ import { createXEmulator } from "./services/x.vibe"
 import { createMailServerEmulator } from "./services/mail-server.vibe"
 import { createTelegramMtprotoEmulator } from "./services/telegram-mtproto.vibe"
 
+function loopbackOrigin(value: string | undefined) {
+  const url = value === undefined ? null : URL.parse(value)
+  return url?.protocol === "http:" && ["127.0.0.1", "localhost", "[::1]"].includes(url.hostname) ? url.origin : undefined
+}
+
+function manifestOrigin(service: string) {
+  try {
+    const { entries }: { entries: { service: string, port: number }[] } = JSON.parse(manifestText())
+    const port = entries.find(e => e.service === service)?.port
+    return port === undefined ? undefined : `http://127.0.0.1:${String(port)}`
+  } catch {
+    return undefined
+  }
+}
+
 export const providers = {
   ...dataProviders,
   ...exampleProviders,
@@ -117,7 +132,7 @@ export const providers = {
   play: createPlayEmulator,
   "webhook-sink": createWebhookSink,
   apns: createApnsEmulator,
-  fcm: createFcmEmulator,
+  fcm: (options: { host: string, port: number }) => createFcmEmulator({ ...options, googleOrigin: loopbackOrigin(env("GOOGLE_API_BASE_URL")) ?? manifestOrigin("google") }),
   livekit: createLiveKitEmulator,
   daily: createDailyEmulator,
   "google-dns": createGoogleDnsEmulator,

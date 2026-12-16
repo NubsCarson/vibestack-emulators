@@ -1,4 +1,4 @@
-import { asBoolean, asNumber, asRecord, asString } from "vibestack/emulate";
+import { asBoolean, asNumber, asRecord, asString, randomToken } from "vibestack/emulate";
 import { Base64Url } from "effect/encoding";
 import { decodeBase64, sha256 } from "./shared.host.ts";
 import type { GoogleCalendarEntry, GoogleCalendarEvent, GoogleCalendarReminders, GoogleCalendarTime, GoogleEmulatorState } from "./google.vibe";
@@ -18,14 +18,22 @@ export function syncTokenConflict(query: URLSearchParams): string | undefined {
   return query.has("syncToken") ? SYNC_EXCLUSIVE.find((name) => query.has(name)) : undefined;
 }
 
-export function eventsSyncToken(calendarId: string, seq: number): string {
-  return Base64Url.encode(`events:${String(seq)}:${calendarId}`);
+const epochs = new WeakMap<GoogleEmulatorState, string>();
+
+function stateEpoch(state: GoogleEmulatorState): string {
+  const epoch = epochs.get(state) ?? randomToken("e", 8);
+  epochs.set(state, epoch);
+  return epoch;
+}
+
+export function eventsSyncToken(state: GoogleEmulatorState, calendarId: string): string {
+  return Base64Url.encode(`events:${stateEpoch(state)}:${String(state.seq)}:${calendarId}`);
 }
 
 export function eventsSyncPoint(state: GoogleEmulatorState, calendarId: string, token: string): number | undefined {
   if (token.length > 1024) return undefined;
-  const match = /^events:(\d{1,15}):(.+)$/.exec(utf8Text.decode(decodeBase64(token, "base64url")));
-  return match?.[2] === calendarId && Number(match[1]) <= state.seq ? Number(match[1]) : undefined;
+  const match = /^events:([\w-]{1,64}):(\d{1,15}):(.+)$/.exec(utf8Text.decode(decodeBase64(token, "base64url")));
+  return match?.[1] === stateEpoch(state) && match[3] === calendarId && Number(match[2]) <= state.seq ? Number(match[2]) : undefined;
 }
 
 export const eventChange = (event: GoogleCalendarEvent) => Number(/^"(\d{1,15})"$/.exec(event.etag)?.[1] ?? 0);
@@ -88,14 +96,14 @@ export function parseCalendarEntry(body: Record<string, unknown>, current?: Goog
   };
 }
 
-export function calendarSyncToken(seq: number): string {
-  return Base64Url.encode(`calendarList:${String(seq)}`);
+export function calendarSyncToken(state: GoogleEmulatorState): string {
+  return Base64Url.encode(`calendarList:${stateEpoch(state)}:${String(state.calendarSeq)}`);
 }
 
 export function calendarSyncPoint(state: GoogleEmulatorState, token: string): number | undefined {
   if (token.length > 1024) return undefined;
-  const seq = /^calendarList:(\d{1,15})$/.exec(utf8Text.decode(decodeBase64(token, "base64url")))?.[1];
-  return seq !== undefined && Number(seq) <= state.calendarSeq ? Number(seq) : undefined;
+  const match = /^calendarList:([\w-]{1,64}):(\d{1,15})$/.exec(utf8Text.decode(decodeBase64(token, "base64url")));
+  return match?.[1] === stateEpoch(state) && Number(match[2]) <= state.calendarSeq ? Number(match[2]) : undefined;
 }
 
 export function eventsEnvelope(entry: GoogleCalendarEntry) {
@@ -194,11 +202,11 @@ export function clockFor(timeZone: string): Intl.DateTimeFormat {
 }
 
 export function zonedDateTime(instant: number, formatter: Intl.DateTimeFormat): string {
-  const offset = wallTimeOffset(instant, formatter);
-  const wall = new Date(Math.floor(instant / 1000) * 1000 + offset).toISOString().slice(0, 19);
-  if (offset === 0) return `${wall}Z`;
-  const minutes = Math.abs(offset) / 60_000;
-  return `${wall}${offset < 0 ? "-" : "+"}${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
+  const offsetMinutes = Math.round(wallTimeOffset(instant, formatter) / 60_000);
+  const wall = new Date(Math.floor(instant / 1000) * 1000 + offsetMinutes * 60_000).toISOString().slice(0, 19);
+  if (offsetMinutes === 0) return `${wall}Z`;
+  const minutes = Math.abs(offsetMinutes);
+  return `${wall}${offsetMinutes < 0 ? "-" : "+"}${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
 }
 
 export function validCalendarZone(zone: string | undefined): boolean {
@@ -213,6 +221,7 @@ export function validCalendarZone(zone: string | undefined): boolean {
 }
 
 const DAY = 86_400_000;
+const MAX_INSTANT = 8_640_000_000_000_000;
 const GREGORIAN_CYCLE_DAYS = 146_097;
 const WEEKDAYS = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"];
 type Stamp = { readonly at: number; readonly utc: boolean; readonly date: boolean; readonly zone?: string };
@@ -315,7 +324,7 @@ function dayMatches(rule: Rule, day: number, origin: Date): boolean {
   return rule.freq !== "WEEKLY" || weekday === origin.getUTCDay();
 }
 
-function* ruleLocals(rule: Rule, origin: number, horizon: number): Generator<number> {
+function* ruleLocals(rule: Rule, origin: number, horizon: number, fromLocal: number): Generator<number> {
   const first = Math.floor(origin / DAY) * DAY;
   const at = new Date(first);
   const [year, month] = [at.getUTCFullYear(), at.getUTCMonth()];
@@ -324,8 +333,15 @@ function* ruleLocals(rule: Rule, origin: number, horizon: number): Generator<num
     : rule.freq === "WEEKLY" ? [weekStart + period * 7 * DAY, weekStart + (period + 1) * 7 * DAY]
     : rule.freq === "MONTHLY" ? [Date.UTC(year, month + period, 1), Date.UTC(year, month + period + 1, 1)]
     : [Date.UTC(year + period, 0, 1), Date.UTC(year + period + 1, 0, 1)];
+  const from = new Date(Math.min(fromLocal, horizon));
+  const elapsed = rule.count !== Infinity || !(from.getTime() > first) ? 0
+    : rule.freq === "DAILY" ? Math.floor((from.getTime() - first) / DAY)
+    : rule.freq === "WEEKLY" ? Math.floor((from.getTime() - weekStart) / (7 * DAY))
+    : rule.freq === "MONTHLY" ? (from.getUTCFullYear() - year) * 12 + from.getUTCMonth() - month
+    : from.getUTCFullYear() - year;
+  const skipped = Math.floor(elapsed / rule.interval) * rule.interval;
   let idle = 0;
-  for (let period = 0; period < 100_000; period += rule.interval) {
+  for (let period = skipped; period < skipped + 100_000; period += rule.interval) {
     const [from, to] = bounds(period);
     if (!(to < 253_402_300_800_000) || from > horizon || idle > GREGORIAN_CYCLE_DAYS) return;
     idle += (to - from) / DAY;
@@ -351,33 +367,48 @@ export function localInstant(local: number, formatter: Intl.DateTimeFormat): num
   return wallTimeOffset(adjusted, formatter) === offset ? adjusted : first;
 }
 
-function expandInstances(master: GoogleCalendarEvent, through: number, zone: string, limit?: number): GoogleCalendarEvent[] {
+export type InstanceWindow = { readonly after: number; readonly startAt: number; readonly through: number; readonly cap: number };
+export type Expansion = { readonly items: GoogleCalendarEvent[]; readonly reached: number };
+
+function expandInstances(master: GoogleCalendarEvent, window: InstanceWindow, zone: string): Expansion {
+  const { through, cap } = window;
   const lines = (master.recurrence ?? []).map(recurrenceLine).filter((line) => line !== undefined);
-  if (!lines.length) return [master];
+  if (!lines.length) return { items: [master], reached: Infinity };
   const start = Date.parse(master.start.dateTime ?? master.start.date ?? "");
   const end = Date.parse(master.end.dateTime ?? master.end.date ?? "");
-  if (!(start < end) || start >= through) return [];
+  if (!(start < end) || start >= through) return { items: [], reached: Infinity };
   const allDay = !!master.start.date;
   const formatter = clockFor(allDay ? "UTC" : master.start.timeZone ?? "UTC");
   const origin = start + wallTimeOffset(start, formatter);
+  const lower = Math.max(window.after - (end - start) - (allDay ? 2 * DAY : 0), window.startAt, start);
+  const fromLocal = lower > start && lower < MAX_INSTANT ? lower + wallTimeOffset(lower, formatter) - DAY : -Infinity;
   const instantOf = (local: number) => {
     if (local === origin) return start;
     if (allDay) return local;
     const instant = localInstant(local, formatter);
     return instant + wallTimeOffset(instant, formatter) === local ? instant : undefined;
   };
-  const cap = limit ?? (Number.isFinite(through) ? 10000 : 64);
-  const ruled = (name: string) => new Set(lines.flatMap((line) => {
+  let reached = Infinity;
+  const ruled = (name: string, until: number, limit: number) => new Set(lines.flatMap((line) => {
     const rule = line.name === name ? parseRule(line.value) : undefined;
     const out: number[] = [];
     if (!rule) return out;
-    for (const local of ruleLocals(rule, origin, through + 2 * DAY)) {
-      if (out.length >= Math.min(rule.count, cap)) break;
+    let counted = 0;
+    let last = -Infinity;
+    for (const local of ruleLocals(rule, origin, until + 2 * DAY, fromLocal)) {
+      if (counted >= rule.count) break;
       const instant = instantOf(local);
       if (instant === undefined) continue;
-      const until = rule.until;
-      if (instant >= through || (until && (until.utc ? instant > until.at : local >= until.at + (until.date ? DAY : 1)))) break;
+      const bound = rule.until;
+      if (instant >= until || (bound && (bound.utc ? instant > bound.at : local >= bound.at + (bound.date ? DAY : 1)))) break;
+      counted += 1;
+      if (instant < lower) continue;
+      if (out.length >= limit) {
+        reached = Math.min(reached, last);
+        break;
+      }
       out.push(local);
+      last = instant;
     }
     return out;
   }));
@@ -387,30 +418,33 @@ function expandInstances(master: GoogleCalendarEvent, through: number, zone: str
     return instant === undefined ? stamp.at : instant + wallTimeOffset(instant, formatter);
   };
   const stamps = (name: string) => lines.flatMap((line) => (line.name === name ? line.stamps ?? [] : []));
+  const candidates = [...new Set([origin, ...ruled("RRULE", through, cap), ...stamps("RDATE").map(localOf)])];
+  const latest = Math.max(...candidates.map((local) => instantOf(local) ?? -Infinity));
   const excludedDays = new Set(stamps("EXDATE").filter((stamp) => stamp.date).map((stamp) => stamp.at));
-  const excluded = new Set([...ruled("EXRULE"), ...stamps("EXDATE").filter((stamp) => !stamp.date).map(localOf)]);
-  const locals = [...new Set([origin, ...ruled("RRULE"), ...stamps("RDATE").map(localOf)])]
+  const excluded = new Set([...ruled("EXRULE", Math.min(through, latest + 1), Infinity), ...stamps("EXDATE").filter((stamp) => !stamp.date).map(localOf)]);
+  const locals = candidates
     .filter((local) => !excluded.has(local) && !excludedDays.has(Math.floor(local / DAY) * DAY))
     .sort((a, b) => a - b);
   const shown = clockFor(zone);
   const move = (value: GoogleCalendarTime, at: number) => value.date
     ? { ...value, date: new Date(at).toISOString().slice(0, 10) }
     : { ...value, dateTime: zonedDateTime(at, shown) };
-  return locals.flatMap((local) => {
+  const items = locals.flatMap((local) => {
     const instant = instantOf(local);
-    if (instant === undefined || instant >= through) return [];
+    if (instant === undefined || instant >= through || instant > reached) return [];
     const stamp = new Date(instant).toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z");
     return [{
       ...master, id: `${master.id}_${stamp}`, recurringEventId: master.id, recurrence: undefined,
       start: move(master.start, instant), end: move(master.end, instant + end - start), originalStartTime: move(master.start, instant),
     }];
   });
+  return { items, reached };
 }
 
 const shownZone = (state: GoogleEmulatorState, calendarId: string, master: GoogleCalendarEvent, timeZone?: string) =>
   timeZone ?? master.start.timeZone ?? ownCalendar(state, calendarId)?.timeZone ?? "UTC";
 
-export function calendarItems(state: GoogleEmulatorState, calendarId: string, single: boolean, through: number, showDeleted: boolean, timeZone?: string): GoogleCalendarEvent[] {
+export function calendarItems(state: GoogleEmulatorState, calendarId: string, single: boolean, after: number, through: number, showDeleted: boolean, timeZone?: string): GoogleCalendarEvent[] {
   const rows = state.events.filter((event) => event.calendarId === calendarId);
   const kept = (event: GoogleCalendarEvent) => showDeleted || event.status !== "cancelled";
   if (!single) return rows.filter((event) => kept(event) || event.recurringEventId !== undefined);
@@ -421,20 +455,38 @@ export function calendarItems(state: GoogleEmulatorState, calendarId: string, si
     const limit = row.start.date && Number.isFinite(through)
       ? through + wallTimeOffset(through, clockFor(timeZone ?? row.start.timeZone ?? "UTC"))
       : through;
-    return expandInstances(row, limit, shownZone(state, calendarId, row, timeZone)).filter((item) => !exceptions.has(item.id));
+    const window = { after, startAt: -Infinity, through: limit, cap: Number.isFinite(through) ? 10000 : 64 };
+    return expandInstances(row, window, shownZone(state, calendarId, row, timeZone)).items.filter((item) => !exceptions.has(item.id));
   });
 }
 
+export const originalAt = (event: GoogleCalendarEvent) => timeOf(event.originalStartTime ?? event.start);
 const timeOf = (time: GoogleCalendarTime | undefined) => Date.parse(time?.dateTime ?? time?.date ?? "");
+const byOriginal = (a: GoogleCalendarEvent, b: GoogleCalendarEvent) => originalAt(a) - originalAt(b) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
-export function eventInstances(state: GoogleEmulatorState, calendarId: string, master: GoogleCalendarEvent, through: number, timeZone?: string): GoogleCalendarEvent[] {
+export function eventInstances(state: GoogleEmulatorState, calendarId: string, master: GoogleCalendarEvent, window: InstanceWindow, timeZone?: string): Expansion {
   const moved = state.events.filter((event) => event.calendarId === calendarId && event.recurringEventId === master.id);
   const ids = new Set(moved.map((event) => event.id));
-  const limit = Number.isFinite(through) ? 10000 : 2500;
-  const series = master.recurrence ? expandInstances(master, through, shownZone(state, calendarId, master, timeZone), limit) : [master];
-  return [...series.filter((event) => !ids.has(event.id)), ...moved]
-    .sort((a, b) => timeOf(a.originalStartTime ?? a.start) - timeOf(b.originalStartTime ?? b.start) || a.id.localeCompare(b.id));
+  const series = master.recurrence
+    ? expandInstances(master, { ...window, cap: window.cap + moved.length }, shownZone(state, calendarId, master, timeZone))
+    : { items: [master], reached: Infinity };
+  return { items: [...series.items.filter((event) => !ids.has(event.id)), ...moved].sort(byOriginal), reached: series.reached };
 }
+
+export type InstanceCursor = { readonly at: number; readonly id?: string };
+
+export function instancesPageToken(cursor: InstanceCursor): string {
+  return Base64Url.encode(cursor.id === undefined ? String(cursor.at) : `${String(cursor.at)}:${cursor.id}`);
+}
+
+export function instancesCursor(token: string | undefined): InstanceCursor | undefined {
+  if (!token || token.length > 2048) return undefined;
+  const match = /^(-?\d{1,16})(?::([^]+))?$/.exec(utf8Text.decode(decodeBase64(token, "base64url")));
+  return match && Math.abs(Number(match[1])) <= MAX_INSTANT ? { at: Number(match[1]), ...(match[2] === undefined ? {} : { id: match[2] }) } : undefined;
+}
+
+export const afterCursor = (cursor: InstanceCursor | undefined) => (event: GoogleCalendarEvent) => cursor === undefined || originalAt(event) > cursor.at ||
+  (originalAt(event) === cursor.at && cursor.id !== undefined && event.id > cursor.id);
 
 export function sameOriginalStart(event: GoogleCalendarEvent, originalStart: string): boolean {
   const original = event.originalStartTime ?? event.start;
@@ -446,8 +498,9 @@ export function resolveOccurrence(state: GoogleEmulatorState, calendarId: string
   if (!match) return undefined;
   const master = state.events.find((event) => event.id === match[1] && event.calendarId === calendarId);
   if (!master?.recurrence) return undefined;
-  const through = Date.parse(`${match[2]}-${match[3]}-${match[4]}T${match[5]}:${match[6]}:${match[7]}Z`) + 1000;
-  return expandInstances(master, through, shownZone(state, calendarId, master, timeZone)).find((event) => event.id === id);
+  const at = Date.parse(`${match[2]}-${match[3]}-${match[4]}T${match[5]}:${match[6]}:${match[7]}Z`);
+  const window = { after: -Infinity, startAt: at, through: at + 1000, cap: 1 };
+  return expandInstances(master, window, shownZone(state, calendarId, master, timeZone)).items.find((event) => event.id === id);
 }
 
 export function eventOverlapsWindow(event: GoogleCalendarEvent, timeMin?: string, timeMax?: string, timeZone?: string): boolean {

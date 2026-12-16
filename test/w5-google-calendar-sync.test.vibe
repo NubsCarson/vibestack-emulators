@@ -81,9 +81,17 @@ it.live("Calendar events.list ends a full sync with nextSyncToken and returns on
   try json(`${events}?maxResults=0`, 400)
   try json(`${events}?maxResults=2501`, 400)
   try assert(try json(`${events}?maxResults=2500`), (actual) => expect(actual).toHaveProperty("nextSyncToken"))
+  const calendarsToken: string = (try json("/calendar/v3/users/me/calendarList")).nextSyncToken
   const reset = try call("/__control/reset", { method: "POST" })
   try Effect.try(() => expect(reset.status).toBe(200))
   try assert(try json(`${events}?syncToken=${encodeURIComponent(delta.nextSyncToken)}`, 410), (actual) => expect(actual).toEqual(fullSyncRequired))
+  for (const n of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]) try json(events, 200, { ...base, summary: `After reset ${String(n)}` })
+  try json("/calendar/v3/calendars", 200, { summary: "After reset A" })
+  try json("/calendar/v3/calendars", 200, { summary: "After reset B" })
+  const fresh = try json(events)
+  try assert(try json(`${events}?syncToken=${encodeURIComponent(delta.nextSyncToken)}`, 410), (actual) => expect(actual).toEqual(fullSyncRequired))
+  try assert(try json(`/calendar/v3/users/me/calendarList?syncToken=${encodeURIComponent(calendarsToken)}`, 410), (actual) => expect(actual.error.errors[0].reason).toBe("fullSyncRequired"))
+  try assert(try json(`${events}?syncToken=${encodeURIComponent(fresh.nextSyncToken)}`), (actual) => expect(actual).toMatchObject({ items: [], nextSyncToken: fresh.nextSyncToken }))
 }), 30000)
 
 it.live("Calendar events.instances expands a series with originalStartTime, windows, paging, originalStart and zoned RFC 3339 times", () => google("calendar-instances", effect ({ json }) => {
@@ -156,5 +164,42 @@ it.live("Calendar events.instances expands a series with originalStartTime, wind
   try assert(try json(`${events}/missing/instances`, 404), (actual) => expect(actual.error.errors[0].reason).toBe("notFound"))
   try json(`${events}/${movedId}/instances`, 404)
   try json(`/calendar/v3/calendars/nobody%40example.test/events/${series.id}/instances`, 404)
+  const daily = try json(events, 200, { id: "daily1", summary: "Daily", start: { dateTime: "2015-01-05T09:00:00-05:00", timeZone: "America/New_York" }, end: { dateTime: "2015-01-05T09:30:00-05:00", timeZone: "America/New_York" }, recurrence: ["RRULE:FREQ=DAILY"] })
+  const late = try json(`${events}/${daily.id}/instances?timeMin=2026-12-01T00:00:00Z&maxResults=2`)
+  try Effect.try(() => {
+    expect(late.items.map((item: Item) => item.start.dateTime)).toEqual(["2026-12-01T09:00:00-05:00", "2026-12-02T09:00:00-05:00"])
+    expect(late.nextPageToken).toEqual(expect.any(String))
+  })
+  try assert(try json(`${events}/${daily.id}/instances?timeMin=2026-12-01T00:00:00Z&maxResults=2&pageToken=${late.nextPageToken}`), (actual) =>
+    expect(actual.items.map((item: Item) => item.start.dateTime)).toEqual(["2026-12-03T09:00:00-05:00", "2026-12-04T09:00:00-05:00"]))
+  try assert(try json(`${events}/${daily.id}/instances?timeMin=2026-12-01T00:00:00Z&timeMax=2026-12-03T00:00:00Z&maxResults=2`), (actual) => {
+    expect(actual.items.map((item: Item) => item.id)).toEqual([`${daily.id}_20261201T140000Z`, `${daily.id}_20261202T140000Z`])
+    expect(actual).not.toHaveProperty("nextPageToken")
+  })
+  try assert(try json(`${events}?singleEvents=true&timeMin=2060-06-01T00:00:00Z&timeMax=2060-06-02T00:00:00Z`), (actual) =>
+    expect(actual.items.filter((item: Item) => item.recurringEventId === daily.id).map((item: Item) => item.start.dateTime)).toEqual(["2060-06-01T09:00:00-04:00"]))
+  const far = try json(events, 200, { summary: "Far", start: { dateTime: "2026-12-01T09:00:00Z" }, end: { dateTime: "2026-12-01T09:30:00Z" }, recurrence: ["RRULE:FREQ=DAILY"] })
+  try assert(try json(`${events}/${far.id}/instances?originalStart=2060-01-01T09:00:00Z`), (actual) => expect(actual.items.map((item: Item) => item.id)).toEqual([`${far.id}_20600101T090000Z`]))
+  try assert(try json(`${events}/${far.id}_20600101T090000Z`), (actual) => expect(actual).toMatchObject({ start: { dateTime: "2060-01-01T09:00:00Z" } }))
+  try assert(try json(`${events}/${far.id}/instances?originalStart=2060-01-01T09:30:00Z`), (actual) => expect(actual.items).toEqual([]))
+  try json(`${events}/${far.id}/instances?pageToken=${"A".repeat(3000)}`)
+
+  const rfc3339 = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:Z|[+-]\d{2}:\d{2})$/
+  const old = try json(events, 200, { id: "old1", summary: "Old", start: { dateTime: "1850-01-05T09:00:00Z", timeZone: "America/New_York" }, end: { dateTime: "1850-01-05T09:30:00Z", timeZone: "America/New_York" }, recurrence: ["RRULE:FREQ=DAILY;COUNT=2"] })
+  const oldInstances = try json(`${events}/${old.id}/instances`)
+  try Effect.try(() => {
+    expect(oldInstances.items.map((item: Item) => [item.id, item.start.dateTime, item.end.dateTime, item.originalStartTime?.dateTime])).toEqual([
+      [`${old.id}_18500105T090000Z`, "1850-01-05T04:04:00-04:56", "1850-01-05T04:34:00-04:56", "1850-01-05T04:04:00-04:56"],
+      [`${old.id}_18500106T090000Z`, "1850-01-06T04:04:00-04:56", "1850-01-06T04:34:00-04:56", "1850-01-06T04:04:00-04:56"],
+    ])
+    expect(oldInstances.items.map((item: Item) => Date.parse(item.start.dateTime ?? ""))).toEqual([Date.parse("1850-01-05T09:00:00Z"), Date.parse("1850-01-06T09:00:00Z")])
+  })
+  try assert(try json(`${events}/${old.id}_18500105T090000Z`), (actual) => expect([actual.start.dateTime, actual.originalStartTime.dateTime]).toEqual(["1850-01-05T04:04:00-04:56", "1850-01-05T04:04:00-04:56"]))
+  try assert(try json(`${events}?singleEvents=true&timeZone=Asia/Kolkata&timeMax=1851-01-01T00:00:00Z`), (actual) => {
+    const times = actual.items.filter((item: Item) => item.recurringEventId === old.id).map((item: Item) => item.start.dateTime)
+    expect(times).toEqual(["1850-01-05T14:53:00+05:53", "1850-01-06T14:53:00+05:53"])
+    expect(times.every((time: string) => rfc3339.test(time))).toBe(true)
+  })
+
   try assert(try json(`${instances}?fields=items(id,originalStartTime)&maxResults=1`), (actual) => expect(actual).toEqual({ items: [{ id: `${series.id}_20261214T140000Z`, originalStartTime: { dateTime: "2026-12-14T09:00:00-05:00", timeZone: "America/New_York" } }] }))
 }), 30000)
