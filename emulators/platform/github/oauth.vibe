@@ -4,7 +4,7 @@ import { type Access, type Account, type App, type GitHubWorld, type Installatio
 
 export type Credential =
   | { readonly kind: "anonymous" }
-  | { readonly kind: "user"; readonly account: Account }
+  | { readonly kind: "user"; readonly account: Account; readonly scopes?: ReadonlyArray<string> }
   | { readonly kind: "app"; readonly app: App }
   | {
     readonly kind: "installation";
@@ -21,14 +21,14 @@ interface Code {
   readonly account: Account;
   readonly redirectUri: string;
   readonly challenge: string;
-  readonly scope: string;
+  readonly scope: ReadonlyArray<string>;
   readonly expiresAt: number;
 }
 
 interface Device {
   readonly app: App;
   readonly userCode: string;
-  readonly scope: string;
+  readonly scope: ReadonlyArray<string>;
   readonly expiresAt: number;
   interval: number;
   polledAt: number;
@@ -63,8 +63,32 @@ function deviceError(error: string, extra: Readonly<Record<string, number>> = {}
   return { error, error_description: deviceErrors[error] ?? error, error_uri: "https://docs.github.com/developers/apps/authorizing-oauth-apps#error-codes-for-the-device-flow", ...extra };
 }
 
-function scopes(requested: string | null): string {
-  return [...new Set((requested ?? "").split(/[\s,]+/u).filter((scope) => scope !== ""))].join(",");
+const implied: Readonly<Record<string, ReadonlyArray<string>>> = {
+  repo: ["repo:status", "repo_deployment", "public_repo", "repo:invite", "security_events"],
+  "repo:status": [], repo_deployment: [], public_repo: [], "repo:invite": [], security_events: [],
+  "admin:repo_hook": ["write:repo_hook", "read:repo_hook"], "write:repo_hook": ["read:repo_hook"], "read:repo_hook": [],
+  "admin:org": ["write:org", "read:org"], "write:org": ["read:org"], "read:org": [],
+  "admin:public_key": ["write:public_key", "read:public_key"], "write:public_key": ["read:public_key"], "read:public_key": [],
+  "admin:org_hook": [], gist: [], notifications: [],
+  user: ["read:user", "user:email", "user:follow"], "read:user": [], "user:email": [], "user:follow": [],
+  project: ["read:project"], "read:project": [], delete_repo: [],
+  "write:packages": ["read:packages"], "read:packages": [], "delete:packages": [],
+  "admin:gpg_key": ["write:gpg_key", "read:gpg_key"], "write:gpg_key": ["read:gpg_key"], "read:gpg_key": [],
+  codespace: [], workflow: [], "read:audit_log": [],
+};
+
+function scopes(requested: string | null): ReadonlyArray<string> {
+  const known = [...new Set((requested ?? "").slice(0, 4096).split(/[\s,]+/u))].filter((scope) => Object.hasOwn(implied, scope));
+  return known.filter((scope) => !known.some((other) => implied[other]?.includes(scope) === true));
+}
+
+export function oauthScopes(credential: Credential): ReadonlyArray<string> | undefined {
+  return credential.kind === "user" ? credential.scopes : undefined;
+}
+
+export function allows(credential: Credential, scope: string): boolean {
+  const held = oauthScopes(credential);
+  return held === undefined || held.some((granted) => granted === scope || implied[granted]?.includes(scope) === true);
 }
 
 function escaped(text: string): string {
@@ -117,6 +141,12 @@ export class Credentials {
 
   user(account: Account): string {
     return this.#token("ghu", { kind: "user", account });
+  }
+
+  #granted(app: App, account: Account, scope: ReadonlyArray<string>): Readonly<Record<string, string>> {
+    return app.kind === "oauth_app"
+      ? { access_token: this.#token("gho", { kind: "user", account, scopes: [...scope].sort() }), token_type: "bearer", scope: scope.join(",") }
+      : { access_token: this.user(account), token_type: "bearer", scope: "" };
   }
 
   installation(installation: Installation, scope: { readonly repositories: "all" | ReadonlySet<number>; readonly permissions: Permissions }): { readonly token: string; readonly expiresAt: number } {
@@ -217,7 +247,7 @@ export class Credentials {
     if (device.approval === "denied") return deviceError("access_denied");
     if (device.approval === "pending") return deviceError("authorization_pending");
     this.#devices.delete(deviceCode);
-    return { access_token: this.user(device.approval), token_type: "bearer", scope: device.scope };
+    return this.#granted(device.app, device.approval, device.scope);
   }
 
   exchange(form: URLSearchParams, json: boolean): Response {
@@ -227,11 +257,11 @@ export class Credentials {
     this.#codes.delete(code);
     const verifier = form.get("code_verifier") ?? "";
     const redirect = form.get("redirect_uri");
-    const outcome: Record<string, string> = found === undefined || found.expiresAt <= this.world.now() ? { error: "bad_verification_code" }
+    const outcome: Readonly<Record<string, string>> = found === undefined || found.expiresAt <= this.world.now() ? { error: "bad_verification_code" }
       : found.app.clientId !== form.get("client_id") || found.app.clientSecret !== form.get("client_secret") ? { error: "incorrect_client_credentials" }
       : redirect !== null && redirect !== found.redirectUri ? { error: "redirect_uri_mismatch" }
       : base64url(sha256(verifier)) !== found.challenge ? { error: "bad_verification_code" }
-      : { access_token: this.user(found.account), token_type: "bearer", scope: found.scope };
+      : this.#granted(found.app, found.account, found.scope);
     return encoded(outcome, json);
   }
 }
@@ -250,7 +280,7 @@ export function appFromJwt(world: GitHubWorld, jwt: string): App | string {
   const head = decoded(header), claims = decoded(payload);
   if (head?.alg !== "RS256" || claims === undefined) return "A JSON web token could not be decoded";
   const app = world.app(typeof claims.iss === "string" || typeof claims.iss === "number" ? String(claims.iss) : "");
-  if (app === undefined) return "Integration not found";
+  if (app === undefined || app.kind !== "github_app") return "Integration not found";
   if (!verifyRs256(`${header}.${payload}`, app.publicKey, decodeBase64(signature, "base64url"))) return "A JSON web token could not be decoded";
   const now = Math.floor(world.now() / 1000);
   const { iat, exp } = claims;

@@ -1,0 +1,231 @@
+// spec/index.md, "Story: Enter a simulation"
+import { expect, it } from "@effect/vitest"
+import { http, parse, readBuffer } from "./journeys.vibe"
+import { digest, env, launch, signature, toBytes, toText } from "./journeys.host.ts"
+
+type Json = ReturnType<typeof JSON.parse>
+type Call = { method?: string, headers?: Record<string, string>, json?: unknown, form?: Record<string, string> }
+
+function client(origin: string) {
+  return effect (path: string, { method, headers = {}, json, form }: Call = {}) => {
+    const target = new URL(path, origin)
+    try Effect.try(() => expect(target.origin).toBe(origin))
+    const body = form === undefined ? json === undefined ? undefined : JSON.stringify(json) : new URLSearchParams(form).toString()
+    const response = try http(target, {
+      method: method ?? (body === undefined ? "GET" : "POST"), redirect: "manual", body,
+      headers: { accept: "application/vnd.github+json", "x-github-api-version": "2022-11-28",
+        ...(form === undefined ? json === undefined ? {} : { "content-type": "application/json" } : { "content-type": "application/x-www-form-urlencoded" }), ...headers }
+    })
+    const bytes = new Uint8Array(try readBuffer(response))
+    const text = toText(bytes)
+    const parsed: Json = bytes.length ? try (parse(text) catch () => ({})) : {}
+    return { status: response.status, headers: response.headers, json: parsed, text }
+  }
+}
+
+type Client = ReturnType<typeof client>
+
+effect function withPlatform<E>(exercise: (call: Client) => void!E) {
+  try scoped(effect {
+    const child = try acquireRelease(Effect.try(() => launch(["--import", "vibelang/register", "emulators/platform/serve.mjs", "--service", "github", "--port", "0"], { SystemRoot: env("SystemRoot") }, 45000)), (child) => promise(() => child.stop()))
+    const line = try tryPromise(() => child.line(30000))
+    try exercise(client(line.split(" · ")[1] ?? ""))
+  })
+}
+
+const json = { accept: "application/json" }
+
+effect function deviceToken(call: Client, clientId: string, scope: string, login: string) {
+  const start = try call("/login/device/code", { form: { client_id: clientId, scope }, headers: json })
+  try call("/login/device", { form: { user_code: start.json.user_code, login, decision: "authorize" } })
+  return (try call("/login/oauth/access_token", { form: { client_id: clientId, device_code: start.json.device_code, grant_type: "urn:ietf:params:oauth:grant-type:device_code" }, headers: json })).json
+}
+
+effect function webToken(call: Client, clientId: string, secret: string, scope: string, login: string) {
+  const verifier = "verifier-" + scope.replace(/\W/gu, "-") + "-0123456789abcdefghijklmnopqrstuvwxyz"
+  const query = new URLSearchParams({ client_id: clientId, login, scope, redirect_uri: "http://127.0.0.1:9/callback", state: "s1", code_challenge: digest("sha256", verifier, "base64url"), code_challenge_method: "S256" })
+  const authorized = try call("/login/oauth/authorize?" + query.toString())
+  const code = new URL(authorized.headers.get("location") ?? "http://127.0.0.1:9/").searchParams.get("code") ?? ""
+  return (try call("/login/oauth/access_token", { form: { client_id: clientId, client_secret: secret, code, code_verifier: verifier, redirect_uri: "http://127.0.0.1:9/callback" }, headers: json })).json
+}
+
+effect function appJwt(pem: string, issuer: string) {
+  const now = Math.floor(Date.now() / 1000)
+  const part = (value: object) => toText(toBytes(JSON.stringify(value)), "base64url")
+  const unsigned = part({ alg: "RS256", typ: "JWT" }) + "." + part({ iat: now - 60, exp: now + 540, iss: issuer })
+  return unsigned + "." + toText(try Effect.try(() => signature("RSA-SHA256", unsigned, pem)), "base64url")
+}
+
+it.live("an OAuth App mints gho_ tokens with normalized scopes, REST answers carry the scope headers and gates by scope, and a GitHub App keeps ghu_ with an empty scope", () =>
+  withPlatform(effect (call) => {
+    const seeded = (try call("/__control/seed", { json: {
+      users: [{ id: 5101, login: "scope-owner" }, { id: 5102, login: "scope-visitor" }],
+      repos: [{ id: 5111, owner: "scope-owner", name: "open" }, { id: 5112, owner: "scope-owner", name: "closed", private: true }],
+      apps: [
+        { id: "5121", kind: "oauth_app", slug: "scope-cli", clientSecret: "scope-cli-client-secret" },
+        { id: "5122", slug: "scope-integration", botId: 5123 },
+        { id: "5124", kind: "personal_app", slug: "refused-kind" }
+      ]
+    } })).json
+    try Effect.try(() => expect(seeded.apps).toEqual([
+      { id: "5121", kind: "oauth_app", slug: "scope-cli", clientId: "Ov23liscope-cli" },
+      { id: "5122", kind: "github_app", slug: "scope-integration", clientId: "Iv1.scope-integration", botId: 5123, privateKey: expect.stringContaining("PRIVATE KEY") }
+    ]))
+    const oauthApp = seeded.apps[0].clientId, githubApp = seeded.apps[1].clientId
+
+    const full = try deviceToken(call, oauthApp, "user repo user:email unknown:scope", "scope-owner")
+    try Effect.try(() => {
+      expect(full.access_token).toMatch(/^local_gho_[a-f0-9-]{36}$/)
+      expect([full.token_type, full.scope]).toEqual(["bearer", "user,repo"])
+    })
+    const owner = { authorization: "Bearer " + full.access_token }
+    const viewer = try call("/user", { headers: owner })
+    const closed = try call("/repos/scope-owner/closed", { headers: owner })
+    try Effect.try(() => {
+      expect([viewer.status, viewer.json.login]).toEqual([200, "scope-owner"])
+      expect([viewer.headers.get("x-oauth-scopes"), viewer.headers.get("x-accepted-oauth-scopes")]).toEqual(["repo, user", ""])
+      expect([closed.status, closed.headers.get("x-oauth-scopes"), closed.headers.get("x-accepted-oauth-scopes")]).toEqual([200, "repo, user", "repo"])
+    })
+
+    const narrow = try deviceToken(call, oauthApp, "public_repo", "scope-owner")
+    const publicOnly = { authorization: "Bearer " + narrow.access_token }
+    const hidden = try call("/repos/scope-owner/closed", { headers: publicOnly })
+    const opened = try call("/repos/scope-owner/open/issues", { headers: publicOnly, json: { title: "Filed with public_repo" } })
+    try Effect.try(() => {
+      expect([narrow.access_token.slice(0, 10), narrow.scope]).toEqual(["local_gho_", "public_repo"])
+      expect([hidden.status, hidden.headers.get("x-oauth-scopes"), hidden.headers.get("x-accepted-oauth-scopes")]).toEqual([404, "public_repo", "repo"])
+      expect([opened.status, opened.json.title]).toEqual([201, "Filed with public_repo"])
+    })
+
+    const bare = try deviceToken(call, oauthApp, "", "scope-visitor")
+    const visitor = { authorization: "Bearer " + bare.access_token }
+    const read = try call("/repos/scope-owner/open", { headers: visitor })
+    const write = try call("/repos/scope-owner/open/issues", { headers: visitor, json: { title: "Refused without public_repo" } })
+    const issues = try call("/repos/scope-owner/open/issues", { headers: owner })
+    try Effect.try(() => {
+      expect(bare.scope).toBe("")
+      expect([read.status, read.headers.get("x-oauth-scopes")]).toEqual([200, ""])
+      expect(write.status).toBe(404)
+      expect(issues.json.map((issue: { title: string }) => issue.title)).toEqual(["Filed with public_repo"])
+    })
+
+    const notified = try deviceToken(call, oauthApp, "notifications", "scope-visitor")
+    const reader = { authorization: "Bearer " + notified.access_token }
+    const scopeRefusals = [] as Array<[number, string | null]>
+    for (const [method, path] of [["GET", "/notifications"], ["PUT", "/notifications"], ["GET", "/notifications/threads/1"], ["PATCH", "/notifications/threads/1"], ["GET", "/repos/scope-owner/open/notifications"], ["PUT", "/repos/scope-owner/open/notifications"]] as const) {
+      const refused = try call(path, { method, headers: visitor, ...(method === "PUT" ? { json: {} } : {}) })
+      scopeRefusals.push([refused.status, refused.headers.get("x-accepted-oauth-scopes")])
+    }
+    const inbox = try call("/notifications", { headers: reader })
+    const repoInbox = try call("/repos/scope-owner/open/notifications", { headers: owner })
+    const markAll = try call("/notifications", { method: "PUT", headers: reader, json: {} })
+    try Effect.try(() => {
+      expect(scopeRefusals).toEqual(Array.from({ length: 6 }, () => [403, "notifications, repo"]))
+      expect([inbox.status, inbox.headers.get("x-oauth-scopes"), inbox.headers.get("x-accepted-oauth-scopes")]).toEqual([200, "notifications", "notifications, repo"])
+      expect([repoInbox.status, repoInbox.headers.get("x-accepted-oauth-scopes")]).toEqual([200, "notifications, repo"])
+      expect(markAll.status).toBe(205)
+    })
+
+    const integration = try deviceToken(call, githubApp, "repo user", "scope-owner")
+    const asApp = try call("/repos/scope-owner/closed", { headers: { authorization: "Bearer " + integration.access_token } })
+    try Effect.try(() => {
+      expect(integration.access_token).toMatch(/^local_ghu_/)
+      expect(integration.scope).toBe("")
+      expect([asApp.status, asApp.headers.has("x-oauth-scopes"), asApp.headers.has("x-accepted-oauth-scopes")]).toEqual([200, false, false])
+    })
+  }), 90000)
+
+it.live("the web code grant mints gho_ with the granted scopes for an OAuth App and ghu_ with an empty scope for a GitHub App", () =>
+  withPlatform(effect (call) => {
+    const seeded = (try call("/__control/seed", { json: {
+      users: [{ id: 5301, login: "web-owner" }],
+      repos: [{ id: 5311, owner: "web-owner", name: "secret", private: true }],
+      apps: [{ id: "5321", kind: "oauth_app", slug: "web-cli" }]
+    } })).json
+    const oauth = seeded.apps[0]
+    const authorized = try call("/login/oauth/authorize?" + new URLSearchParams({ client_id: oauth.clientId, login: "web-owner", scope: "gist", redirect_uri: "http://127.0.0.1:9/callback", state: "s9",
+      code_challenge: digest("sha256", "a-verifier-that-is-long-enough-0123456789", "base64url"), code_challenge_method: "S256" }).toString())
+    const unchallenged = try call("/login/oauth/authorize?" + new URLSearchParams({ client_id: oauth.clientId, login: "web-owner", redirect_uri: "http://127.0.0.1:9/callback" }).toString())
+    const viaOAuth = try webToken(call, oauth.clientId, "web-cli-client-secret", "read:org,write:org gist", "web-owner")
+    const wrongSecret = try webToken(call, oauth.clientId, "not-the-secret", "gist", "web-owner")
+    const viaApp = try webToken(call, seeded.app.clientId, "local-app-client-secret", "repo user", "web-owner")
+    const hidden = try call("/repos/web-owner/secret", { headers: { authorization: "Bearer " + viaOAuth.access_token } })
+    const asApp = try call("/app", { headers: { authorization: "Bearer " + (try appJwt(seeded.app.privateKey, seeded.app.id)) } })
+    const jwtForOAuth = try call("/app", { headers: { authorization: "Bearer " + (try appJwt(seeded.app.privateKey, oauth.id)) } })
+    try Effect.try(() => {
+      expect(oauth.botId).toBeUndefined()
+      expect(oauth.privateKey).toBeUndefined()
+      expect([authorized.status, new URL(authorized.headers.get("location") ?? "http://x/").searchParams.get("state")]).toEqual([302, "s9"])
+      expect(authorized.headers.get("location")).toMatch(/^http:\/\/127\.0\.0\.1:9\/callback\?code=/u)
+      expect([unchallenged.status, unchallenged.json.error, unchallenged.headers.get("location")]).toEqual([400, "invalid_request", null])
+      expect(viaOAuth).toMatchObject({ token_type: "bearer", scope: "write:org,gist" })
+      expect(viaOAuth.access_token).toMatch(/^local_gho_/)
+      expect(wrongSecret.error).toBe("incorrect_client_credentials")
+      expect([viaApp.access_token.slice(0, 10), viaApp.scope]).toEqual(["local_ghu_", ""])
+      expect([hidden.status, hidden.headers.get("x-oauth-scopes"), hidden.headers.get("x-accepted-oauth-scopes")]).toEqual([404, "gist, write:org", "repo"])
+      expect([asApp.status, asApp.json.slug]).toEqual([200, "local-app"])
+      expect([jwtForOAuth.status, jwtForOAuth.json.message]).toEqual([401, "Integration not found"])
+    })
+  }), 60000)
+
+it.live("seeding an app whose id or client_id is already taken reports a conflict instead of echoing another app", () =>
+  withPlatform(effect (call) => {
+    const first = (try call("/__control/seed", { json: { apps: [
+      { id: "1", kind: "oauth_app", slug: "a", clientId: "same" },
+      { id: "2", kind: "oauth_app", slug: "b", clientId: "same" },
+      { id: "3", slug: "x", clientId: "1001" },
+      { id: "Iv1.local-app", slug: "zz" },
+      { id: "1001", kind: "oauth_app", slug: "local-app" }
+    ] } })).json
+    const again = (try call("/__control/seed", { json: { apps: [{ id: "1", kind: "oauth_app", slug: "a" }, { id: "1", kind: "github_app", slug: "a" }] } })).json
+    try Effect.try(() => {
+      expect(first.apps).toEqual([{ id: "1", kind: "oauth_app", slug: "a", clientId: "same" }])
+      expect(first.rejected).toEqual([
+        { type: "app", id: "2", slug: "b", reason: "client_id same already belongs to another app" },
+        { type: "app", id: "3", slug: "x", reason: "client_id 1001 already belongs to another app" },
+        { type: "app", id: "Iv1.local-app", slug: "zz", reason: "Iv1.local-app is already another app's client_id" },
+        { type: "app", id: "1001", slug: "local-app", reason: "app 1001 already exists as the github_app local-app" }
+      ])
+      expect(again.apps).toEqual([{ id: "1", kind: "oauth_app", slug: "a", clientId: "same" }])
+      expect(again.rejected).toEqual([{ type: "app", id: "1", slug: "a", reason: "app 1 already exists as the oauth_app a" }])
+    })
+  }), 60000)
+
+it.live("GitHub user search filters by org: and is:sponsorable and matches free text on login, email and name but never bio", () =>
+  withPlatform(effect (call) => {
+    const seeded = try call("/__control/seed", { json: {
+      users: [
+        { id: 5201, login: "quasar-dev", name: "Iris Nebula", email: "iris@example.com", bio: "Ships zephyrine tooling", sponsorable: true },
+        { id: 5202, login: "pulsar-ops", name: "Theo Comet", email: "zephyrine@example.com" }
+      ],
+      orgs: [{ id: 5203, login: "nebula-labs", name: "Nebula Labs", sponsorable: true }, { id: 5204, login: "quiet-labs" }]
+    } })
+    const logins = effect (q: string) => {
+      const found = try call("/search/users?q=" + encodeURIComponent(q), { headers: { authorization: "Bearer " + seeded.json.tokens["pulsar-ops"] } })
+      return try Effect.try(() => [found.status, found.json.items?.map((item: { login: string }) => item.login) ?? found.json.message])
+    }
+    const byOrg = try logins("org:nebula-labs")
+    const byOrgType = try logins("org:nebula-labs type:org")
+    const userAsOrg = try logins("org:quasar-dev")
+    const missingOrg = try logins("org:no-such-org")
+    const sponsorable = try logins("is:sponsorable")
+    const sponsorableOrgs = try logins("is:sponsorable type:org")
+    const bio = try logins("zephyrine")
+    const email = try logins("iris@example")
+    const name = try logins("Nebula")
+    const loginOnly = try logins("Nebula in:login")
+    const unsupported = try logins("is:hireable")
+    try Effect.try(() => {
+      expect(byOrg).toEqual([200, ["nebula-labs"]])
+      expect(byOrgType).toEqual([200, ["nebula-labs"]])
+      expect(userAsOrg).toEqual([200, ["quasar-dev"]])
+      expect(missingOrg).toEqual([200, []])
+      expect(sponsorable).toEqual([200, ["quasar-dev", "nebula-labs"]])
+      expect(sponsorableOrgs).toEqual([200, ["nebula-labs"]])
+      expect(bio).toEqual([200, ["pulsar-ops"]])
+      expect(email).toEqual([200, ["quasar-dev"]])
+      expect(name).toEqual([200, ["quasar-dev", "nebula-labs"]])
+      expect(loginOnly).toEqual([200, ["nebula-labs"]])
+      expect(unsupported[0]).toBe(422)
+    })
+  }), 60000)

@@ -1,0 +1,301 @@
+// spec/index.md, "Story: Enter a simulation"
+import { beforeAll, expect, it } from "@effect/vitest"
+import { startGtmService } from "../emulators/gtm/service.vibe"
+import { startProvider } from "../emulators/providers.vibe"
+import { createTlsFront } from "../emulators/services/tls-front.vibe"
+import { http, readJson, readText } from "./journeys.vibe"
+import { digest } from "./journeys.host.ts"
+import { caDirectory, startGithub, stopServer, type Stoppable } from "./w4-tls-front-wave4.host.ts"
+import { curl, curlRefused, parsed, websocketRpc, type CurlCall } from "./w5-tls-front-hosts.host.ts"
+
+type Front = Awaited<ReturnType<typeof createTlsFront>>
+type Json = ReturnType<typeof JSON.parse>
+let front: Front
+let ca = ""
+let caFile = ""
+const upstreams: Record<string, Stoppable> = {}
+const extra = "go.brand.test=dub links.other.test=dub lists.example.org=threat-feeds"
+
+effect function hold(id: string, start: () => Promise<Stoppable>) {
+  upstreams[id] = try acquireRelease(tryPromise(start), (server) => promise(() => stopServer(server)))
+}
+
+beforeAll(effect () => {
+  try hold("github", startGithub)
+  for (const id of ["threat-feeds", "dub", "meta-ads", "parallel", "huggingface", "vercel", "zoom", "rentahuman", "solana", "evm"]) try hold(id, () => startProvider(id))
+  try hold("social", () => startGtmService("social"))
+  front = try acquireRelease(tryPromise(() => createTlsFront({ routes: extra, upstreams: Object.fromEntries(Object.entries(upstreams).map(([id, server]) => [id, server.origin])) })),
+    (running) => promise(() => running.stop()))
+  ca = try readText(try http(front.origin + "/__control/ca.pem"))
+  const directory = try acquireRelease(Effect.try(() => caDirectory(ca)), (made) => orDie(Effect.try(() => made.remove())))
+  caFile = directory.file
+}, 120000)
+
+const get = (url: string, call: CurlCall = {}) => tryPromise(() => curl(front.origin, caFile, url, call))
+const json = (body: unknown) => ({ method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
+const control = effect (id: string, path: string, body: unknown) => {
+  const response = try http(upstreams[id]!.origin + path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
+  return { status: response.status, body: (try readJson(response)) as Json }
+}
+
+it.live("Parallel, Vercel, RentAHuman and the EVM RPC hosts answer curl --cacert on their real names", () => effect {
+  const rpc = { jsonrpc: "2.0", id: 1, method: "eth_chainId", params: [] }
+  const mcp = try get("https://mcp.parallel.ai/mcp", { ...json({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "curl", version: "1" } } }),
+    headers: { "content-type": "application/json", accept: "application/json, text/event-stream" } })
+  const legacy = try get("https://search.parallel.ai/mcp-oauth", { ...json({ jsonrpc: "2.0", id: 1, method: "initialize", params: {} }) })
+  const search = try get("https://api.parallel.ai/v1beta/search", { ...json({ objective: "heat pumps" }), headers: { "content-type": "application/json", "x-api-key": "sim-parallel-api-key" } })
+  const searchRefused = try get("https://api.parallel.ai/v1beta/search", { ...json({ objective: "heat pumps" }), headers: { "content-type": "application/json", "x-api-key": "wrong" } })
+  const vercel = try get("https://api.vercel.com/v2/user", { headers: { authorization: "Bearer sim-vercel-api-token" } })
+  const vercelRefused = try get("https://api.vercel.com/v2/user", { headers: { authorization: "Bearer not-issued" } })
+  const discovery = try get("https://rentahuman.ai/api/mcp")
+  const bounties = try get("https://rentahuman.ai/api/bounties?mine=true", { headers: { "x-api-key": "rah_sim_rentahuman_api_key" } })
+  const bountiesRefused = try get("https://rentahuman.ai/api/bounties?mine=true")
+  const chains = [] as string[]
+  for (const host of ["ethereum-sepolia-rpc.publicnode.com", "rpc.sepolia.org", "sepolia.base.org", "mainnet.base.org", "sepolia.optimism.io", "mainnet.optimism.io"]) {
+    chains.push(String(parsed((try get("https://" + host + "/", json(rpc))).body).result))
+  }
+  try Effect.try(() => {
+    expect([mcp.status, (mcp.headers["mcp-session-id"] ?? "").length > 0]).toEqual([200, true])
+    expect(mcp.body).toContain("Parallel Search MCP")
+    expect(legacy.status).toBe(401)
+    expect([search.status, searchRefused.status]).toEqual([200, 401])
+    expect([vercel.status, parsed(vercel.body).user.username !== undefined, vercelRefused.status]).toEqual([200, true, 403])
+    expect([discovery.status, parsed(discovery.body).endpoint]).toEqual([200, "/api/mcp"])
+    expect([bounties.status, bountiesRefused.status]).toEqual([200, 401])
+    expect(chains).toEqual(["0xaa36a7", "0xaa36a7", "0x14a34", "0x2105", "0xaa37dc", "0xa"])
+  })
+}, 120000)
+
+it.live("Hugging Face resolves on huggingface.co and redirects to its CDN host, which checks the signature", () => effect {
+  const file = "https://huggingface.co/example-org/tiny-llama-GGUF/resolve/main/tiny-llama.Q4_K_M.gguf"
+  const head = try get(file, { method: "HEAD" })
+  const location = head.headers.location ?? ""
+  const magic = try get(location, { headers: { range: "bytes=0-3" } })
+  const forged = try get(location.replace(/sig=[0-9a-f]+/, "sig=0"))
+  const legacy = try get(location.replace("cas-bridge.xethub.hf.co", "cdn-lfs.hf.co"), { headers: { range: "bytes=0-3" } })
+  const missing = try get("https://huggingface.co/example-org/tiny-llama-GGUF/resolve/main/nope.bin")
+  try Effect.try(() => {
+    expect(head.status).toBe(302)
+    expect(new URL(location).host).toBe("cas-bridge.xethub.hf.co")
+    expect([magic.status, magic.body]).toEqual([206, "GGUF"])
+    expect([legacy.status, legacy.body]).toEqual([206, "GGUF"])
+    expect(forged.status).toBe(403)
+    expect([missing.status, missing.headers["x-error-code"]]).toEqual([404, "EntryNotFound"])
+  })
+}, 60000)
+
+it.live("Zoom OAuth and REST answer on zoom.us and api.zoom.us, and zoom.us join links open the web client", () => effect {
+  const basic = "Basic " + btoa("sim-zoom-client-id:sim-zoom-client-secret")
+  const token = try get("https://zoom.us/oauth/token", { method: "POST", headers: { authorization: basic, "content-type": "application/x-www-form-urlencoded" },
+    body: "grant_type=account_credentials&account_id=sim-zoom-account-id" })
+  const access = String(parsed(token.body).access_token)
+  const me = try get("https://api.zoom.us/v2/users/me", { headers: { authorization: "Bearer " + access } })
+  const meetings = try get("https://api.zoom.us/v2/users/me/meetings", { headers: { authorization: "Bearer " + access } })
+  const joinUrl = String(parsed(meetings.body).meetings[0].join_url)
+  const opened = try get(joinUrl + "?pwd=abc123")
+  const anonymous = try get("https://api.zoom.us/v2/users/me")
+  const notMeeting = try get("https://zoom.us/j/not-a-meeting")
+  try Effect.try(() => {
+    expect([token.status, me.status, anonymous.status]).toEqual([200, 200, 401])
+    expect(joinUrl).toMatch(/^https:\/\/zoom\.us\/j\/\d{9,12}$/)
+    expect(opened.status).toBe(302)
+    expect(opened.redirect).toBe("https://app.zoom.us/wc/" + joinUrl.split("/").at(-1) + "/join?pwd=abc123")
+    expect(notMeeting.status).not.toBe(302)
+  })
+}, 60000)
+
+it.live("Solana devnet answers JSON-RPC and WebSocket subscriptions on api.devnet.solana.com", () => effect {
+  const genesis = try get("https://api.devnet.solana.com/", json({ jsonrpc: "2.0", id: 1, method: "getGenesisHash" }))
+  const socket = try tryPromise(() => websocketRpc(front.port, ca, "api.devnet.solana.com", "/", JSON.stringify({ jsonrpc: "2.0", id: 7, method: "slotSubscribe" })))
+  const elsewhere = try tryPromise(() => websocketRpc(front.port, ca, "api.devnet.solana.com", "/elsewhere", JSON.stringify({ jsonrpc: "2.0", id: 7, method: "slotSubscribe" })))
+  try Effect.try(() => {
+    expect(parsed(genesis.body).result).toBe("EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG")
+    expect(socket.head).toMatch(/^HTTP\/1\.1 101 /)
+    expect(parsed(socket.reply)).toMatchObject({ jsonrpc: "2.0", id: 7, result: expect.any(Number) })
+    expect(elsewhere.head).not.toMatch(/^HTTP\/1\.1 101 /)
+  })
+}, 60000)
+
+it.live("threat feeds answer on their own hosts and on the GitHub paths of Phishing.Database, beside the GitHub world", () => effect {
+  const phishing = try get("https://phish.co.za/latest/phishing-domains-ACTIVE.txt")
+  const fresh = try get("https://phish.co.za/latest/phishing-domains-ACTIVE.txt", { headers: { "if-none-match": phishing.headers.etag ?? "" } })
+  const hagezi = try get("https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/domains/tif.mini.txt")
+  const cert = try get("https://hole.cert.pl/domains/v2/domains.txt")
+  const published = try control("threat-feeds", "/__control/publish", { feed: "phishing", add: ["fresh-lure-9001.example"] })
+  const atom = try get("https://github.com/Phishing-Database/Phishing.Database/commits/master.atom")
+  const raw = try get(`https://raw.githubusercontent.com/Phishing-Database/Phishing.Database/${String(published.body.commit)}/phishing-domains-ACTIVE.txt`)
+  const unknownSha = try get("https://raw.githubusercontent.com/Phishing-Database/Phishing.Database/" + "0".repeat(40) + "/phishing-domains-ACTIVE.txt")
+  const world = try get("https://api.github.com/users/octocat")
+  const login = try get("https://github.com/login/device")
+  try Effect.try(() => {
+    expect([phishing.status, phishing.headers["last-modified"] !== undefined, phishing.body.split("\n").length > 1000]).toEqual([200, true, true])
+    expect(fresh.status).toBe(304)
+    expect([hagezi.status, hagezi.body.startsWith("# Title:")]).toEqual([200, true])
+    expect(cert.status).toBe(200)
+    expect(atom.status).toBe(200)
+    expect(atom.body).toContain(`href="https://github.com/Phishing-Database/Phishing.Database/commit/${String(published.body.commit)}"`)
+    expect(atom.body).not.toContain("127.0.0.1")
+    expect([raw.status, raw.body.includes("fresh-lure-9001.example")]).toEqual([200, true])
+    expect(unknownSha.status).toBe(404)
+    expect(world.headers["content-type"]).toMatch(/json/)
+    expect(login.status).toBe(200)
+  })
+}, 60000)
+
+it.live("threat-feeds serves seeded host and path files with Last-Modified, ETag and 304 on an extra routed host", () => effect {
+  const seeded = try control("threat-feeds", "/__control/seed", { files: [{ host: "lists.example.org", path: "/block/hosts.txt", content: "bad.example\nworse.test\n", lastModified: "2026-12-01T00:00:00Z" }] })
+  const refused = try control("threat-feeds", "/__control/seed", { files: [{ host: "lists.example.org", path: "no-slash.txt", content: "x" }] })
+  const oversized = try control("threat-feeds", "/__control/seed", { files: Array.from({ length: 201 }, (_, index) => ({ host: "lists.example.org", path: "/" + String(index), content: "x" })) })
+  const file = try get("https://lists.example.org/block/hosts.txt")
+  const sinceFresh = try get("https://lists.example.org/block/hosts.txt", { headers: { "if-modified-since": "Tue, 01 Dec 2026 00:00:00 GMT" } })
+  const sinceStale = try get("https://lists.example.org/block/hosts.txt", { headers: { "if-modified-since": "Mon, 30 Nov 2026 00:00:00 GMT" } })
+  const tagged = try get("https://lists.example.org/block/hosts.txt", { headers: { "if-none-match": file.headers.etag ?? "" } })
+  const absent = try get("https://lists.example.org/block/other.txt")
+  try Effect.try(() => {
+    expect([seeded.status, seeded.body.files]).toEqual([200, ["/lists.example.org/block/hosts.txt"]])
+    expect([refused.status, oversized.status]).toEqual([400, 400])
+    expect([file.status, file.body, file.headers["last-modified"]]).toEqual([200, "bad.example\nworse.test\n", "Tue, 01 Dec 2026 00:00:00 GMT"])
+    expect(file.headers.etag).toMatch(/^"[0-9a-f]{40}"$/)
+    expect([sinceFresh.status, sinceStale.status, tagged.status, absent.status]).toEqual([304, 200, 304, 404])
+  })
+}, 60000)
+
+it.live("threat-feeds bounds seeded text across every namespace, so a second namespace cannot add another full budget", () => effect {
+  const seedIn = effect (namespace: string, index: number) => {
+    const response = try http(upstreams["threat-feeds"]!.origin + "/__control/seed", { method: "POST", headers: { "content-type": "application/json", "x-vibestack-namespace": namespace },
+      body: JSON.stringify({ files: [{ host: "lists.example.org", path: "/cap/" + String(index) + ".txt", content: "a".repeat(1_000_000) }] }) })
+    return { status: response.status, body: (try readJson(response)) as Json }
+  }
+  const reset = (namespace: string) => http(upstreams["threat-feeds"]!.origin + "/__control/reset", { method: "POST", headers: { "content-type": "application/json", "x-vibestack-namespace": namespace }, body: "{}" })
+  const first = [] as number[]
+  for (const index of [1, 2, 3, 4, 5]) first.push((try seedIn("tf-cap-a", index)).status)
+  const second = [] as number[]
+  for (const index of [1, 2, 3]) second.push((try seedIn("tf-cap-b", index)).status)
+  const over = try seedIn("tf-cap-b", 4)
+  try reset("tf-cap-a")
+  const freed = try seedIn("tf-cap-b", 4)
+  try reset("tf-cap-b")
+  try Effect.try(() => {
+    expect(first).toEqual([200, 200, 200, 200, 200])
+    expect(second).toEqual([200, 200, 200])
+    expect([over.status, over.body.error]).toEqual([400, "Seeded files across all namespaces may hold at most 8388608 bytes; reset a namespace to free space"])
+    expect([freed.status, freed.body.files]).toEqual([200, ["/lists.example.org/cap/4.txt"]])
+  })
+}, 60000)
+
+it.live("graph.facebook.com sends ad accounts and ad objects to meta-ads and everything else to the social emulator", () => effect {
+  const meta = "access_token=sim-meta-access-token"
+  const created = try get("https://graph.facebook.com/v21.0/act_100000000000001/campaigns?" + meta, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: "name=Spring&objective=OUTCOME_TRAFFIC&status=PAUSED&special_ad_categories=[]" })
+  const id = String(parsed(created.body).id)
+  const campaign = try get(`https://graph.facebook.com/v21.0/${id}?fields=name,status&${meta}`)
+  const account = try get("https://graph.facebook.com/v21.0/act_100000000000001?fields=name&" + meta)
+  const me = try get("https://graph.facebook.com/v21.0/me?fields=id", { headers: { authorization: "Bearer rehearsal-facebook" } })
+  const instagram = try get("https://graph.instagram.com/v21.0/me?fields=instagram_business_account", { headers: { authorization: "Bearer rehearsal-instagram" } })
+  const unknown = try get("https://graph.facebook.com/v21.0/987654321?fields=id", { headers: { authorization: "Bearer rehearsal-facebook" } })
+  const forged = try get("https://graph.facebook.com/v21.0/me?fields=id", { headers: { authorization: "Bearer not-a-token" } })
+  try Effect.try(() => {
+    expect(created.status).toBe(200)
+    expect(parsed(campaign.body)).toEqual({ id, name: "Spring", status: "PAUSED" })
+    expect(parsed(account.body).name).toBe("Fictional Outfitters")
+    expect(parsed(me.body)).toEqual({ id: "102" })
+    expect(parsed(instagram.body)).toEqual({ instagram_business_account: { id: "103" } })
+    expect(parsed(unknown.body).error).toMatchObject({ type: "GraphMethodException", code: 100, error_subcode: 33 })
+    expect(unknown.status).toBe(400)
+    expect([forged.status, parsed(forged.body).error.code]).toEqual([401, 190])
+  })
+}, 60000)
+
+it.live("unknown Graph ids get a Graph error envelope when no emulator answers them", () => effect {
+  try scoped(effect {
+    const dead = try acquireRelease(tryPromise(() => createTlsFront({ upstreams: { social: "http://127.0.0.1:9", "meta-ads": upstreams["meta-ads"]!.origin } })), (running) => promise(() => running.stop()))
+    const deadCa = try readText(try http(dead.origin + "/__control/ca.pem"))
+    const directory = try acquireRelease(Effect.try(() => caDirectory(deadCa)), (made) => orDie(Effect.try(() => made.remove())))
+    const unknown = try tryPromise(() => curl(dead.origin, directory.file, "https://graph.facebook.com/v21.0/555000111?fields=id"))
+    const account = try tryPromise(() => curl(dead.origin, directory.file, "https://graph.facebook.com/v21.0/act_100000000000001?access_token=sim-meta-access-token&fields=name"))
+    const elsewhere = try tryPromise(() => curl(dead.origin, directory.file, "https://api.vercel.com/v2/user"))
+    try Effect.try(() => {
+      expect(unknown.status).toBe(400)
+      expect(parsed(unknown.body).error).toMatchObject({ type: "GraphMethodException", code: 100, error_subcode: 33 })
+      expect(parsed(unknown.body).error.message).toContain("Object with ID '555000111' does not exist")
+      expect([account.status, parsed(account.body).name]).toEqual([200, "Fictional Outfitters"])
+      expect(elsewhere.status).toBe(502)
+    })
+  })
+}, 60000)
+
+it.live("Dub custom domains given as extra routes serve short links, the domain's not-found URL and Dub's not-found response", () => effect {
+  const auth = { authorization: "Bearer dub_sim_workspace_key", "content-type": "application/json" }
+  const domain = try get("https://api.dub.co/domains", { method: "POST", headers: auth, body: JSON.stringify({ slug: "go.brand.test", notFoundUrl: "https://brand.example/missing" }) })
+  const link = try get("https://api.dub.co/links", { method: "POST", headers: auth, body: JSON.stringify({ url: "https://brand.example/spring", domain: "go.brand.test", key: "spring" }) })
+  const listed = try get("https://api.dub.co/domains", { headers: auth })
+  const visit = try get(String(parsed(link.body).shortLink))
+  const absent = try get("https://go.brand.test/absent")
+  const unregistered = try get("https://links.other.test/anything")
+  const malformed = try get("https://go.brand.test/%E0%A4%A")
+  const malformedBare = try get("https://links.other.test/%E0%A4%A")
+  const foreign = try get("https://api.dub.co/links", { method: "POST", headers: auth, body: JSON.stringify({ url: "https://brand.example/x", domain: "links.other.test" }) })
+  const pac = try readText(try http(front.origin + "/__control/proxy.pac"))
+  const state = (try readJson(try http(front.origin + "/__control/state"))) as { state: { hosts: string[] } }
+  try Effect.try(() => {
+    expect([domain.status, parsed(domain.body).slug]).toEqual([201, "go.brand.test"])
+    expect(parsed(listed.body).map((d: { slug: string }) => d.slug)).toContain("go.brand.test")
+    expect(parsed(link.body).shortLink).toBe("https://go.brand.test/spring")
+    expect([visit.status, visit.redirect]).toEqual([302, "https://brand.example/spring"])
+    expect([absent.status, absent.redirect]).toEqual([302, "https://brand.example/missing"])
+    expect([unregistered.status, parsed(unregistered.body).error.code]).toEqual([404, "not_found"])
+    expect([malformed.status, malformed.redirect]).toEqual([302, "https://brand.example/missing"])
+    expect([malformedBare.status, parsed(malformedBare.body).error.code]).toEqual([404, "not_found"])
+    expect(foreign.status).toBe(403)
+    expect(pac).toContain('"go.brand.test"')
+    expect(pac).toContain('"lists.example.org"')
+    expect(state.state.hosts).toEqual(expect.arrayContaining(["go.brand.test", "links.other.test", "graph.facebook.com", "zoom.us", "api.devnet.solana.com", "uploads.github.com"]))
+  })
+}, 60000)
+
+it.live("extra routes must name a host and a routed service, and the CA covers only routed names", () => effect {
+  const badHost = try exit(tryPromise(() => createTlsFront({ routes: "not_a_host=dub" })))
+  const badService = try exit(tryPromise(() => createTlsFront({ routes: "go.brand.test=no-such-service" })))
+  const unrouted = try tryPromise(() => curlRefused(front.origin, caFile, "https://unrouted.example.net/"))
+  try Effect.try(() => {
+    expect(Exit.isFailure(badHost)).toBe(true)
+    expect(Exit.isFailure(badService)).toBe(true)
+    expect(unrouted).not.toBe("connected")
+  })
+}, 60000)
+
+it.live("github.com serves the OAuth web authorize step and its code exchange for an OAuth App", () => effect {
+  const seeded = try control("github", "/__control/seed", { users: [{ id: 975, login: "front-signer" }], apps: [{ id: "976", kind: "oauth_app", slug: "front-cli", clientSecret: "front-cli-client-secret" }] })
+  const verifier = "front-cli-verifier-0123456789abcdefghijklmnopqrstuvwxyz"
+  const challenge = digest("sha256", verifier, "base64url")
+  const query = new URLSearchParams({ client_id: String(seeded.body.apps[0].clientId), login: "front-signer", scope: "notifications", redirect_uri: "http://127.0.0.1:9/callback", state: "s1", code_challenge: challenge, code_challenge_method: "S256" })
+  const authorized = try get("https://github.com/login/oauth/authorize?" + query.toString())
+  const code = new URL(authorized.headers.location ?? "http://127.0.0.1:9/").searchParams.get("code") ?? ""
+  const exchange = (secret: string) => get("https://github.com/login/oauth/access_token", { method: "POST", headers: { accept: "application/json", "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ client_id: String(seeded.body.apps[0].clientId), client_secret: secret, code, code_verifier: verifier, redirect_uri: "http://127.0.0.1:9/callback" }).toString() })
+  const token = try exchange("front-cli-client-secret")
+  const replayed = try exchange("front-cli-client-secret")
+  const unknownClient = try get("https://github.com/login/oauth/authorize?" + new URLSearchParams({ ...Object.fromEntries(query), client_id: "Ov23linone" }).toString())
+  try Effect.try(() => {
+    expect([authorized.status, authorized.headers.location?.startsWith("http://127.0.0.1:9/callback?code=")]).toEqual([302, true])
+    expect(new URL(authorized.headers.location ?? "http://127.0.0.1:9/").searchParams.get("state")).toBe("s1")
+    expect([token.status, parsed(token.body).scope, String(parsed(token.body).access_token).slice(0, 10)]).toEqual([200, "notifications", "local_gho_"])
+    expect(parsed(replayed.body).error).toBe("bad_verification_code")
+    expect(unknownClient.status).toBe(404)
+  })
+}, 60000)
+
+it.live("uploads.github.com takes release asset uploads into the GitHub world", () => effect {
+  const seeded = try control("github", "/__control/seed", { users: [{ id: 971, login: "host-writer" }], repos: [{ id: 972, owner: "host-writer", name: "kit" }] })
+  const token = String(seeded.body.tokens["host-writer"])
+  const auth = { authorization: "Bearer " + token, accept: "application/vnd.github+json" }
+  const release = try get("https://api.github.com/repos/host-writer/kit/releases", { method: "POST", headers: { ...auth, "content-type": "application/json" }, body: JSON.stringify({ tag_name: "v1" }) })
+  const upload = String(parsed(release.body).upload_url).replace("{?name,label}", "?name=kit.bin")
+  const sent = try get(upload, { method: "POST", headers: { ...auth, "content-type": "application/octet-stream" }, body: "kit bytes" })
+  const anonymous = try get(upload.replace("kit.bin", "other.bin"), { method: "POST", headers: { "content-type": "application/octet-stream" }, body: "x" })
+  try Effect.try(() => {
+    expect(upload).toMatch(/^https:\/\/uploads\.github\.com\/repos\/host-writer\/kit\/releases\/\d+\/assets\?name=kit\.bin$/)
+    expect([sent.status, parsed(sent.body).name, parsed(sent.body).size]).toEqual([201, "kit.bin", 9])
+    expect(anonymous.status).toBe(401)
+  })
+}, 60000)

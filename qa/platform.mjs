@@ -63,7 +63,7 @@ async function repository({ origin, api, request }, service) {
     const bad = await request("/user",undefined,401,{authorization:"Bearer synthetic-invalid"})
     assert.match(bad.headers.get("x-github-request-id"),/^[0-9A-F]{4}:/)
     assert.deepEqual(await bad.json(),{message:"Bad credentials",documentation_url:"https://docs.github.com/rest"})
-    await request("/login/oauth/authorize",undefined,404)
+    assert.equal((await (await request("/login/oauth/authorize",undefined,404)).json()).error,"unknown_client")
     await request("/__control/webhook",{event:"push",payload:{}},404)
     const issued = await githubPlatform({ origin, api, request },seeded)
     const calls = await api("/__control/calls")

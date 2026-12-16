@@ -4,14 +4,15 @@ import { sendBytes, sendJson, type RunningEmulator } from "vibestack/emulate"
 import { createFixtureServer } from "../data/fixture-server.vibe"
 import { sites } from "../../src/catalog.vibe"
 import { certificate, dnsNames, extension, oid, seq, spki, tlv } from "./x509.vibe"
-import { ecKeyPair, env, manifestText, privatePem, serveFront, sha1 } from "./tls-front.host.ts"
+import { threatFeedRepo } from "./threat-feeds.vibe"
+import { ecKeyPair, env, manifestText, privatePem, probe, serveFront, sha1 } from "./tls-front.host.ts"
 
 export const frontHosts: Readonly<Record<string, string>> = {
   google: "accounts.google.com oauth2.googleapis.com openidconnect.googleapis.com www.googleapis.com gmail.googleapis.com people.googleapis.com meet.googleapis.com",
   "google-places": "places.googleapis.com",
   "google-maps": "maps.googleapis.com/maps.googleapis.com routes.googleapis.com/routes.googleapis.com tile.googleapis.com/tile.googleapis.com",
   "google-ads": "googleads.googleapis.com", fcm: "fcm.googleapis.com", "google-dns": "dns.google",
-  github: "api.github.com github.com raw.githubusercontent.com/__raw release-assets.githubusercontent.com/__release-assets objects.githubusercontent.com/__release-assets",
+  github: "api.github.com github.com uploads.github.com/__uploads raw.githubusercontent.com/__raw release-assets.githubusercontent.com/__release-assets objects.githubusercontent.com/__release-assets",
   openai: "api.openai.com", anthropic: "api.anthropic.com", cerebras: "api.cerebras.ai", cartesia: "api.cartesia.ai", elevenlabs: "api.elevenlabs.io",
   stripe: "api.stripe.com", plaid: "sandbox.plaid.com", twilio: "api.twilio.com lookups.twilio.com verify.twilio.com", telnyx: "api.telnyx.com",
   resend: "api.resend.com", sendgrid: "api.sendgrid.com", postmark: "api.postmarkapp.com", agentmail: "api.agentmail.to",
@@ -24,16 +25,43 @@ export const frontHosts: Readonly<Record<string, string>> = {
   "open-meteo": "api.open-meteo.com geocoding-api.open-meteo.com", nominatim: "nominatim.openstreetmap.org", met: "api.met.no",
   video: "api.dev.runwayml.com api.klingai.com api.heygen.com api.hedra.com", apollo: "api.apollo.io",
   websites: sites.flatMap(site => [...site.hosts, ...site.joinHosts ?? []]).join(" "),
-  beacondb: "api.beacondb.net"
+  beacondb: "api.beacondb.net",
+  parallel: "mcp.parallel.ai search.parallel.ai api.parallel.ai",
+  huggingface: "huggingface.co cas-bridge.xethub.hf.co/cdn-lfs cdn-lfs.hf.co/cdn-lfs cdn-lfs-us-1.hf.co/cdn-lfs cdn-lfs.huggingface.co/cdn-lfs",
+  vercel: "api.vercel.com", zoom: "api.zoom.us zoom.us", rentahuman: "rentahuman.ai", solana: "api.devnet.solana.com",
+  evm: "ethereum-sepolia-rpc.publicnode.com rpc.sepolia.org sepolia.base.org/84532 mainnet.base.org/8453 sepolia.optimism.io/11155420 mainnet.optimism.io/10",
+  "threat-feeds": "phish.co.za/phish.co.za cdn.jsdelivr.net/cdn.jsdelivr.net hole.cert.pl/hole.cert.pl",
+  social: "graph.facebook.com graph.instagram.com",
+  apns: "api.push.apple.com api.sandbox.push.apple.com"
 }
 
-export type Route = { readonly host: string, readonly service: string, readonly prefix: string, readonly upstream: URL, readonly inner: string }
+export const h2Services: ReadonlySet<string> = new Set(["apns"])
+export const servicePorts: Readonly<Record<string, readonly number[]>> = { apns: [443, 2197] }
+
+const feedRepo = new RegExp(`^/${threatFeedRepo.replace(/\./g, "\\.")}/`)
+const graphVersion = String.raw`^/(?:v\d{1,2}\.\d{1,2}/)?`
+const graphHosts = new Set(["graph.facebook.com", "graph.instagram.com"])
+export const pathRoutes: Readonly<Record<string, readonly { readonly service: string, readonly prefix: string, readonly path: RegExp, readonly owned?: true }[]>> = {
+  "github.com": [{ service: "threat-feeds", prefix: "/github.com", path: feedRepo }],
+  "raw.githubusercontent.com": [{ service: "threat-feeds", prefix: "/raw.githubusercontent.com", path: feedRepo }],
+  "graph.facebook.com": [
+    { service: "meta-ads", prefix: "", path: new RegExp(graphVersion + String.raw`act_\d{1,30}(?:[/?]|$)`) },
+    { service: "meta-ads", prefix: "", path: new RegExp(graphVersion + String.raw`(\d{1,30})(?:[/?]|$)`), owned: true }
+  ]
+}
+
+type Branch = Route & { readonly path: RegExp, readonly owned: boolean }
+export type Route = {
+  readonly host: string, readonly service: string, readonly prefix: string, readonly upstream: URL, readonly inner: string, readonly branches: readonly Branch[],
+  readonly h2: boolean, readonly ports: readonly number[]
+}
 type Entry = { readonly service: string, readonly baseUrlEnv: string, readonly port: number }
-export type TlsFrontOptions = { readonly host?: string, readonly port?: number, readonly upstreams?: Readonly<Record<string, string>> }
+export type TlsFrontOptions = { readonly host?: string, readonly port?: number, readonly upstreams?: Readonly<Record<string, string>>, readonly routes?: string }
 
 const day = 86_400_000
 const hopByHop = new Set(["connection", "keep-alive", "proxy-connection", "proxy-authorization", "proxy-authenticate", "te", "trailer", "transfer-encoding", "upgrade"])
 const hex = (bytes: Uint8Array) => Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("")
+const text = new TextEncoder()
 
 const keyId = (key: KeyObject) => sha1(spki(key).subarray(-65))
 const issue = (subject: string, issuer: string, key: KeyObject, signer: KeyObject, extensions: Uint8Array[], now: number) =>
@@ -65,25 +93,66 @@ const loopback = (value: string | undefined) => {
   return url?.protocol === "http:" && ["127.0.0.1", "localhost", "[::1]"].includes(url.hostname) ? url.origin : undefined
 }
 
-function routeTable(entries: readonly Entry[], upstreams: Readonly<Record<string, string>>) {
+const hostname = /^(?=.{4,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/
+
+export function extraRoutes(text: string, services: readonly string[]) {
+  const pairs = text.split(/[\s,]+/).filter(Boolean).map(pair => pair.toLowerCase().split("="))
+  const bad = pairs.find(([host = "", service = "", ...rest]) => rest.length > 0 || !hostname.test(host) || !services.includes(service) || service === "websites")
+  if (pairs.length > 64) return { error: "At most 64 extra routes" }
+  if (bad) return { error: `Extra route ${bad.join("=")} must be host=service with a routable service: ${services.filter(id => id !== "websites").join(", ")}` }
+  return { routes: Object.fromEntries(pairs.map(([host = "", service = ""]) => [host, service])) }
+}
+
+function routeTable(entries: readonly Entry[], upstreams: Readonly<Record<string, string>>, extra: Readonly<Record<string, string>>) {
   const table = new Map<string, Route>()
-  for (const [service, hosts] of Object.entries(frontHosts)) {
+  const originOf = (service: string) => {
     const entry = entries.find(row => row.service === service)
     const origin = loopback(upstreams[service]) ?? loopback(entry && env(entry.baseUrlEnv)) ?? (entry && `http://127.0.0.1:${String(entry.port)}`)
-    const upstream = origin === undefined ? null : URL.parse(origin)
-    if (!upstream) continue
+    return origin === undefined ? null : URL.parse(origin)
+  }
+  const branches = (host: string) => (pathRoutes[host] ?? []).flatMap(({ service, prefix, path, owned }) => {
+    const upstream = originOf(service)
+    return upstream ? [{ host, service, prefix, upstream, inner: upstream.origin, branches: [], path, owned: owned === true, h2: h2Services.has(service), ports: servicePorts[service] ?? [443] }] : []
+  })
+  const add = (host: string, service: string, prefix: string) => {
+    const upstream = originOf(service)
+    if (upstream && !table.has(host)) {
+      table.set(host, { host, service, prefix, upstream, inner: service === "websites" ? "http://" + host : upstream.origin, branches: branches(host),
+        h2: h2Services.has(service), ports: servicePorts[service] ?? [443] })
+    }
+  }
+  for (const [host, service] of Object.entries(extra)) add(host, service, "/" + host)
+  for (const [service, hosts] of Object.entries(frontHosts)) {
     for (const spec of hosts.split(" ").filter(Boolean)) {
       const [host = "", ...path] = spec.split("/")
-      if (!table.has(host)) table.set(host, { host, service, prefix: path.length ? "/" + path.join("/") : "", upstream,
-        inner: service === "websites" ? "http://" + host : upstream.origin })
+      add(host, service, path.length ? "/" + path.join("/") : "")
     }
   }
   return table
 }
 
+async function select(route: Route, url: string, headers: IncomingHttpHeaders) {
+  for (const branch of route.branches) {
+    const match = branch.path.exec(url)
+    if (!match) continue
+    if (!branch.owned) return branch
+    const scope = Object.fromEntries(["x-vibestack-namespace", "cookie"].flatMap(key => typeof headers[key] === "string" ? [[key, headers[key]]] : []))
+    if (await probe(branch.upstream.origin + "/__control/owns/" + (match[1] ?? ""), scope) === 200) return branch
+  }
+  return route
+}
+
+function unavailable(route: Route, host: string, url: string, method: string) {
+  if (!graphHosts.has(host)) return { status: 502, body: { ok: false, error: "upstream_unavailable", service: route.service } }
+  const id = new RegExp(graphVersion + "([^/?]{1,200})").exec(url)?.[1] ?? ""
+  const message = `Unsupported ${method.toLowerCase()} request. Object with ID '${id}' does not exist, cannot be loaded due to missing permissions, or does not support this operation. ` +
+    "Please read the Graph API documentation at https://developers.facebook.com/docs/graph-api"
+  return { status: 400, body: { error: { message, type: "GraphMethodException", code: 100, error_subcode: 33, fbtrace_id: "A" + hex(sha1(text.encode(message + url))).slice(0, 22) } } }
+}
+
 function outward(table: ReadonlyMap<string, Route>, current: Route, host: string) {
   const targets = new Map<string, string>()
-  for (const route of table.values()) {
+  for (const route of [...table.values()].flatMap(each => [each, ...each.branches])) {
     const own = route.service === current.service && route.prefix === current.prefix
     if (route.service === "websites") continue
     for (const origin of [route.upstream.origin, route.upstream.origin.replace("127.0.0.1", "localhost")]) {
@@ -106,12 +175,26 @@ function inward(table: ReadonlyMap<string, Route>, value: string, path: boolean)
   return route && url ? route.inner + (path ? route.prefix + url.pathname + url.search : "") : value
 }
 
-const hostOf = (header: string | undefined) => (/^([a-z0-9.-]+)(?::443)?$/i.exec(header ?? "")?.[1] ?? "").toLowerCase()
+export function authorityOf(table: ReadonlyMap<string, Route>, headers: IncomingHttpHeaders, servername?: string) {
+  const value = headers[":authority"] ?? headers.host
+  const [, name = "", port = "443"] = /^([a-z0-9.-]{1,253})(?::(\d{1,5}))?$/i.exec(typeof value === "string" ? value : "") ?? []
+  const host = name.toLowerCase()
+  const route = servername === undefined || servername.toLowerCase() === host ? table.get(host) : undefined
+  return { host, route: route?.ports.includes(Number(port)) === true ? route : undefined }
+}
+
+export const tunnels = (table: ReadonlyMap<string, Route>, host: string, port: string) => table.get(host.toLowerCase())?.ports.includes(Number(port)) === true
+
+export function plainHeaders(headers: IncomingHttpHeaders) {
+  const out: Record<string, string | string[]> = {}
+  for (const [key, value] of Object.entries(headers)) if (value !== undefined && !key.startsWith(":") && !hopByHop.has(key) && key !== "host") out[key] = value
+  return out
+}
 
 function forwardHeaders(table: ReadonlyMap<string, Route>, route: Route, host: string, headers: IncomingHttpHeaders, keep: boolean) {
   const out: Record<string, string | string[]> = {}
   for (const [key, value] of Object.entries(headers)) {
-    if (value === undefined || (!keep && hopByHop.has(key))) continue
+    if (value === undefined || key.startsWith(":") || (!keep && hopByHop.has(key))) continue
     out[key] = key === "origin" && typeof value === "string" ? inward(table, value, false)
       : key === "referer" && typeof value === "string" ? inward(table, value, true) : value
   }
@@ -133,10 +216,12 @@ const manifestEntries = (): Entry[] => {
 }
 
 export async function createTlsFront(options: TlsFrontOptions = {}): Promise<RunningEmulator<{ hosts: string[] }>> {
-  const table = routeTable(manifestEntries(), options.upstreams ?? {})
+  const entries = manifestEntries()
+  const extra = extraRoutes(options.routes ?? env("TLS_FRONT_ROUTES") ?? "", [...new Set([...entries.map(entry => entry.service), ...Object.keys(options.upstreams ?? {})])])
+  if (extra.error !== undefined) throw new Error(extra.error)
+  const table = routeTable(entries, options.upstreams ?? {}, extra.routes ?? {})
   const hosts = [...table.keys()]
   const authority = issueAuthority(hosts)
-  const text = new TextEncoder()
   let port = 0
   const control = await createFixtureServer({
     options: { host: "127.0.0.1", port: 0 },
@@ -156,7 +241,8 @@ export async function createTlsFront(options: TlsFrontOptions = {}): Promise<Run
   })
   const host = options.host ?? "127.0.0.1"
   const front = await serveFront({
-    table, leafKey: authority.leafKey, leafPem: authority.leafPem, controlPort: control.port, host, port: options.port ?? 0, hostOf,
+    table, leafKey: authority.leafKey, leafPem: authority.leafPem, controlPort: control.port, host, port: options.port ?? 0, select, unavailable, plainHeaders,
+    authority: (headers, servername) => authorityOf(table, headers, servername), tunnels: (name, at) => tunnels(table, name, at),
     outward: (current, name) => outward(table, current, name),
     forwardHeaders: (route, name, headers, keep) => forwardHeaders(table, route, name, headers, keep)
   })

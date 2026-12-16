@@ -41,15 +41,16 @@ const sha256 = (bytes: Uint8Array) => digest("sha256", bytes)
 it.live("GitHub device flow names github.com, activates locally by user code and echoes the granted scopes", () =>
   withPlatform(effect (call) => {
     const run = { "x-vibestack-namespace": "device-scopes" }
-    const seeded = (try call("/__control/seed", { json: { users: [{ id: 501, login: "dana-example" }] }, headers: run })).json
-    const start = try call("/login/device/code", { form: { client_id: seeded.app.clientId, scope: "repo read:user notifications" }, headers: { accept: "application/json", ...run } })
+    const seeded = (try call("/__control/seed", { json: { users: [{ id: 501, login: "dana-example" }], apps: [{ id: "2501", kind: "oauth_app", slug: "device-cli" }] }, headers: run })).json
+    const clientId = seeded.apps[0].clientId
+    const start = try call("/login/device/code", { form: { client_id: clientId, scope: "repo read:user notifications" }, headers: { accept: "application/json", ...run } })
     try Effect.try(() => {
       expect(start.status).toBe(200)
       expect(start.json).toMatchObject({ verification_uri: "https://github.com/login/device", expires_in: 900, interval: 5 })
       expect(start.headers.get("x-github-request-id")).toMatch(/^[0-9A-F]{4}:/)
     })
     const poll = effect () => (try call("/login/oauth/access_token", {
-      form: { client_id: seeded.app.clientId, device_code: start.json.device_code, grant_type: "urn:ietf:params:oauth:grant-type:device_code" }, headers: { accept: "application/json", ...run }
+      form: { client_id: clientId, device_code: start.json.device_code, grant_type: "urn:ietf:params:oauth:grant-type:device_code" }, headers: { accept: "application/json", ...run }
     })).json
     const pending = try poll()
     try Effect.try(() => expect(pending.error).toBe("authorization_pending"))
@@ -64,7 +65,10 @@ it.live("GitHub device flow names github.com, activates locally by user code and
     })
     try call("/__control/clock", { json: { advanceSeconds: 10 }, headers: run })
     const issued = try poll()
-    try Effect.try(() => expect(issued).toMatchObject({ token_type: "bearer", scope: "repo,read:user,notifications" }))
+    try Effect.try(() => {
+      expect(issued).toMatchObject({ token_type: "bearer", scope: "repo,read:user,notifications" })
+      expect(issued.access_token).toMatch(/^local_gho_/)
+    })
     const viewer = try call("/user", { headers: { authorization: "Bearer " + issued.access_token, ...run } })
     try Effect.try(() => expect(viewer.json.login).toBe("dana-example"))
     const unknown = try call("/login/device/code", { form: { client_id: "Iv1.unknown" }, headers: { accept: "application/json", ...run } })
@@ -138,8 +142,8 @@ it.live("GitHub user search filters on location, followers, repos, language and 
     try Effect.try(() => expect(omar.json).toMatchObject({ hireable: null, bio: null, public_repos: 1 }))
     const many = try call("/search/users?q=followers:many")
     try Effect.try(() => expect(many.status).toBe(422))
-    const sponsorable = try call("/search/users?q=is:sponsorable")
-    try Effect.try(() => expect(sponsorable.status).toBe(422))
+    const unsupported = try call("/search/users?q=is:archived")
+    try Effect.try(() => expect(unsupported.status).toBe(422))
     const empty = try call("/search/users?q=")
     try Effect.try(() => expect(empty.json.errors).toEqual([{ resource: "Search", field: "q", code: "missing" }]))
   }), 60000)

@@ -46,6 +46,14 @@ function linkProblem(input: Json): [string, string] | undefined {
   return undefined;
 }
 
+function decodedKey(raw: string): string | undefined {
+  try {
+    return decodeURIComponent(raw) || "_root";
+  } catch {
+    return undefined;
+  }
+}
+
 const shortLink = (link: Json) => `https://${String(link.domain)}/${String(link.key)}`;
 
 function present(link: Json, base: string) {
@@ -174,12 +182,15 @@ export async function createDubEmulator(options: EmulatorOptions = {}): Promise<
         }
       };
       const shown = (link: Json) => present(link, base);
-      const short = /^\/([a-z0-9-]+(?:\.[a-z0-9-]+)+)\/(.+)$/i.exec(req.pathname);
+      const short = /^\/([a-z0-9-]+(?:\.[a-z0-9-]+)+)\/(.*)$/i.exec(req.pathname);
       if (req.method === "GET" && short) {
-        const link = state.links.find((l) => l.domain === short[1]?.toLowerCase() && l.key === decodeURIComponent(short[2] ?? ""));
-        if (!link) return fail(res, 404, "not_found", "Link not found.");
+        const site = state.domains.find((d) => d.slug === short[1]?.toLowerCase() && d.archived !== true);
+        const key = decodedKey(short[2] ?? "");
+        const link = key === undefined ? undefined : state.links.find((l) => l.domain === short[1]?.toLowerCase() && l.key === key);
+        if (!link) return typeof site?.notFoundUrl === "string" ? sendRedirect(res, site.notFoundUrl) : fail(res, 404, "not_found", "Link not found.");
         if (typeof link.expiresAt === "string" && Date.parse(link.expiresAt) < Date.now()) {
-          return typeof link.expiredUrl === "string" ? sendRedirect(res, link.expiredUrl) : fail(res, 410, "not_found", "This link has expired.");
+          const expired = typeof link.expiredUrl === "string" ? link.expiredUrl : site?.expiredUrl;
+          return typeof expired === "string" ? sendRedirect(res, expired) : fail(res, 410, "not_found", "This link has expired.");
         }
         if (typeof link.password === "string" && req.query.pw !== link.password) return fail(res, 401, "unauthorized", "This link is password protected.");
         const ua = req.headers["user-agent"] ?? "";

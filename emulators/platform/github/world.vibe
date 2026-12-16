@@ -27,6 +27,7 @@ export interface Account {
   readonly twitterUsername: string | null;
   readonly followers: number;
   readonly following: number;
+  readonly sponsorable: boolean;
 }
 
 export interface Commit {
@@ -185,28 +186,57 @@ export interface WorkflowRun {
 export interface ReleaseAsset {
   readonly id: number;
   readonly nodeId: string;
-  readonly name: string;
-  readonly label: string | null;
+  name: string;
+  label: string | null;
   readonly contentType: string;
   readonly bytes: Uint8Array;
   readonly uploader: Account | undefined;
   readonly createdAt: string;
+  updatedAt: string;
   downloads: number;
 }
 
 export interface Release {
   readonly id: number;
   readonly nodeId: string;
-  readonly tagName: string;
-  readonly targetCommitish: string;
-  readonly name: string | null;
-  readonly body: string | null;
-  readonly draft: boolean;
-  readonly prerelease: boolean;
+  tagName: string;
+  targetCommitish: string;
+  name: string | null;
+  body: string | null;
+  draft: boolean;
+  prerelease: boolean;
   readonly author: Account | undefined;
   readonly createdAt: string;
-  readonly publishedAt: string | null;
+  updatedAt: string;
+  publishedAt: string | null;
   readonly assets: ReleaseAsset[];
+}
+
+export type MakeLatest = "true" | "false" | "legacy";
+
+export interface ReleaseEdit {
+  readonly tagName?: string;
+  readonly targetCommitish?: string;
+  readonly name?: string | null;
+  readonly body?: string | null;
+  readonly draft?: boolean;
+  readonly prerelease?: boolean;
+  readonly makeLatest?: MakeLatest;
+}
+
+export interface AssetUpload {
+  readonly name: string;
+  readonly label: string | null;
+  readonly contentType: string;
+  readonly bytes: Uint8Array;
+  readonly uploader: Account | undefined;
+}
+
+export const releaseLimits = { releases: 1000, assets: 1000, bytes: 64 * 1024 * 1024 } as const;
+
+export interface AssetStore {
+  readonly bytes: number;
+  readonly used: () => number;
 }
 
 export interface Artifact {
@@ -278,20 +308,24 @@ export interface Repository {
   readonly workflows: Map<string, number>;
   readonly artifacts: Artifact[];
   readonly releases: Release[];
+  latestRelease: number | undefined;
   readonly language: string | null;
   readonly checkRuns: CheckRun[];
   readonly commitStatuses: CommitStatus[];
 }
 
+export type AppKind = "github_app" | "oauth_app";
+
 export interface App {
   readonly id: string;
+  readonly kind: AppKind;
   readonly slug: string;
   readonly clientId: string;
   readonly clientSecret: string;
   readonly webhookSecret: string;
   readonly privateKeyPem: string;
   readonly publicKey: KeyObject;
-  readonly bot: Account;
+  readonly bot: Account | undefined;
 }
 
 export interface Installation {
@@ -476,6 +510,7 @@ export interface ProfileInput {
   readonly twitterUsername?: string;
   readonly followers?: number;
   readonly following?: number;
+  readonly sponsorable?: boolean;
 }
 export interface UserInput extends ProfileInput { readonly id: number; readonly login: string; readonly nodeId?: string; readonly createdAt?: string; readonly type?: "User" | "Bot"; readonly yields?: boolean }
 export interface OrgInput extends ProfileInput { readonly id: number; readonly login: string; readonly nodeId?: string; readonly createdAt?: string }
@@ -558,8 +593,9 @@ export interface InstallationInput {
 }
 export interface AppInput {
   readonly id: string;
+  readonly kind?: AppKind;
   readonly slug: string;
-  readonly botId: number;
+  readonly botId?: number;
   readonly privateKeyPem?: string;
   readonly clientId?: string;
   readonly clientSecret?: string;
@@ -698,9 +734,11 @@ export class GitHubWorld {
   #advisories = 0;
 
   readonly now: () => number;
+  readonly #store: AssetStore;
 
-  constructor(now: () => number) {
+  constructor(now: () => number, store?: AssetStore) {
     this.now = now;
+    this.#store = store ?? { bytes: releaseLimits.bytes, used: () => this.assetBytes() };
   }
 
   #at(iso: string | undefined): string {
@@ -765,6 +803,10 @@ export class GitHubWorld {
 
   installations(app: App): ReadonlyArray<Installation> {
     return [...this.#installations.values()].filter((installation) => installation.app === app);
+  }
+
+  appById(id: string): App | undefined {
+    return this.#apps.get(id);
   }
 
   app(idOrClient: string): App | undefined {
@@ -835,6 +877,7 @@ export class GitHubWorld {
       twitterUsername: input.twitterUsername ?? null,
       followers: input.followers ?? 0,
       following: input.following ?? 0,
+      sponsorable: input.sponsorable ?? false,
     };
     this.#accounts.set(account.id, account);
     this.#logins.set(account.login.toLowerCase(), account);
@@ -894,6 +937,7 @@ export class GitHubWorld {
       workflows: new Map(),
       artifacts: [],
       releases: [],
+      latestRelease: undefined,
       language: input.language ?? null,
       checkRuns: [],
       commitStatuses: [],
@@ -1142,25 +1186,34 @@ export class GitHubWorld {
     return id;
   }
 
+  #freeBotId(): number {
+    const taken = new Set(this.#accounts.keys());
+    return Array.from({ length: taken.size + 1 }, (_, index) => 41_000_001 + index).find((id) => !taken.has(id)) ?? 41_000_001 + taken.size;
+  }
+
   addApp(input: AppInput): App {
-    if (this.#apps.has(input.id)) refuse(`GitHub App ${input.id} already exists`);
+    if (this.app(input.id) !== undefined) refuse(`GitHub App ${input.id} already exists`);
+    const kind = input.kind ?? "github_app";
+    const clientId = input.clientId ?? (kind === "oauth_app" ? `Ov23li${input.slug}` : `Iv1.${input.slug}`);
+    if (this.app(clientId) !== undefined) refuse(`GitHub client_id ${clientId} already exists`);
     const privateKeyPem = input.privateKeyPem ?? generatePrivateKeyPem();
     const app: App = {
       id: input.id,
+      kind,
       slug: input.slug,
-      clientId: input.clientId ?? `Iv1.${input.slug}`,
+      clientId,
       clientSecret: input.clientSecret ?? `${input.slug}-client-secret`,
       webhookSecret: input.webhookSecret ?? `${input.slug}-webhook-secret`,
       privateKeyPem,
       publicKey: publicKeyOf(privateKeyPem),
-      bot: this.addUser({ id: input.botId, login: `${input.slug}[bot]`, type: "Bot" }),
+      bot: kind === "oauth_app" ? undefined : this.addUser({ id: input.botId ?? this.#freeBotId(), login: `${input.slug}[bot]`, type: "Bot" }),
     };
     this.#apps.set(app.id, app);
     return app;
   }
 
   addInstallation(input: InstallationInput): Installation {
-    const app = input.app === undefined ? [...this.#apps.values()][0] : [...this.#apps.values()].find((candidate) => candidate.slug === input.app || candidate.id === input.app);
+    const app = [...this.#apps.values()].filter((candidate) => candidate.kind === "github_app").find((candidate) => input.app === undefined || candidate.slug === input.app || candidate.id === input.app);
     if (app === undefined) refuse(`no GitHub App ${input.app ?? "(default)"}`);
     const account = this.account(input.account);
     const repositories = input.repositories === "all" ? "all" as const : new Set(input.repositories.map((name) => this.repo(name.includes("/") ? name : `${account.login}/${name}`).id));
@@ -1280,6 +1333,7 @@ export class GitHubWorld {
   addRelease(fullName: string, input: ReleaseInput): Release {
     const repo = this.repo(fullName);
     const found = repo.releases.find((release) => release.tagName === input.tag);
+    if (!this.assetRoom(this.seededBytes(fullName, input))) refuse(`the simulated asset store holds at most ${String(this.#store.bytes)} bytes`);
     const createdAt = this.#at(input.createdAt);
     const id = this.#next();
     const release: Release = found ?? {
@@ -1293,6 +1347,7 @@ export class GitHubWorld {
       prerelease: input.prerelease ?? false,
       author: input.author === undefined ? undefined : this.account(input.author),
       createdAt,
+      updatedAt: createdAt,
       publishedAt: input.draft === true ? null : createdAt,
       assets: [],
     };
@@ -1309,10 +1364,106 @@ export class GitHubWorld {
         bytes: bytesOf(asset.content),
         uploader: release.author,
         createdAt,
+        updatedAt: createdAt,
         downloads: 0,
       });
     }
     return release;
+  }
+
+  latestRelease(repo: Repository): Release | undefined {
+    const eligible = repo.releases.filter((release) => !release.draft && !release.prerelease);
+    return eligible.find((release) => release.id === repo.latestRelease) ?? eligible.toSorted((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id - a.id)[0];
+  }
+
+  #markLatest(repo: Repository, release: Release, mode: MakeLatest, before: Release | undefined): void {
+    if (mode === "legacy") repo.latestRelease = undefined;
+    else if (mode === "false") repo.latestRelease = before?.id === release.id ? undefined : before?.id;
+    else if (!release.draft && !release.prerelease) repo.latestRelease = release.id;
+  }
+
+  createRelease(repo: Repository, author: Account | undefined, edit: ReleaseEdit & { readonly tagName: string; readonly targetCommitish: string }): Release {
+    const before = this.latestRelease(repo);
+    const at = new Date(this.now()).toISOString();
+    const id = this.#next();
+    const release: Release = {
+      id,
+      nodeId: `RE_kwDO${id.toString(36)}`,
+      tagName: edit.tagName,
+      targetCommitish: edit.targetCommitish,
+      name: edit.name ?? null,
+      body: edit.body ?? null,
+      draft: edit.draft ?? false,
+      prerelease: edit.prerelease ?? false,
+      author,
+      createdAt: at,
+      updatedAt: at,
+      publishedAt: edit.draft === true ? null : at,
+      assets: [],
+    };
+    repo.releases.push(release);
+    this.#markLatest(repo, release, edit.makeLatest ?? "true", before);
+    return release;
+  }
+
+  editRelease(repo: Repository, release: Release, edit: ReleaseEdit): Release {
+    const before = this.latestRelease(repo);
+    const at = new Date(this.now()).toISOString();
+    if (edit.tagName !== undefined) release.tagName = edit.tagName;
+    if (edit.targetCommitish !== undefined) release.targetCommitish = edit.targetCommitish;
+    if (edit.name !== undefined) release.name = edit.name;
+    if (edit.body !== undefined) release.body = edit.body;
+    if (edit.prerelease !== undefined) release.prerelease = edit.prerelease;
+    const published = release.draft && edit.draft === false;
+    if (edit.draft !== undefined) {
+      release.draft = edit.draft;
+      release.publishedAt = edit.draft ? null : release.publishedAt ?? at;
+    }
+    release.updatedAt = at;
+    if (repo.latestRelease === release.id && (release.draft || release.prerelease)) repo.latestRelease = undefined;
+    const mode = edit.makeLatest ?? (published ? "true" : undefined);
+    if (mode !== undefined) this.#markLatest(repo, release, mode, before);
+    return release;
+  }
+
+  removeRelease(repo: Repository, release: Release): void {
+    repo.releases.splice(repo.releases.indexOf(release), 1);
+    if (repo.latestRelease === release.id) repo.latestRelease = undefined;
+  }
+
+  seededBytes(fullName: string, input: ReleaseInput): number {
+    const found = this.repo(fullName).releases.find((release) => release.tagName === input.tag);
+    const names = new Set((input.assets ?? []).map((asset) => asset.name));
+    const kept = (input.assets ?? []).filter((asset, index, all) => all.findLastIndex((other) => other.name === asset.name) === index);
+    return kept.reduce((sum, asset) => sum + bytesOf(asset.content).length, 0) - (found?.assets.filter((asset) => names.has(asset.name)).reduce((sum, asset) => sum + asset.bytes.length, 0) ?? 0);
+  }
+
+  assetRoom(bytes: number): boolean {
+    return this.#store.used() + bytes <= this.#store.bytes;
+  }
+
+  assetBytes(): number {
+    return [...this.#repos.values()].reduce((total, repo) => repo.releases.reduce((sum, release) => release.assets.reduce((size, asset) => size + asset.bytes.length, sum), total), 0);
+  }
+
+  uploadAsset(release: Release, upload: AssetUpload): ReleaseAsset {
+    const id = this.#next();
+    const at = new Date(this.now()).toISOString();
+    const asset: ReleaseAsset = { id, nodeId: `RA_kwDO${id.toString(36)}`, ...upload, createdAt: at, updatedAt: at, downloads: 0 };
+    release.assets.push(asset);
+    return asset;
+  }
+
+  editAsset(asset: ReleaseAsset, edit: { readonly name?: string; readonly label?: string | null }): ReleaseAsset {
+    if (edit.name !== undefined) asset.name = edit.name;
+    if (edit.label !== undefined) asset.label = edit.label;
+    asset.updatedAt = new Date(this.now()).toISOString();
+    return asset;
+  }
+
+  removeAsset(release: Release, asset: ReleaseAsset): void {
+    release.assets.splice(release.assets.indexOf(asset), 1);
+    for (const [token, link] of this.#assetLinks) if (link.asset === asset) this.#assetLinks.delete(token);
   }
 
   signAsset(asset: ReleaseAsset): string {
@@ -1383,7 +1534,8 @@ export class GitHubWorld {
       if (key === "") words.push(value);
       else if (key === "type" && (value === "user" || value === "org")) tests.push((account) => account.kind === (value === "org" ? "Organization" : "User"));
       else if (key === "in" && value.split(",").every((field) => ["login", "name", "email"].includes(field))) fields = value.split(",");
-      else if (key === "user") tests.push((account) => account.login.toLowerCase() === value);
+      else if (key === "user" || key === "org") tests.push((account) => account.login.toLowerCase() === value);
+      else if (key === "is" && value === "sponsorable") tests.push((account) => account.sponsorable);
       else if (key === "fullname") tests.push((account) => (account.name ?? "").toLowerCase().includes(value));
       else if (key === "location") tests.push((account) => (account.location ?? "").toLowerCase().includes(value));
       else if (key === "language") tests.push((account) => owned(account).some((repo) => repo.language?.toLowerCase() === value));
