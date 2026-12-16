@@ -532,10 +532,10 @@ it.live("Google Drive, People and Meet follow the v3, v1 and v2 wire formats wit
 
     const form = (path:string, data:Record<string,string>) => http(server.origin + path,{method:"POST",redirect:"manual",body:new URLSearchParams(data),
       headers:{"content-type":"application/x-www-form-urlencoded","x-vibestack-namespace":"desk"}})
-    const authorize = try http(server.origin + "/o/oauth2/v2/auth?" + new URLSearchParams({client_id:"local-app",redirect_uri:"http://127.0.0.1:9/cb",response_type:"code",
+    const authorize = try http(server.origin + "/o/oauth2/v2/auth?" + new URLSearchParams({client_id:"local-app.apps.googleusercontent.com",redirect_uri:"http://127.0.0.1:4480/callback",response_type:"code",
       scope:"openid https://www.googleapis.com/auth/drive.readonly https://www.googleapis.com/auth/contacts.readonly",login_hint:"riley@example.test"}),{redirect:"manual",headers:{"x-vibestack-namespace":"desk"}})
     const code = new URL(authorize.headers.get("location") ?? "").searchParams.get("code") ?? ""
-    const { access_token } = try readJson(try form("/token",{grant_type:"authorization_code",code,client_id:"local-app"}))
+    const { access_token } = try readJson(try form("/token",{grant_type:"authorization_code",code,client_id:"local-app.apps.googleusercontent.com",redirect_uri:"http://127.0.0.1:4480/callback"}))
     const scoped = client(server.origin,{authorization:"Bearer " + access_token})
     try assert(try scoped.json("/drive/v3/files?q=" + encodeURIComponent("name = 'Projects'"),200), (actual) => expect(actual.files).toHaveLength(1))
     try assert(try scoped.post("/drive/v3/files",{name:"denied"},403), (actual) => expect(actual).toMatchObject({error:{code:403,status:"PERMISSION_DENIED",errors:[{reason:"insufficientPermissions"}]}}))

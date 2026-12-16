@@ -316,16 +316,7 @@ export function formatGmailMessage(
   if (format === "metadata") {
     const allowed = new Set(metadataHeaders.map((h) => h.toLowerCase()));
     const headers = allowed.size > 0 ? allHeaders.filter((h) => allowed.has(h.name.toLowerCase())) : allHeaders;
-    return {
-      ...base,
-      payload: {
-        partId: "",
-        mimeType: mime,
-        filename: "",
-        headers,
-        body: { size: 0 },
-      },
-    };
+    return { ...base, payload: { mimeType: mime, headers } };
   }
   const bodyBuf = utf8.encode(msg.body);
   const plainPart = {
@@ -429,7 +420,16 @@ function tokenizeGmailQuery(q: string): string[] {
 
 type GmailPredicate = (msg: GoogleEmailMessage) => boolean;
 
-function parseGmailQuery(tokens: readonly string[]): GmailPredicate {
+function nearby(left: string, right: string, distance: number): GmailPredicate {
+  return (msg) => {
+    const words = `${msg.subject} ${msg.body}`.toLowerCase().split(/[^\p{L}\p{N}]+/u);
+    const at = (word: string) => words.flatMap((item, index) => (item === word ? [index] : []));
+    const rights = at(right);
+    return at(left).some((x) => rights.some((y) => x !== y && Math.abs(x - y) - 1 <= distance));
+  };
+}
+
+function parseGmailQuery(tokens: readonly string[], now: number): GmailPredicate {
   let i = 0;
   const term = (token: string, prefix: string): GmailPredicate => {
     if (token === "-" && i < tokens.length) {
@@ -446,21 +446,25 @@ function parseGmailQuery(tokens: readonly string[]): GmailPredicate {
       return operator[1] ? (msg) => !group(msg) : group;
     }
     const leaf = token.startsWith("-") && token.length > 1 ? `-${prefix}${token.slice(1)}` : `${prefix}${token}`;
-    return (msg) => matchesSingleToken(msg, leaf);
+    return (msg) => matchesSingleToken(msg, leaf, now);
   };
   const sequence = (close: string | undefined, any: boolean, prefix: string): GmailPredicate => {
     const terms: GmailPredicate[] = [];
-    let alternative = false;
+    let joiner: "OR" | number | undefined;
+    let word: string | undefined;
     while (i < tokens.length && tokens[i] !== close) {
       const token = tokens[i++] ?? "";
-      if (token === "OR" && terms.length > 0) {
-        alternative = true;
+      if ((token === "OR" || token === "AND" || token === "AROUND") && terms.length > 0) {
+        joiner = token === "OR" ? "OR" : token === "AND" ? undefined : /^\d+$/.test(tokens[i] ?? "") ? Number(tokens[i++]) : 5;
         continue;
       }
       const next = term(token, prefix);
-      const previous = alternative ? terms.pop() : undefined;
-      terms.push(previous ? (msg) => previous(msg) || next(msg) : next);
-      alternative = false;
+      const plain = prefix === "" && /^[\p{L}\p{N}]+$/u.test(token) ? token.toLowerCase() : undefined;
+      const previous = joiner === undefined ? undefined : terms.pop();
+      const near = typeof joiner === "number" && word && plain ? nearby(word, plain, joiner) : undefined;
+      terms.push(!previous ? next : joiner === "OR" ? (msg) => previous(msg) || next(msg) : near ?? ((msg) => previous(msg) && next(msg)));
+      word = plain;
+      joiner = undefined;
     }
     i += 1;
     return any ? (msg) => terms.some((t) => t(msg)) : (msg) => terms.every((t) => t(msg));
@@ -468,10 +472,10 @@ function parseGmailQuery(tokens: readonly string[]): GmailPredicate {
   return sequence(undefined, false, "");
 }
 
-function gmailTimeBound(token: string): ((ms: number) => boolean) | undefined {
+function gmailTimeBound(token: string, now: number): ((ms: number) => boolean) | undefined {
   const age = /^(newer_than|older_than):(\d+)([dmy])$/.exec(token);
   if (age) {
-    const at = new Date();
+    const at = new Date(now);
     const n = Number(age[2]);
     if (age[3] === "d") at.setUTCDate(at.getUTCDate() - n);
     else if (age[3] === "m") at.setUTCMonth(at.getUTCMonth() - n);
@@ -496,12 +500,12 @@ const FOLDER_LABEL_MAP: Readonly<Record<string, string>> = {
   important: "IMPORTANT",
 };
 
-function matchesSingleToken(msg: GoogleEmailMessage, token: string): boolean {
+function matchesSingleToken(msg: GoogleEmailMessage, token: string, now: number): boolean {
   const negated = token.startsWith("-") && token.length > 1;
   const raw = negated ? token.slice(1) : token;
   const lower = raw.toLowerCase();
   const labels = new Set(msg.labelIds.map((l) => l.toUpperCase()));
-  const bound = gmailTimeBound(lower);
+  const bound = gmailTimeBound(lower, now);
   let matched: boolean;
   if (bound) {
     matched = bound(Number(msg.internalDate));
@@ -556,6 +560,7 @@ export function matchesGmailQuery(
   q: string,
   labelFilter: readonly string[],
   includeSpamTrash: boolean,
+  now = Date.now(),
 ): boolean {
   const msgLabels = new Set(msg.labelIds.map((l) => l.toUpperCase()));
   for (const required of labelFilter) {
@@ -573,7 +578,7 @@ export function matchesGmailQuery(
   if (!includeSpamTrash && !queryRequestsSpamTrash && !filterRequestsSpamTrash) {
     if (msgLabels.has("TRASH") || msgLabels.has("SPAM")) return false;
   }
-  return parseGmailQuery(tokens)(msg);
+  return parseGmailQuery(tokens, now)(msg);
 }
 
 export function appendPortalUrlToText(text: string, portalUrl: string | undefined): string {

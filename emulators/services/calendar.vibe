@@ -1,7 +1,9 @@
 import { asBoolean, asNumber, asRecord, asString } from "vibestack/emulate";
 import { Base64Url } from "effect/encoding";
-import { sha256 } from "./shared.host.ts";
-import type { GoogleCalendarEvent, GoogleCalendarReminders, GoogleCalendarTime, GoogleEmulatorState } from "./google.vibe";
+import { decodeBase64, sha256 } from "./shared.host.ts";
+import type { GoogleCalendarEntry, GoogleCalendarEvent, GoogleCalendarReminders, GoogleCalendarTime, GoogleEmulatorState } from "./google.vibe";
+
+const utf8Text = new TextDecoder();
 
 export const calendarAccessRoles = ["freeBusyReader", "reader", "writer", "owner"];
 
@@ -9,34 +11,77 @@ export function calendarError(code: number, reason: string, message: string) {
   return { error: { errors: [{ domain: "global", reason, message }], code, message } };
 }
 
-export function ownCalendar(state: GoogleEmulatorState, id: string): string | undefined {
-  return id === "primary" || id === state.email ? "primary" : undefined;
-}
-
 const defaultReminders = [{ method: "popup", minutes: 10 }];
 
-export function calendarResource(state: GoogleEmulatorState) {
+const palette = ["#ac725e", "#d06b64", "#f83a22", "#fa573c", "#ff7537", "#ffad46", "#42d692", "#16a765", "#7bd148", "#b3dc6c", "#fbe983", "#fad165",
+  "#92e1c0", "#9fe1e7", "#9fc6e7", "#4986e7", "#9a9cff", "#b99aff", "#c2c2c2", "#cabdbf", "#cca6ac", "#f691b2", "#cd74e6", "#a47ae2"];
+
+export function primaryCalendar(state: GoogleEmulatorState): GoogleCalendarEntry {
+  return { id: state.email, summary: state.email, timeZone: "UTC", accessRole: "owner", primary: true, hidden: false, deleted: false, selected: true, colorId: "14", seq: 0 };
+}
+
+export function ownCalendar(state: GoogleEmulatorState, id: string): GoogleCalendarEntry | undefined {
+  return id === "primary" || id === state.email ? primaryCalendar(state) : state.calendars.find((entry) => entry.id === id);
+}
+
+export const calendarKey = (entry: GoogleCalendarEntry) => (entry.primary ? "primary" : entry.id);
+export const canWrite = (entry: GoogleCalendarEntry) => entry.accessRole === "writer" || entry.accessRole === "owner";
+
+export function calendarResource(entry: GoogleCalendarEntry) {
   return {
-    kind: "calendar#calendar", etag: '"1"', id: state.email, summary: state.email, timeZone: "UTC",
+    kind: "calendar#calendar", etag: `"${String(entry.seq + 1)}"`, id: entry.id, summary: entry.summary,
+    ...(entry.description ? { description: entry.description } : {}), timeZone: entry.timeZone,
     conferenceProperties: { allowedConferenceSolutionTypes: ["hangoutsMeet"] },
   };
 }
 
-export function calendarListEntry(state: GoogleEmulatorState) {
+export function calendarListEntry(entry: GoogleCalendarEntry) {
   return {
-    ...calendarResource(state), kind: "calendar#calendarListEntry",
-    colorId: "14", backgroundColor: "#9fe1e7", foregroundColor: "#000000", selected: true, accessRole: "owner",
-    defaultReminders, primary: true,
-    notificationSettings: {
-      notifications: ["eventCreation", "eventChange", "eventCancellation", "eventResponse"].map((type) => ({ type, method: "email" })),
-    },
+    ...calendarResource(entry), kind: "calendar#calendarListEntry",
+    ...(entry.summaryOverride ? { summaryOverride: entry.summaryOverride } : {}),
+    colorId: entry.colorId, backgroundColor: palette[Number(entry.colorId) - 1] ?? "#9fe1e7", foregroundColor: "#000000",
+    ...(entry.hidden ? { hidden: true } : {}), ...(entry.selected ? { selected: true } : {}), accessRole: entry.accessRole,
+    defaultReminders: canWrite(entry) ? defaultReminders : [],
+    ...(entry.accessRole === "owner" ? {
+      notificationSettings: { notifications: ["eventCreation", "eventChange", "eventCancellation", "eventResponse"].map((type) => ({ type, method: "email" })) },
+    } : {}),
+    ...(entry.primary ? { primary: true } : {}), ...(entry.deleted ? { deleted: true } : {}),
   };
 }
 
-export function eventsEnvelope(state: GoogleEmulatorState) {
+export function parseCalendarEntry(body: Record<string, unknown>, current?: GoogleCalendarEntry): Omit<GoogleCalendarEntry, "seq"> | string {
+  const id = asString(body.id)?.trim() ?? current?.id;
+  if (!id) return "Required parameter: id";
+  for (const flag of ["hidden", "deleted", "selected"]) if (body[flag] !== undefined && typeof body[flag] !== "boolean") return `Invalid value for: ${flag}`;
+  const accessRole = asString(body.accessRole) ?? current?.accessRole ?? "owner";
+  if (!calendarAccessRoles.includes(accessRole)) return "Invalid value for: accessRole";
+  const colorId = asString(body.colorId) ?? current?.colorId ?? "16";
+  if (!palette[Number(colorId) - 1] || !/^\d+$/.test(colorId)) return "Invalid value for: colorId";
+  const timeZone = asString(body.timeZone) ?? current?.timeZone ?? "UTC";
+  if (!validCalendarZone(timeZone)) return "Invalid value for: timeZone";
+  const description = asString(body.description) ?? current?.description;
+  const summaryOverride = asString(body.summaryOverride) ?? current?.summaryOverride;
   return {
-    kind: "calendar#events", etag: '"1"', summary: state.email, updated: new Date().toISOString(),
-    timeZone: "UTC", accessRole: "owner", defaultReminders,
+    id, summary: asString(body.summary) ?? current?.summary ?? id, timeZone, accessRole, colorId,
+    hidden: asBoolean(body.hidden) ?? current?.hidden ?? false, deleted: asBoolean(body.deleted) ?? current?.deleted ?? false,
+    selected: asBoolean(body.selected) ?? current?.selected ?? true,
+    ...(description ? { description } : {}), ...(summaryOverride ? { summaryOverride } : {}),
+  };
+}
+
+export function calendarSyncToken(seq: number): string {
+  return Base64Url.encode(`calendarList:${String(seq)}`);
+}
+
+export function calendarSyncPoint(state: GoogleEmulatorState, token: string): number | undefined {
+  const seq = /^calendarList:(\d{1,15})$/.exec(utf8Text.decode(decodeBase64(token, "base64url")))?.[1];
+  return seq !== undefined && Number(seq) <= state.calendarSeq ? Number(seq) : undefined;
+}
+
+export function eventsEnvelope(entry: GoogleCalendarEntry) {
+  return {
+    kind: "calendar#events", etag: `"${String(entry.seq + 1)}"`, summary: entry.summary, updated: new Date().toISOString(),
+    timeZone: entry.timeZone, accessRole: entry.accessRole, defaultReminders: canWrite(entry) ? defaultReminders : [],
   };
 }
 
@@ -45,23 +90,54 @@ export function wireEvent({ calendarId, ...event }: GoogleCalendarEvent, email: 
   return { kind: "calendar#event", ...event, htmlLink: `https://www.google.com/calendar/event?eid=${eid}` };
 }
 
-type EventOptions = Pick<GoogleCalendarEvent, "visibility" | "transparency" | "colorId" | "hangoutLink" | "conferenceData">;
+type EventOptions = Pick<GoogleCalendarEvent, "visibility" | "transparency" | "colorId" | "hangoutLink" | "conferenceData" | "source" | "extendedProperties" | (typeof eventFlags)[number]>;
 const eventChoices = {
   visibility: ["default", "public", "private", "confidential"],
   transparency: ["opaque", "transparent"],
   colorId: ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11"],
 };
+const eventFlags = ["guestsCanModify", "guestsCanInviteOthers", "guestsCanSeeOtherGuests", "anyoneCanAddSelf", "privateCopy"] as const;
 
-export function parseEventOptions(body: Record<string, unknown> | undefined, conferenceDataVersion: string | undefined, key: string): EventOptions | string {
-  const options: Record<string, string> = {};
+function parseExtendedProperties(raw: unknown, current: GoogleCalendarEvent["extendedProperties"]): GoogleCalendarEvent["extendedProperties"] | string {
+  const rec = asRecord(raw);
+  if (!rec || Object.keys(rec).some((scope) => scope !== "private" && scope !== "shared")) return "Invalid value for: extendedProperties";
+  const merged: Record<string, Record<string, string>> = { ...current };
+  for (const scope of ["private", "shared"] as const) {
+    if (rec[scope] === undefined) continue;
+    const values = asRecord(rec[scope]);
+    if (!values || Object.values(values).some((value) => value !== null && typeof value !== "string")) return "Invalid value for: extendedProperties";
+    merged[scope] = Object.fromEntries(Object.entries({ ...current?.[scope], ...values }).filter((pair): pair is [string, string] => typeof pair[1] === "string"));
+  }
+  return merged;
+}
+
+export function parseEventOptions(body: Record<string, unknown> | undefined, conferenceDataVersion: string | undefined, key: string, current?: GoogleCalendarEvent): EventOptions | string {
+  const options: Record<string, unknown> = {};
   for (const [field, allowed] of Object.entries(eventChoices)) {
     const value = body?.[field];
     if (value === undefined) continue;
     if (typeof value !== "string" || !allowed.includes(value)) return `Invalid value for: ${field}`;
     options[field] = value;
   }
+  for (const flag of eventFlags) {
+    const value = body?.[flag];
+    if (value === undefined) continue;
+    if (typeof value !== "boolean") return `Invalid value for: ${flag}`;
+    options[flag] = value;
+  }
+  if (body?.source !== undefined) {
+    const source = asRecord(body.source);
+    const url = asString(source?.url);
+    if (!url || !/^https?:\/\/\S+$/i.test(url) || (source?.title !== undefined && typeof source.title !== "string")) return "Invalid value for: source";
+    options.source = { url, ...(typeof source?.title === "string" ? { title: source.title } : {}) };
+  }
+  if (body?.extendedProperties !== undefined) {
+    const extended = parseExtendedProperties(body.extendedProperties, current?.extendedProperties);
+    if (typeof extended === "string") return extended;
+    options.extendedProperties = extended;
+  }
   const request = conferenceDataVersion === "1" ? asRecord(asRecord(body?.conferenceData)?.createRequest) : undefined;
-  if (!request) return options;
+  if (!request) return options as EventOptions;
   const requestId = asString(request.requestId);
   const type = asString(asRecord(request.conferenceSolutionKey)?.type);
   if (type !== "hangoutsMeet") return "Invalid conference type value.";
@@ -108,6 +184,74 @@ export function validCalendarZone(zone: string | undefined): boolean {
   }
 }
 
+const DAY = 86_400_000;
+const GREGORIAN_CYCLE_DAYS = 146_097;
+const WEEKDAYS = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"];
+type Stamp = { readonly at: number; readonly utc: boolean; readonly date: boolean; readonly zone?: string };
+type Rule = {
+  readonly freq: string; readonly interval: number; readonly count: number; readonly until?: Stamp; readonly wkst: number;
+  readonly byDay: readonly { readonly n: number; readonly day: number }[];
+  readonly byMonthDay: readonly number[]; readonly byMonth: readonly number[]; readonly bySetPos: readonly number[];
+};
+
+function rfcStamp(value: string, zone?: string): Stamp | undefined {
+  const m = /^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})(Z?))?$/.exec(value);
+  if (!m) return undefined;
+  const [year = 0, month = 0, day = 0, hour = 0, minute = 0, second = 0] = m.slice(1, 7).map((part) => Number(part ?? 0));
+  const at = Date.UTC(year, month - 1, day, hour, minute, second);
+  const check = new Date(at);
+  if (check.getUTCMonth() !== month - 1 || check.getUTCDate() !== day || hour > 23 || minute > 59 || second > 59) return undefined;
+  return { at, utc: m[7] === "Z", date: m[4] === undefined, ...(zone ? { zone } : {}) };
+}
+
+function recurrenceLine(line: string): { readonly name: string; readonly value: string; readonly stamps?: readonly Stamp[] } | undefined {
+  const m = /^(RRULE|EXRULE|RDATE|EXDATE)((?:;[A-Za-z-]+=[^;:]+)*):(.+)$/i.exec(line.trim());
+  if (!m) return undefined;
+  const name = (m[1] ?? "").toUpperCase();
+  const value = m[3] ?? "";
+  const params = new Map((m[2] ?? "").split(";").filter(Boolean).map((pair) => pair.split("=") as [string, string]).map(([k, v]) => [k.toUpperCase(), v]));
+  if (name === "RRULE" || name === "EXRULE") return params.size === 0 ? { name, value } : undefined;
+  const zone = params.get("TZID");
+  const kind = params.get("VALUE")?.toUpperCase() ?? "DATE-TIME";
+  if ([...params.keys()].some((k) => k !== "TZID" && k !== "VALUE") || !["DATE", "DATE-TIME"].includes(kind) || (zone !== undefined && !validCalendarZone(zone))) return undefined;
+  const stamps = value.split(",").map((item) => rfcStamp(item, zone));
+  return stamps.every((stamp) => stamp && stamp.date === (kind === "DATE") && !(stamp.utc && zone)) ? { name, value, stamps: stamps as Stamp[] } : undefined;
+}
+
+function parseRule(value: string): Rule | undefined {
+  const parts = new Map<string, string>();
+  for (const part of value.toUpperCase().split(";")) {
+    const [key = "", item, extra] = part.split("=");
+    if (!item || extra !== undefined || parts.has(key) || !["FREQ", "INTERVAL", "COUNT", "UNTIL", "BYDAY", "BYMONTHDAY", "BYMONTH", "BYSETPOS", "WKST"].includes(key)) return undefined;
+    parts.set(key, item);
+  }
+  const freq = parts.get("FREQ") ?? "";
+  const positive = (key: string) => {
+    const item = parts.get(key);
+    return item === undefined ? undefined : /^[1-9]\d{0,4}$/.test(item) ? Number(item) : Number.NaN;
+  };
+  const list = (key: string, max: number, signed: boolean) => (parts.get(key)?.split(",") ?? [])
+    .map((item) => (/^[+-]?\d{1,3}$/.test(item) ? Number(item) : Number.NaN))
+    .map((n) => (n !== 0 && Math.abs(n) <= max && (signed || n > 0) ? n : Number.NaN));
+  const interval = positive("INTERVAL") ?? 1;
+  const count = positive("COUNT");
+  const until = parts.has("UNTIL") ? rfcStamp(parts.get("UNTIL") ?? "") : undefined;
+  const ordinal = freq === "MONTHLY" || freq === "YEARLY";
+  const byDay = (parts.get("BYDAY")?.split(",") ?? []).map((item) => /^([+-]?\d{1,2})?(SU|MO|TU|WE|TH|FR|SA)$/.exec(item));
+  const byMonthDay = list("BYMONTHDAY", 31, true);
+  const byMonth = list("BYMONTH", 12, false);
+  const bySetPos = list("BYSETPOS", 366, true);
+  const wkst = WEEKDAYS.indexOf(parts.get("WKST") ?? "MO");
+  const invalid = !["DAILY", "WEEKLY", "MONTHLY", "YEARLY"].includes(freq) || Number.isNaN(interval) || Number.isNaN(count) || (parts.has("UNTIL") && !until) ||
+    (count !== undefined && until !== undefined) || wkst < 0 || [...byMonthDay, ...byMonth, ...bySetPos].some(Number.isNaN) ||
+    byDay.some((m) => !m || (m[1] !== undefined && (!ordinal || Number(m[1]) === 0 || Math.abs(Number(m[1])) > 53)));
+  if (invalid) return undefined;
+  return {
+    freq, interval, count: count ?? Infinity, wkst, byMonthDay, byMonth, bySetPos, ...(until ? { until } : {}),
+    byDay: byDay.map((m) => ({ n: Number(m?.[1] ?? 0), day: WEEKDAYS.indexOf(m?.[2] ?? "") })),
+  };
+}
+
 export function validCalendarEvent({ start, end, recurrence }: GoogleCalendarEvent): boolean {
   const validTime = (time: GoogleCalendarTime) => {
     if (!validCalendarZone(time.timeZone) || Boolean(time.dateTime) === Boolean(time.date)) return false;
@@ -117,8 +261,57 @@ export function validCalendarEvent({ start, end, recurrence }: GoogleCalendarEve
   };
   if (!validTime(start) || !validTime(end) || Boolean(start.date) !== Boolean(end.date)) return false;
   if (Date.parse(start.dateTime ?? start.date ?? "") >= Date.parse(end.dateTime ?? end.date ?? "")) return false;
-  if (!recurrence?.length) return true;
-  return recurrence.length === 1 && /^RRULE:FREQ=(?:DAILY|WEEKLY|MONTHLY)(?:;(?:COUNT|INTERVAL)=[1-9]\d{0,4})*$/.test(recurrence[0]);
+  return (recurrence ?? []).every((line) => {
+    const parsed = recurrenceLine(line);
+    return parsed !== undefined && (parsed.stamps !== undefined || parseRule(parsed.value) !== undefined);
+  });
+}
+
+function dayMatches(rule: Rule, day: number, origin: Date): boolean {
+  const date = new Date(day);
+  const year = date.getUTCFullYear();
+  const monthDay = date.getUTCDate();
+  const month = date.getUTCMonth() + 1;
+  const weekday = date.getUTCDay();
+  const monthLength = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  const yearDay = (day - Date.UTC(year, 0, 1)) / DAY + 1;
+  const yearLength = (Date.UTC(year + 1, 0, 1) - Date.UTC(year, 0, 1)) / DAY;
+  const plain = rule.byMonthDay.length === 0 && rule.byDay.length === 0;
+  if (rule.byMonth.length ? !rule.byMonth.includes(month) : rule.freq === "YEARLY" && plain && month !== origin.getUTCMonth() + 1) return false;
+  if (rule.byMonthDay.length ? !rule.byMonthDay.some((n) => (n > 0 ? n : monthLength + n + 1) === monthDay)
+    : plain && (rule.freq === "MONTHLY" || rule.freq === "YEARLY") && monthDay !== origin.getUTCDate()) return false;
+  const [position, length] = rule.freq === "MONTHLY" || rule.byMonth.length > 0 ? [monthDay, monthLength] : [yearDay, yearLength];
+  if (rule.byDay.length) {
+    return rule.byDay.some(({ n, day: wanted }) => wanted === weekday && (n === 0 || n === Math.floor((position - 1) / 7) + 1 || n === -(Math.floor((length - position) / 7) + 1)));
+  }
+  return rule.freq !== "WEEKLY" || weekday === origin.getUTCDay();
+}
+
+function* ruleLocals(rule: Rule, origin: number, horizon: number): Generator<number> {
+  const first = Math.floor(origin / DAY) * DAY;
+  const at = new Date(first);
+  const [year, month] = [at.getUTCFullYear(), at.getUTCMonth()];
+  const weekStart = first - ((at.getUTCDay() - rule.wkst + 7) % 7) * DAY;
+  const bounds = (period: number): [number, number] => rule.freq === "DAILY" ? [first + period * DAY, first + (period + 1) * DAY]
+    : rule.freq === "WEEKLY" ? [weekStart + period * 7 * DAY, weekStart + (period + 1) * 7 * DAY]
+    : rule.freq === "MONTHLY" ? [Date.UTC(year, month + period, 1), Date.UTC(year, month + period + 1, 1)]
+    : [Date.UTC(year + period, 0, 1), Date.UTC(year + period + 1, 0, 1)];
+  let idle = 0;
+  for (let period = 0; period < 100_000; period += rule.interval) {
+    const [from, to] = bounds(period);
+    if (!(to < 253_402_300_800_000) || from > horizon || idle > GREGORIAN_CYCLE_DAYS) return;
+    idle += (to - from) / DAY;
+    const days: number[] = [];
+    for (let day = from; day < to; day += DAY) if (dayMatches(rule, day, at)) days.push(day);
+    const chosen = rule.bySetPos.length
+      ? [...new Set(rule.bySetPos.map((p) => days.at(p > 0 ? p - 1 : p)).filter((day): day is number => day !== undefined))].sort((a, b) => a - b)
+      : days;
+    for (const day of chosen) {
+      if (day + origin - first < origin) continue;
+      idle = 0;
+      yield day + origin - first;
+    }
+  }
 }
 
 function localInstant(local: number, formatter: Intl.DateTimeFormat): number {
@@ -131,43 +324,59 @@ function localInstant(local: number, formatter: Intl.DateTimeFormat): number {
 }
 
 function expandInstances(master: GoogleCalendarEvent, through: number): GoogleCalendarEvent[] {
-  const rule = master.recurrence?.find((line) => line.startsWith("RRULE:"));
-  if (!rule) return [master];
-  const parts = new URLSearchParams(rule.slice(6).replaceAll(";", "&"));
-  const frequency = parts.get("FREQ");
+  const lines = (master.recurrence ?? []).map(recurrenceLine).filter((line) => line !== undefined);
+  if (!lines.length) return [master];
   const start = Date.parse(master.start.dateTime ?? master.start.date ?? "");
   const end = Date.parse(master.end.dateTime ?? master.end.date ?? "");
   if (!(start < end) || start >= through) return [];
-  const count = Number(parts.get("COUNT") ?? (Number.isFinite(through) ? 10000 : 64));
-  const step = Math.max(1, Number(parts.get("INTERVAL") ?? 1));
   const allDay = !!master.start.date;
   const formatter = clockFor(allDay ? "UTC" : master.start.timeZone ?? "UTC");
   const origin = start + wallTimeOffset(start, formatter);
-  const day = new Date(origin).getUTCDate();
-  const instances: GoogleCalendarEvent[] = [];
-  for (let i = 0; i < 10000 && instances.length < count; i++) {
-    const local = new Date(origin);
-    if (frequency === "MONTHLY") {
-      local.setUTCMonth(local.getUTCMonth() + i * step);
-      if (local.getUTCDate() !== day) continue;
-    } else {
-      local.setUTCDate(day + i * step * (frequency === "WEEKLY" ? 7 : 1));
+  const instantOf = (local: number) => {
+    if (local === origin) return start;
+    if (allDay) return local;
+    const instant = localInstant(local, formatter);
+    return instant + wallTimeOffset(instant, formatter) === local ? instant : undefined;
+  };
+  const cap = Number.isFinite(through) ? 10000 : 64;
+  const ruled = (name: string) => new Set(lines.flatMap((line) => {
+    const rule = line.name === name ? parseRule(line.value) : undefined;
+    const out: number[] = [];
+    if (!rule) return out;
+    for (const local of ruleLocals(rule, origin, through + 2 * DAY)) {
+      if (out.length >= Math.min(rule.count, cap)) break;
+      const instant = instantOf(local);
+      if (instant === undefined) continue;
+      const until = rule.until;
+      if (instant >= through || (until && (until.utc ? instant > until.at : local >= until.at + (until.date ? DAY : 1)))) break;
+      out.push(local);
     }
-    if (!Number.isFinite(local.getTime())) break;
-    const instant = i === 0 ? start : allDay ? local.getTime() : localInstant(local.getTime(), formatter);
-    if (!allDay && instant + wallTimeOffset(instant, formatter) !== local.getTime()) continue;
-    if (instant >= through) break;
+    return out;
+  }));
+  const localOf = (stamp: Stamp) => {
+    if (stamp.date) return stamp.at + origin - Math.floor(origin / DAY) * DAY;
+    const instant = stamp.utc ? stamp.at : stamp.zone ? localInstant(stamp.at, clockFor(stamp.zone)) : undefined;
+    return instant === undefined ? stamp.at : instant + wallTimeOffset(instant, formatter);
+  };
+  const stamps = (name: string) => lines.flatMap((line) => (line.name === name ? line.stamps ?? [] : []));
+  const excludedDays = new Set(stamps("EXDATE").filter((stamp) => stamp.date).map((stamp) => stamp.at));
+  const excluded = new Set([...ruled("EXRULE"), ...stamps("EXDATE").filter((stamp) => !stamp.date).map(localOf)]);
+  const locals = [...new Set([origin, ...ruled("RRULE"), ...stamps("RDATE").map(localOf)])]
+    .filter((local) => !excluded.has(local) && !excludedDays.has(Math.floor(local / DAY) * DAY))
+    .sort((a, b) => a - b);
+  const move = (value: GoogleCalendarTime, at: number) => {
+    const iso = new Date(at).toISOString();
+    return value.date ? { ...value, date: iso.slice(0, 10) } : { ...value, dateTime: iso };
+  };
+  return locals.flatMap((local) => {
+    const instant = instantOf(local);
+    if (instant === undefined || instant >= through) return [];
     const stamp = new Date(instant).toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z");
-    const move = (value: GoogleCalendarTime, at: number) => {
-      const iso = new Date(at).toISOString();
-      return value.date ? { ...value, date: iso.slice(0, 10) } : { ...value, dateTime: iso };
-    };
-    instances.push({
+    return [{
       ...master, id: `${master.id}_${stamp}`, recurringEventId: master.id, recurrence: undefined,
       start: move(master.start, instant), end: move(master.end, instant + end - start),
-    });
-  }
-  return instances;
+    }];
+  });
 }
 
 export function calendarItems(state: GoogleEmulatorState, calendarId: string, single: boolean, through: number, showDeleted: boolean, timeZone?: string): GoogleCalendarEvent[] {

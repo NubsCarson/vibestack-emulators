@@ -1,0 +1,323 @@
+// spec/index.md, "Story: Enter a simulation"
+import { expect, it } from "@effect/vitest"
+import { assert, http, parse, readJson, readText } from "./journeys.vibe"
+import { publicKey, toBytes, toText, verified } from "./journeys.host.ts"
+import { now } from "./email.host.ts"
+import { startProvider } from "../emulators/providers.vibe"
+
+type Json = ReturnType<typeof JSON.parse>
+
+function api(origin: string, ns: string) {
+  const call = (path: string, init: RequestInit = {}) => http(origin + path, { redirect: "manual", ...init, headers: { "x-vibestack-namespace": ns, ...init.headers } })
+  const form = effect (path: string, data: Record<string, string>, headers: Record<string, string> = {}) => {
+    const response = try call(path, { method: "POST", body: new URLSearchParams(data), headers: { "content-type": "application/x-www-form-urlencoded", ...headers } })
+    const body: Json = try readJson(response)
+    return { status: response.status, body }
+  }
+  const json = effect (path: string, status = 200, data?: unknown, method = data === undefined ? "GET" : "POST", token = "ya29.emu-default-token") => {
+    const response = try call(path, { method, headers: { authorization: "Bearer " + token, "content-type": "application/json" }, ...(data === undefined ? {} : { body: JSON.stringify(data) }) })
+    const text = try readText(response)
+    try Effect.try(() => expect(response.status, method + " " + path + " " + text).toBe(status))
+    const body: Json = text ? try parse(text) : {}
+    return body
+  }
+  return { origin, call, form, json }
+}
+
+type Api = ReturnType<typeof api>
+
+effect function google<E>(ns: string, exercise: (calls: Api) => void!E!Scope) {
+  const provider = try tryPromise(() => startProvider("google"))
+  try ensuring(scoped(effect { try exercise(api(provider.origin, ns)) }), orDie(effect { try tryPromise(() => provider.stop()) }))
+}
+
+it.live("Google OAuth refuses malformed token requests, binds codes and refresh tokens to their client and redirect, and revokes whole grants", () => google("oauth", effect ({ origin, call, form, json }) => {
+  try assert(try readJson(try call("/.well-known/openid-configuration")), (actual) => expect(actual).toMatchObject({ issuer: "https://accounts.google.com", token_endpoint: origin + "/token", jwks_uri: origin + "/oauth2/v3/certs", authorization_endpoint: origin + "/o/oauth2/v2/auth" }))
+  const { keys: [jwk] } = try readJson(try call("/oauth2/v3/certs"))
+  const claimsOf = effect (token: string) => {
+    const [header = "", payload = "", signature = ""] = token.split(".")
+    try Effect.try(() => expect(verified("RSA-SHA256", header + "." + payload, publicKey({ key: jwk, format: "jwk" }), toBytes(signature, "base64url"))).toBe(true))
+    const claims: Json = try parse(toText(toBytes(payload, "base64url")))
+    return claims
+  }
+  const client = "123456789012-example.apps.googleusercontent.com"
+  const redirect = "https://app.example.com/oauth/callback"
+  const authorize = (params: Record<string, string>) => call("/o/oauth2/v2/auth?" + new URLSearchParams({ response_type: "code", client_id: client, redirect_uri: redirect, scope: "openid email profile", ...params }))
+  const codeFor = effect (params: Record<string, string> = {}) => {
+    const response = try authorize(params)
+    try Effect.try(() => expect(response.status).toBe(302))
+    const location = try Effect.try(() => new URL(response.headers.get("location") ?? ""))
+    return location.searchParams.get("code") ?? ""
+  }
+
+  try assert(try readJson(try authorize({ client_id: "" })), (actual) => expect(actual).toMatchObject({ error: "invalid_request" }))
+  const unknownClient = try authorize({ client_id: "not-a-registered-client" })
+  const unknownBody = try readJson(unknownClient)
+  try Effect.try(() => expect([unknownClient.status, unknownBody.error]).toEqual([401, "invalid_client"]))
+  for (const uri of ["http://app.example.com/callback", "https://203.0.113.7/callback", "https://app.example.invalid/callback", "https://app.example.com/callback#frag"]) {
+    const refused = try authorize({ redirect_uri: uri })
+    try Effect.try(() => expect([uri, refused.status]).toEqual([uri, 400]))
+  }
+  for (const [params, error] of [[{ redirect_uri: "" }, "invalid_request"], [{ scope: "" }, "invalid_request"], [{ response_type: "" }, "invalid_request"], [{ response_type: "token" }, "unsupported_response_type"]] as const) {
+    const refused = try authorize(params)
+    const body = try readJson(refused)
+    try Effect.try(() => expect([params, refused.status, body.error]).toEqual([params, 400, error]))
+  }
+  for (const uri of [redirect, "http://app.localhost:4480/callback", "http://[::1]:4481/callback", "com.example.app:/oauth2redirect"]) {
+    const accepted = try authorize({ redirect_uri: uri, state: "s1" })
+    try Effect.try(() => {
+      expect([uri, accepted.status]).toEqual([uri, 302])
+      expect(accepted.headers.get("location")).toMatch(new RegExp("^" + uri.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")))
+    })
+  }
+
+  const exchange = (data: Record<string, string>) => form("/token", { client_id: client, redirect_uri: redirect, grant_type: "authorization_code", ...data })
+  try assert(try form("/token", { code: "x", client_id: client }), (actual) => expect(actual).toMatchObject({ status: 400, body: { error: "unsupported_grant_type" } }))
+  try assert(try form("/token", { grant_type: "password", client_id: client }), (actual) => expect(actual).toMatchObject({ status: 400, body: { error: "unsupported_grant_type" } }))
+  try assert(try exchange({}), (actual) => expect(actual).toMatchObject({ status: 400, body: { error: "invalid_request", error_description: "Missing required parameter: code" } }))
+  try assert(try exchange({ code: "g_code.unknown" }), (actual) => expect(actual).toMatchObject({ status: 400, body: { error: "invalid_grant" } }))
+  try assert(try exchange({ code: "x", client_id: "" }), (actual) => expect(actual).toMatchObject({ status: 400, body: { error: "invalid_request" } }))
+  try assert(try exchange({ code: "x", client_id: "stranger" }), (actual) => expect(actual).toMatchObject({ status: 401, body: { error: "invalid_client" } }))
+
+  const code = try codeFor({ scope: "openid https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/userinfo.profile", nonce: "n-7" })
+  try assert(try exchange({ code, redirect_uri: "https://app.example.com/other" }), (actual) => expect(actual).toMatchObject({ status: 400, body: { error: "redirect_uri_mismatch" } }))
+  try assert(try exchange({ code, redirect_uri: "" }), (actual) => expect(actual).toMatchObject({ status: 400, body: { error: "invalid_request" } }))
+  try assert(try exchange({ code, client_id: "999-other.apps.googleusercontent.com" }), (actual) => expect(actual).toMatchObject({ status: 400, body: { error: "invalid_grant" } }))
+  try assert(try exchange({ code, client_secret: "WRONG" }), (actual) => expect(actual).toMatchObject({ status: 401, body: { error: "invalid_client" } }))
+  const issued = try exchange({ code, client_secret: "sim-google-client-secret" })
+  try Effect.try(() => expect(issued.status).toBe(200))
+  const idClaims = try claimsOf(issued.body.id_token)
+  try Effect.try(() => {
+    expect(idClaims).toMatchObject({ iss: "https://accounts.google.com", aud: client, email: "riley@example.test", email_verified: true, name: "Riley Park", nonce: "n-7" })
+    expect(idClaims).not.toHaveProperty("hd")
+    expect(Math.abs(idClaims.iat - Date.now() / 1000)).toBeLessThan(60)
+  })
+  const pemCerts = try call("/oauth2/v1/certs")
+  try Effect.try(() => expect(pemCerts.headers.get("cache-control")).toMatch(/max-age=\d+/))
+  const pems: Record<string, string> = try readJson(pemCerts)
+  const [head = "", payload = "", signature = ""] = (issued.body.id_token as string).split(".")
+  const { kid }: { kid: string } = try parse(toText(toBytes(head, "base64url")))
+  try Effect.try(() => expect(verified("RSA-SHA256", head + "." + payload, pems[kid] ?? "", toBytes(signature, "base64url"))).toBe(true))
+  const info = try call("/tokeninfo", { method: "POST", headers: { authorization: "Bearer " + issued.body.access_token, "content-type": "application/x-www-form-urlencoded;charset=UTF-8" } })
+  try assert(try readJson(info), (actual) => expect(actual).toMatchObject({ aud: client, azp: client, email: "riley@example.test", email_verified: "true", scope: expect.stringContaining("userinfo.email"), expires_in: expect.stringMatching(/^\d+$/) }))
+  try assert(try readJson(try call("/oauth2/v3/tokeninfo?id_token=" + issued.body.id_token)), (actual) => expect(actual).toMatchObject({ iss: "https://accounts.google.com", aud: client, email: "riley@example.test", email_verified: "true", alg: "RS256", kid }))
+  try assert(try form("/oauth2/v3/tokeninfo", { id_token: (issued.body.id_token as string).slice(0, -4) + "AAAA" }), (actual) => expect(actual).toMatchObject({ status: 400, body: { error: "invalid_token" } }))
+  try assert(try form("/oauth2/v3/tokeninfo", { access_token: "ya29.unknown" }), (actual) => expect(actual).toMatchObject({ status: 400, body: { error: "invalid_token" } }))
+  try assert(try exchange({ code, client_secret: "sim-google-client-secret" }), (actual) => expect(actual).toMatchObject({ status: 400, body: { error: "invalid_grant" } }))
+  const minimal = try exchange({ code: try codeFor({ scope: "openid" }) })
+  try assert(try claimsOf(minimal.body.id_token), (actual) => expect(Object.keys(actual)).not.toContain("email"))
+
+  const refresh = (token: string, client_id = client) => form("/token", { grant_type: "refresh_token", refresh_token: token, client_id })
+  try assert(try refresh(issued.body.refresh_token, "999-other.apps.googleusercontent.com"), (actual) => expect(actual).toMatchObject({ status: 400, body: { error: "unauthorized_client" } }))
+  try assert(try refresh(""), (actual) => expect(actual).toMatchObject({ status: 400, body: { error: "invalid_request" } }))
+  const renewed = try refresh(issued.body.refresh_token)
+  try assert(renewed, (actual) => expect(actual).toMatchObject({ status: 200, body: { access_token: expect.stringMatching(/^ya29\./) } }))
+  try json("/gmail/v1/users/me/profile", 200, undefined, "GET", renewed.body.access_token)
+  try assert(try form("/revoke", { token: issued.body.access_token }), (actual) => expect(actual).toMatchObject({ status: 200 }))
+  for (const token of [issued.body.access_token, renewed.body.access_token]) {
+    try json("/gmail/v1/users/me/profile", 401, undefined, "GET", token)
+  }
+  try assert(try form("/tokeninfo", { access_token: issued.body.access_token }), (actual) => expect(actual).toMatchObject({ status: 400, body: { error: "invalid_token" } }))
+  try assert(try refresh(issued.body.refresh_token), (actual) => expect(actual).toMatchObject({ status: 400, body: { error: "invalid_grant" } }))
+  try assert(try form("/revoke", { token: issued.body.access_token }), (actual) => expect(actual).toMatchObject({ status: 400, body: { error: "invalid_token" } }))
+  try assert(try form("/revoke", { token: "garbage" }), (actual) => expect(actual).toMatchObject({ status: 400, body: { error: "invalid_token" } }))
+  const other = try exchange({ code: try codeFor() })
+  try assert(try form("/revoke", { token: other.body.refresh_token }), (actual) => expect(actual).toMatchObject({ status: 200 }))
+  try json("/gmail/v1/users/me/profile", 401, undefined, "GET", other.body.access_token)
+
+  const workspace = try exchange({ code: try codeFor({ login_hint: "jordan@northwind.example" }) })
+  try assert(try claimsOf(workspace.body.id_token), (actual) => expect(actual).toMatchObject({ hd: "northwind.example", email: "jordan@northwind.example" }))
+  try assert(try json("/oauth2/v2/userinfo", 200, undefined, "GET", workspace.body.access_token), (actual) => expect(actual).toMatchObject({ hd: "northwind.example" }))
+  const seeded = try refresh("1//sim-google-refresh-token")
+  try assert(seeded, (actual) => expect(actual).toMatchObject({ status: 200, body: { scope: expect.stringContaining("https://www.googleapis.com/auth/calendar") } }))
+  try assert(try claimsOf(seeded.body.id_token), (actual) => expect(actual).toMatchObject({ aud: client, email: "riley@example.test" }))
+
+  const confidential = "555-confidential.apps.googleusercontent.com"
+  try assert(try call("/__control/clients", { method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ client_id: confidential, client_secret: "registered-secret", redirect_uris: [redirect] }) }), (actual) => expect(actual.status).toBe(200))
+  const mismatch = try authorize({ client_id: confidential, redirect_uri: "https://app.example.com/elsewhere" })
+  const mismatchBody = try readJson(mismatch)
+  try Effect.try(() => expect([mismatch.status, mismatchBody.error]).toEqual([400, "redirect_uri_mismatch"]))
+  const registered = try codeFor({ client_id: confidential })
+  try assert(try exchange({ code: registered, client_id: confidential }), (actual) => expect(actual).toMatchObject({ status: 400, body: { error: "invalid_request", error_description: "client_secret is missing." } }))
+  try assert(try exchange({ code: registered, client_id: confidential, client_secret: "sim-google-client-secret" }), (actual) => expect(actual).toMatchObject({ status: 401, body: { error: "invalid_client" } }))
+  const basic = "Basic " + toText(confidential + ":registered-secret", "base64")
+  try assert(try form("/token", { grant_type: "authorization_code", code: registered, redirect_uri: redirect }, { authorization: basic }), (actual) => expect(actual).toMatchObject({ status: 200 }))
+}), 30000)
+
+it.live("Gmail honours fields masks, header-only metadata, explicit AND, AROUND and an emulator clock for relative dates", () => google("mail", effect ({ form, json }) => {
+  try assert(try json("/gmail/v1/users/me/profile?fields=emailAddress"), (actual) => expect(actual).toEqual({ emailAddress: "riley@example.test" }))
+  const fail = effect (path: string) => {
+    const body = try json(path, 400)
+    try Effect.try(() => expect(body).toMatchObject({ error: { code: 400, status: "INVALID_ARGUMENT", errors: [{ reason: "invalidParameter", location: "fields" }] } }))
+  }
+  try fail("/gmail/v1/users/me/profile?fields=emailAddress,shoeSize")
+  try fail("/gmail/v1/users/me/messages?fields=messages(")
+  try fail("/gmail/v1/users/me/messages/m1?fields=payload(headers,bogus)")
+  try fail("/gmail/v1/users/me/messages/m1?fields=id/name")
+  try json("/__control/reset", 200, { clearMessages: true })
+  const day = 86400000
+  const inject = effect (subject: string, text: string, age: number) => {
+    const created = try json("/__control/inject", 200, { from: "ana@example.test", subject, text, receivedAt: Date.now() - age * day })
+    return created.id as string
+  }
+  const near = try inject("Quarterly", "The budget review happens on Friday", 3)
+  const far = try inject("Notes", "budget items are many and long and the final review is later", 20)
+  try assert(try json("/gmail/v1/users/me/messages?fields=messages/id,nextPageToken"), (actual) => expect(actual).toEqual({ messages: [{ id: near }, { id: far }] }))
+  const metadata = try json(`/gmail/v1/users/me/messages/${near}?format=metadata&metadataHeaders=Subject&metadataHeaders=From`)
+  try Effect.try(() => {
+    expect(Object.keys(metadata.payload).sort()).toEqual(["headers", "mimeType"])
+    expect(metadata.payload.headers.map((h: { name: string }) => h.name)).toEqual(["From", "Subject"])
+  })
+  try assert(try json(`/gmail/v1/users/me/threads/${metadata.threadId}?format=metadata&fields=messages(id,payload/headers)`), (actual) => expect(actual).toEqual({ messages: [{ id: near, payload: { headers: expect.any(Array) } }] }))
+  const search = effect (q: string) => {
+    const page = try json("/gmail/v1/users/me/messages?q=" + encodeURIComponent(q))
+    const ids: string[] = try Effect.try(() => (page.messages ?? []).map((m: { id: string }) => m.id))
+    return ids
+  }
+  try assert(try search("from:ana AND subject:quarterly"), (actual) => expect(actual).toEqual([near]))
+  try assert(try search("from:ana AND budget"), (actual) => expect(actual).toEqual([near, far]))
+  try assert(try search("budget AROUND 1 review"), (actual) => expect(actual).toEqual([near]))
+  try assert(try search("budget AROUND 10 review"), (actual) => expect(actual).toEqual([near, far]))
+  try assert(try search("budget AROUND review"), (actual) => expect(actual).toEqual([near]))
+  try assert(try search("budget AROUND 1 friday"), (actual) => expect(actual).toEqual([]))
+  try assert(try search("newer_than:7d"), (actual) => expect(actual).toEqual([near]))
+  try assert(try json("/__control/clock", 400, { advance_ms: -1 }), (actual) => expect(actual).toMatchObject({ ok: false }))
+  try json("/__control/clock", 200, { advance_ms: 10 * day })
+  try assert(try search("newer_than:7d"), (actual) => expect(actual).toEqual([]))
+  try assert(try search("older_than:7d"), (actual) => expect(actual).toEqual([near, far]))
+  const sent = try json("/gmail/v1/users/me/messages/send", 200, { raw: toText("To: ana@example.test\r\nSubject: Fresh\r\n\r\nJust sent", "base64url") })
+  const fresh = sent.id as string
+  try assert(try json(`/gmail/v1/users/me/messages/${fresh}?format=minimal`), (actual) => expect(Number(actual.internalDate)).toBeGreaterThan(Date.now() + 9 * day))
+  try assert(try search("subject:fresh newer_than:1d"), (actual) => expect(actual).toEqual([fresh]))
+  try assert(try search("subject:fresh older_than:1d"), (actual) => expect(actual).toEqual([]))
+  const refreshed = try form("/token", { grant_type: "refresh_token", refresh_token: "1//sim-google-refresh-token", client_id: "123456789012-example.apps.googleusercontent.com" })
+  const { iat, exp }: { iat: number, exp: number } = try parse(toText(toBytes((refreshed.body.id_token as string).split(".")[1] ?? "", "base64url")))
+  try Effect.try(() => expect([Math.abs(iat - Date.now() / 1000) < 60, exp - iat]).toEqual([true, 3600]))
+}), 30000)
+
+it.live("Calendar events keep writable fields and expand full RFC 5545 recurrence", () => google("events", effect ({ json }) => {
+  const events = "/calendar/v3/calendars/primary/events"
+  const base = { start: { dateTime: "2026-12-14T10:00:00Z" }, end: { dateTime: "2026-12-14T10:30:00Z" } }
+  const writable = {
+    guestsCanModify: true, guestsCanInviteOthers: false, guestsCanSeeOtherGuests: false, anyoneCanAddSelf: true,
+    source: { url: "https://tickets.example.com/t/42", title: "Ticket 42" },
+    extendedProperties: { private: { ticket: "42", stage: "draft" }, shared: { team: "ops" } },
+  }
+  const created = try json(events, 200, { ...base, summary: "Review", ...writable })
+  try assert(created, (actual) => expect(actual).toMatchObject(writable))
+  try assert(try json(`${events}/${created.id}`), (actual) => expect(actual).toMatchObject(writable))
+  const patched = try json(`${events}/${created.id}`, 200, { guestsCanModify: false, extendedProperties: { private: { stage: "final", ticket: null } } }, "PATCH")
+  try Effect.try(() => {
+    expect(patched).toMatchObject({ guestsCanModify: false, guestsCanInviteOthers: false, extendedProperties: { private: { stage: "final" }, shared: { team: "ops" } } })
+    expect(patched.extendedProperties.private).not.toHaveProperty("ticket")
+  })
+  const tagged = effect (query: string) => {
+    const listed = try json(`${events}?${query}`)
+    const ids: string[] = try Effect.try(() => listed.items.map((e: { id: string }) => e.id))
+    return ids
+  }
+  try assert(try tagged("privateExtendedProperty=stage%3Dfinal&sharedExtendedProperty=team%3Dops"), (actual) => expect(actual).toEqual([created.id]))
+  try assert(try tagged("privateExtendedProperty=stage%3Ddraft"), (actual) => expect(actual).toEqual([]))
+  try assert(try json(`${events}?fields=items(id,guestsCanModify)`), (actual) => expect(actual).toEqual({ items: [{ id: "planning" }, { id: created.id, guestsCanModify: false }] }))
+  try assert(try json(`${events}?fields=items(id,wobble)`, 400), (actual) => expect(actual).toMatchObject({ error: { errors: [{ reason: "invalidParameter" }] } }))
+  for (const bad of [{ guestsCanModify: "yes" }, { source: { url: "ftp://example.com/x" } }, { extendedProperties: { private: { n: 1 } } }]) {
+    try assert(try json(events, 400, { ...base, ...bad }), (actual) => expect(actual).toMatchObject({ error: { code: 400, errors: [{ reason: "invalid" }] } }))
+  }
+
+  const starts = effect (recurrence: string[], extra: object = {}) => {
+    const series = try json(events, 200, { ...base, summary: "Series", recurrence, ...extra })
+    const listed = try json(`${events}?singleEvents=true&orderBy=startTime&timeMin=2026-12-01T00:00:00Z&timeMax=2027-12-31T00:00:00Z`)
+    const days: string[] = try Effect.try(() => listed.items.filter((e: { recurringEventId?: string }) => e.recurringEventId === series.id).map((e: { start: { dateTime?: string, date?: string } }) => (e.start.dateTime ?? e.start.date ?? "").slice(0, 10)))
+    return days
+  }
+  try assert(try starts(["RRULE:FREQ=DAILY;UNTIL=20261217T235959Z"]), (actual) => expect(actual).toEqual(["2026-12-14", "2026-12-15", "2026-12-16", "2026-12-17"]))
+  try assert(try starts(["RRULE:FREQ=DAILY;UNTIL=20261216"]), (actual) => expect(actual).toEqual(["2026-12-14", "2026-12-15", "2026-12-16"]))
+  try assert(try starts(["RRULE:FREQ=WEEKLY;BYDAY=MO,WE,FR;COUNT=5;WKST=SU"]), (actual) => expect(actual).toEqual(["2026-12-14", "2026-12-16", "2026-12-18", "2026-12-21", "2026-12-23"]))
+  try assert(try starts(["RRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=MO;COUNT=3"]), (actual) => expect(actual).toEqual(["2026-12-14", "2026-12-28", "2027-01-11"]))
+  try assert(try starts(["RRULE:FREQ=DAILY;BYDAY=MO,TU,WE,TH,FR;COUNT=6"]), (actual) => expect(actual).toEqual(["2026-12-14", "2026-12-15", "2026-12-16", "2026-12-17", "2026-12-18", "2026-12-21"]))
+  try assert(try starts(["RRULE:FREQ=MONTHLY;BYDAY=-1FR;COUNT=3"], { start: { dateTime: "2026-12-25T10:00:00Z" }, end: { dateTime: "2026-12-25T11:00:00Z" } }), (actual) => expect(actual).toEqual(["2026-12-25", "2027-01-29", "2027-02-26"]))
+  try assert(try starts(["RRULE:FREQ=MONTHLY;BYMONTHDAY=-1;COUNT=3"], { start: { dateTime: "2026-12-31T10:00:00Z" }, end: { dateTime: "2026-12-31T11:00:00Z" } }), (actual) => expect(actual).toEqual(["2026-12-31", "2027-01-31", "2027-02-28"]))
+  try assert(try starts(["RRULE:FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1;COUNT=2"], { start: { dateTime: "2026-12-31T10:00:00Z" }, end: { dateTime: "2026-12-31T11:00:00Z" } }), (actual) => expect(actual).toEqual(["2026-12-31", "2027-01-29"]))
+  try assert(try starts(["RRULE:FREQ=YEARLY;COUNT=2"], { start: { date: "2026-12-20" }, end: { date: "2026-12-21" } }), (actual) => expect(actual).toEqual(["2026-12-20", "2027-12-20"]))
+  try assert(try starts(["RRULE:FREQ=DAILY;COUNT=4", "EXDATE:20261215T100000Z", "RDATE:20261220T100000Z"]), (actual) => expect(actual).toEqual(["2026-12-14", "2026-12-16", "2026-12-17", "2026-12-20"]))
+  try assert(try starts(["RRULE:FREQ=DAILY;COUNT=5", "EXRULE:FREQ=DAILY;INTERVAL=2;COUNT=3", "EXDATE;VALUE=DATE:20261217"]), (actual) => expect(actual).toEqual(["2026-12-15"]))
+  const zoned = { start: { dateTime: "2026-12-14T09:00:00-05:00", timeZone: "America/New_York" }, end: { dateTime: "2026-12-14T09:30:00-05:00", timeZone: "America/New_York" } }
+  try assert(try starts(["RRULE:FREQ=DAILY;COUNT=3", "EXDATE;TZID=America/New_York:20261215T090000"], zoned), (actual) => expect(actual).toEqual(["2026-12-14", "2026-12-16"]))
+  for (const recurrence of [["RRULE:FREQ=HOURLY"], ["RRULE:FREQ=DAILY;COUNT=2;UNTIL=20270101"], ["RRULE:FREQ=WEEKLY;BYDAY=1MO"], ["RRULE:FREQ=DAILY;BYSHOE=1"], ["EXDATE:yesterday"], ["RDATE;VALUE=DATE:20261215T100000Z"]]) {
+    try assert(try json(events, 400, { ...base, recurrence }), (actual) => expect(actual).toMatchObject({ error: { code: 400 } }))
+  }
+  const never = try json(events, 200, { ...base, summary: "Never", recurrence: ["RRULE:FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=30"] })
+  try json(events, 200, { ...base, summary: "Never daily", recurrence: ["RRULE:FREQ=DAILY;BYMONTH=2;BYMONTHDAY=30", "EXRULE:FREQ=WEEKLY;BYMONTH=2;BYMONTHDAY=31"] })
+  const began = now()
+  const listing = try json(`${events}?singleEvents=true`)
+  const expanded: { start: { dateTime: string } }[] = try Effect.try(() => listing.items.filter((e: { recurringEventId?: string }) => e.recurringEventId === never.id))
+  try json(`${events}/${never.id}_20270214T100000Z`, 404)
+  const elapsed = now() - began
+  try Effect.try(() => {
+    expect(elapsed).toBeLessThan(1500)
+    expect(expanded.map((e) => Date.parse(e.start.dateTime))).toEqual([Date.parse(base.start.dateTime)])
+  })
+}), 30000)
+
+it.live("Calendar list keeps secondary calendars with roles, hidden and deleted entries, paging and sync tokens", () => google("calendars", effect ({ json }) => {
+  const control = (calendar: object) => json("/__control/calendars", 200, calendar)
+  try control({ id: "team@group.calendar.example.com", summary: "Team", accessRole: "writer" })
+  try control({ id: "holidays@group.calendar.example.com", summary: "Holidays", accessRole: "reader" })
+  try control({ id: "busy@example.test", summary: "Busy", accessRole: "freeBusyReader" })
+  try control({ id: "archive@group.calendar.example.com", summary: "Archive", hidden: true })
+  try control({ id: "old@group.calendar.example.com", summary: "Old", accessRole: "reader", deleted: true })
+  try assert(try json("/__control/calendars", 400, { id: "x@example.test", accessRole: "admin" }), (actual) => expect(actual).toMatchObject({ ok: false }))
+  const list = "/calendar/v3/users/me/calendarList"
+  const ids = effect (query = "") => {
+    const listed = try json(list + query)
+    const found: string[] = try Effect.try(() => listed.items.map((entry: { id: string }) => entry.id))
+    return found
+  }
+  try assert(try ids(), (actual) => expect(actual).toEqual(["riley@example.test", "team@group.calendar.example.com", "holidays@group.calendar.example.com", "busy@example.test"]))
+  try assert(try ids("?minAccessRole=writer"), (actual) => expect(actual).toEqual(["riley@example.test", "team@group.calendar.example.com"]))
+  try assert(try ids("?minAccessRole=owner&showHidden=true"), (actual) => expect(actual).toEqual(["riley@example.test", "archive@group.calendar.example.com"]))
+  try assert(try json(list + "?showDeleted=true&minAccessRole=reader"), (actual) => expect(actual.items.at(-1)).toMatchObject({ id: "old@group.calendar.example.com", deleted: true, accessRole: "reader" }))
+  const first = try json(list + "?maxResults=2")
+  try Effect.try(() => {
+    expect(first).toMatchObject({ nextPageToken: expect.any(String) })
+    expect(first).not.toHaveProperty("nextSyncToken")
+  })
+  const rest = try json(list + "?maxResults=2&pageToken=" + first.nextPageToken)
+  try Effect.try(() => expect(rest.items.map((entry: { id: string }) => entry.id)).toEqual(["holidays@group.calendar.example.com", "busy@example.test"]))
+  const { nextSyncToken } = rest
+  try assert(try json(list + "?syncToken=" + nextSyncToken), (actual) => expect(actual).toMatchObject({ items: [], nextSyncToken }))
+  try assert(try json(list + "?syncToken=bogus", 410), (actual) => expect(actual).toMatchObject({ error: { code: 410, errors: [{ reason: "fullSyncRequired" }] } }))
+  try assert(try json(list + "?syncToken=" + nextSyncToken + "&minAccessRole=reader", 400), (actual) => expect(actual).toMatchObject({ error: { code: 400 } }))
+  try assert(try json(list + "/holidays%40group.calendar.example.com", 200, { hidden: true, summaryOverride: "Days off" }, "PATCH"), (actual) => expect(actual).toMatchObject({ hidden: true, summaryOverride: "Days off" }))
+  try assert(try json(list + "/team%40group.calendar.example.com", 204, undefined, "DELETE"), (actual) => expect(actual).toEqual({}))
+  try json(list + "/team%40group.calendar.example.com", 404)
+  try json(list + "/primary", 400, undefined, "DELETE")
+  const changes = try json(list + "?syncToken=" + nextSyncToken)
+  try Effect.try(() => expect(changes.items.map((entry: { id: string, deleted?: boolean }) => entry.id + ":" + String(entry.deleted ?? false)))
+    .toEqual(["team@group.calendar.example.com:true", "holidays@group.calendar.example.com:false"]))
+  try json(list, 404, { id: "nobody@group.calendar.example.com" })
+  try assert(try json(list, 200, { id: "team@group.calendar.example.com" }), (actual) => expect(actual).toMatchObject({ accessRole: "writer", summary: "Team" }))
+  try assert(try json(list + "?fields=items(id,accessRole)&minAccessRole=writer"), (actual) => expect(actual).toEqual({ items: [{ id: "riley@example.test", accessRole: "owner" }, { id: "team@group.calendar.example.com", accessRole: "writer" }] }))
+  try json(list + "?fields=items(colour)", 400)
+
+  const events = (id: string) => `/calendar/v3/calendars/${encodeURIComponent(id)}/events`
+  const slot = { summary: "Sync", start: { dateTime: "2026-12-16T10:00:00Z" }, end: { dateTime: "2026-12-16T11:00:00Z" } }
+  try json(events("nobody@group.calendar.example.com"), 404)
+  try assert(try json(events("holidays@group.calendar.example.com"), 403, slot), (actual) => expect(actual).toMatchObject({ error: { code: 403, errors: [{ reason: "requiredAccessLevel" }] } }))
+  try assert(try json(events("holidays@group.calendar.example.com")), (actual) => expect(actual).toMatchObject({ accessRole: "reader", summary: "Holidays", items: [] }))
+  const shared = try json(events("team@group.calendar.example.com"), 200, slot)
+  try Effect.try(() => expect(shared.organizer).toEqual({ email: "team@group.calendar.example.com", displayName: "Team", self: true }))
+  try assert(try json(events("primary")), (actual) => expect(actual.items.map((e: { id: string }) => e.id)).not.toContain(shared.id))
+  try json(`${events("busy@example.test")}/${shared.id}`, 404)
+  try json(`${events("busy@example.test")}/missing`, 404, { summary: "x" }, "PATCH")
+  try control({ id: "busy@example.test", accessRole: "owner" })
+  const busy = try json(events("busy@example.test"), 200, { ...slot, summary: "Private dentist" })
+  try control({ id: "busy@example.test", accessRole: "freeBusyReader" })
+  try assert(try json(events("busy@example.test")), (actual) => expect(actual.items).toEqual([{ kind: "calendar#event", etag: busy.etag, id: busy.id, status: "confirmed", start: slot.start, end: slot.end }]))
+  try json(`${events("busy@example.test")}/${busy.id}`, 403, undefined, "DELETE")
+  const made = try json("/calendar/v3/calendars", 200, { summary: "Garden club", timeZone: "Europe/Berlin" })
+  try Effect.try(() => expect(made).toMatchObject({ kind: "calendar#calendar", summary: "Garden club", timeZone: "Europe/Berlin", id: expect.stringMatching(/@group\.calendar\.google\.com$/) }))
+  try assert(try json(list + "/" + encodeURIComponent(made.id)), (actual) => expect(actual).toMatchObject({ accessRole: "owner" }))
+  try json("/calendar/v3/calendars", 400, { description: "no title" })
+}), 30000)

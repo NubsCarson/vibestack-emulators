@@ -42,23 +42,31 @@ import {
   calendarAccessRoles,
   calendarError,
   calendarItems,
+  calendarKey,
   calendarListEntry,
   calendarResource,
+  calendarSyncPoint,
+  calendarSyncToken,
+  canWrite,
   eventOverlapsWindow,
   eventsEnvelope,
   ownCalendar,
+  parseCalendarEntry,
   parseEventOptions,
+  primaryCalendar,
   parseReminders,
   resolveOccurrence,
   validCalendarEvent,
   validCalendarZone,
   wireEvent,
 } from "./calendar.vibe";
-import { readFormOrJson } from "./shared.vibe";
+import { fixtureTime, handleClockControl, parseJson, readFormOrJson } from "./shared.vibe";
+import { isMarker, markerValue } from "../data/markers.vibe";
+import { selectFields, sendSelected } from "./google-fields.vibe";
 import { createWorkspaceState, handleWorkspaceControl, handleWorkspaceRoutes, type GoogleWorkspaceState } from "./google-workspace.vibe";
 import { Base64Url, Hex } from "effect/encoding";
-import { decodeBase64Text, rsaKeyPair, signRsaSha256 } from "./google.host.ts";
-import { sha256 } from "./shared.host.ts";
+import { decodeBase64, decodeBase64Text, rsaKeyPair, signRsaSha256, verifyRsaSha256 } from "./google.host.ts";
+import { digest, sha256 } from "./shared.host.ts";
 
 export type { GoogleEmailMessage, GoogleMessageAttachment, GoogleMessageSuspicion } from "./google-mime.vibe";
 
@@ -167,6 +175,13 @@ export interface GoogleCalendarEvent {
   readonly visibility?: string;
   readonly transparency?: string;
   readonly colorId?: string;
+  readonly guestsCanModify?: boolean;
+  readonly guestsCanInviteOthers?: boolean;
+  readonly guestsCanSeeOtherGuests?: boolean;
+  readonly anyoneCanAddSelf?: boolean;
+  readonly privateCopy?: boolean;
+  readonly source?: { readonly url: string; readonly title?: string };
+  readonly extendedProperties?: { readonly private?: Readonly<Record<string, string>>; readonly shared?: Readonly<Record<string, string>> };
   readonly hangoutLink?: string;
   readonly conferenceData?: GoogleCalendarConference;
   readonly created: string;
@@ -174,9 +189,31 @@ export interface GoogleCalendarEvent {
   readonly iCalUID: string;
 }
 
+export interface GoogleCalendarEntry {
+  readonly id: string;
+  readonly summary: string;
+  readonly description?: string;
+  readonly summaryOverride?: string;
+  readonly timeZone: string;
+  readonly accessRole: string;
+  readonly colorId: string;
+  readonly primary?: boolean;
+  readonly hidden: boolean;
+  readonly deleted: boolean;
+  readonly selected: boolean;
+  readonly seq: number;
+}
+
 export interface GoogleAccount {
   readonly email: string;
   readonly name: string;
+  readonly hd?: string;
+}
+
+export interface GoogleOAuthClient {
+  readonly clientId: string;
+  readonly clientSecret?: string;
+  readonly redirectUris?: readonly string[];
 }
 
 export interface GoogleGrant {
@@ -184,10 +221,11 @@ export interface GoogleGrant {
   readonly scope: string;
   readonly clientId: string;
   readonly nonce?: string;
+  readonly grant?: string;
 }
 
 export interface GoogleAuthCodeRecord extends GoogleGrant {
-  readonly redirectUri?: string;
+  readonly redirectUri: string;
   readonly codeChallenge?: string;
   readonly codeChallengeMethod?: string;
 }
@@ -196,6 +234,9 @@ export interface GoogleTokenRecord {
   readonly email: string;
   readonly scope: string;
   readonly revoked: boolean;
+  readonly grant?: string;
+  readonly clientId?: string;
+  readonly expiresAt?: number;
 }
 
 export interface GoogleEmulatorState {
@@ -204,7 +245,11 @@ export interface GoogleEmulatorState {
   historyFloor: number;
   email: string;
   name: string;
+  hd?: string;
   accounts: GoogleAccount[];
+  clients: Record<string, GoogleOAuthClient>;
+  clockOffsetMs: number;
+  frozenAtMs?: number;
   authCodes: Record<string, GoogleAuthCodeRecord>;
   tokens: Record<string, GoogleTokenRecord>;
   refreshTokens: Record<string, GoogleGrant>;
@@ -212,6 +257,8 @@ export interface GoogleEmulatorState {
   history: GoogleHistoryRecord[];
   drafts: GoogleDraftRecord[];
   events: GoogleCalendarEvent[];
+  calendars: GoogleCalendarEntry[];
+  calendarSeq: number;
   workspace: GoogleWorkspaceState;
 }
 
@@ -220,22 +267,33 @@ export interface GoogleEmulatorOptions extends EmulatorOptions {
   readonly defaultName?: string;
   readonly accounts?: readonly GoogleAccount[];
   readonly seedDefaultMessages?: boolean;
+  readonly clients?: readonly GoogleOAuthClient[];
+  readonly calendars?: readonly Partial<GoogleCalendarEntry>[];
 }
 
+const TEST_CLIENT_ID = markerValue("google", "client_id") ?? "";
+const TEST_CLIENT_SECRET = markerValue("google", "client_secret") ?? "";
+const TEST_REFRESH_TOKEN = markerValue("google", "refresh_token") ?? "";
+const SEEDED_SCOPE = ["openid", ...["userinfo.email", "userinfo.profile", "gmail.modify", "calendar", "drive", "contacts", "meetings.space.created"].map((scope) => `https://www.googleapis.com/auth/${scope}`)].join(" ");
 const SYSTEM_LABELS = ["INBOX", "SENT", "DRAFT", "TRASH", "SPAM", "STARRED", "UNREAD", "IMPORTANT"] as const;
 const HISTORY_ID_RE = /^[1-9][0-9]{0,19}$/;
 const HISTORY_RETAINED = 500;
 const utf8 = new TextEncoder();
+const utf8Text = new TextDecoder();
 const NOT_FOUND = { error: { code: 404, message: "Requested entity was not found.", errors: [{ message: "Requested entity was not found.", domain: "global", reason: "notFound" }], status: "NOT_FOUND" } };
 
-function parseInternalDateMs(value: unknown): number {
+function parseInternalDateMs(value: unknown, now: number): number {
   if (typeof value === "number" && Number.isFinite(value) && value > 0) return Math.floor(value);
   if (typeof value === "string" && value.trim() !== "") {
     if (/^\d+$/.test(value.trim())) return Number(value.trim());
     const parsed = Date.parse(value);
     if (Number.isFinite(parsed)) return parsed;
   }
-  return Date.now();
+  return now;
+}
+
+function gmailNow(state: GoogleEmulatorState): number {
+  return fixtureTime(state);
 }
 
 function joinAddressList(value: unknown, fallback: string): string {
@@ -295,16 +353,23 @@ function defaultGoogleState(options: GoogleEmulatorOptions): GoogleEmulatorState
     historyFloor: Math.min(100, ...messages.map((m) => Number(m.historyId))),
     email,
     name,
-    accounts: [...(options.accounts ?? [{ email: "avery@example.test", name: "Avery Stone" }])],
+    accounts: [...(options.accounts ?? [{ email: "avery@example.test", name: "Avery Stone" }, { email: "jordan@northwind.example", name: "Jordan Reyes", hd: "northwind.example" }])],
+    clients: Object.fromEntries([{ clientId: TEST_CLIENT_ID, clientSecret: TEST_CLIENT_SECRET }, ...(options.clients ?? [])].map((client) => [client.clientId, client])),
+    clockOffsetMs: 0,
     authCodes: {},
     tokens: {
       "ya29.emu-default-token": { email, scope: "openid email profile gmail calendar drive contacts meet", revoked: false },
     },
-    refreshTokens: {},
+    refreshTokens: { [TEST_REFRESH_TOKEN]: { email, scope: SEEDED_SCOPE, clientId: "", grant: "seeded" } },
     messages,
     history: [],
     drafts,
     events: createSeedGoogleEvents(email, name),
+    calendars: (options.calendars ?? []).flatMap((seed, index) => {
+      const entry = parseCalendarEntry(seed);
+      return typeof entry === "string" ? [] : [{ ...entry, seq: index + 1 }];
+    }),
+    calendarSeq: options.calendars?.length ?? 0,
     workspace: createWorkspaceState(),
   };
 }
@@ -351,7 +416,7 @@ function insertEmailIntoState(
     ? state.messages.find((m) => m.messageIdHeader.toLowerCase() === inReplyTo.toLowerCase())
     : undefined;
   const threadId = asString(input.threadId)?.trim() || matchedParent?.threadId || `thr-${String(state.seq)}`;
-  const internalDateMs = parseInternalDateMs(input.receivedAt ?? input.internalDate);
+  const internalDateMs = parseInternalDateMs(input.receivedAt ?? input.internalDate, gmailNow(state));
   const rawLabels = asStringArray(input.labelIds) ?? asStringArray(input.labels);
   const labelIds = rawLabels && rawLabels.length > 0 ? [...new Set(rawLabels.map((l) => l.trim().toUpperCase()).filter(Boolean))] : [...defaultLabels];
   const explicitAttachments = normalizeAttachments(input.attachments, id);
@@ -449,12 +514,12 @@ function requireGoogleBearer(req: ParsedRequest, res: ServerResponse, state: Goo
   return record;
 }
 
-let signingKey: { readonly privateKey: KeyObject; readonly jwk: Readonly<Record<string, string>> } | undefined;
+let signingKey: { readonly privateKey: KeyObject; readonly publicKey: KeyObject; readonly pem: string; readonly jwk: Readonly<Record<string, string>> } | undefined;
 
 function googleSigningKey() {
   if (!signingKey) {
-    const { privateKey, n, e } = rsaKeyPair();
-    signingKey = { privateKey, jwk: { kty: "RSA", kid: Hex.encode(sha256(n)).slice(0, 40), alg: "RS256", use: "sig", n, e } };
+    const { privateKey, publicKey, pem, n, e } = rsaKeyPair();
+    signingKey = { privateKey, publicKey, pem, jwk: { kty: "RSA", kid: Hex.encode(sha256(n)).slice(0, 40), alg: "RS256", use: "sig", n, e } };
   }
   return signingKey;
 }
@@ -465,40 +530,91 @@ function signJwt(claims: Record<string, unknown>): string {
   return `${input}.${Base64Url.encode(signRsaSha256(utf8.encode(input), privateKey))}`;
 }
 
-function issuerOf(req: ParsedRequest): string {
+const ISSUER = "https://accounts.google.com";
+
+function originOf(req: ParsedRequest): string {
   return `http://${req.headers.host ?? "127.0.0.1"}`;
 }
 
 function googleAccounts(state: GoogleEmulatorState): readonly GoogleAccount[] {
-  return [{ email: state.email, name: state.name }, ...state.accounts.filter((a) => a.email.toLowerCase() !== state.email.toLowerCase())];
+  return [{ email: state.email, name: state.name, ...(state.hd ? { hd: state.hd } : {}) }, ...state.accounts.filter((a) => a.email.toLowerCase() !== state.email.toLowerCase())];
 }
 
-async function googleProfile(state: GoogleEmulatorState, email: string, issuer: string) {
+async function googleProfile(state: GoogleEmulatorState, email: string, origin: string) {
   const account = googleAccounts(state).find((a) => a.email.toLowerCase() === email.toLowerCase()) ?? { email, name: state.name };
   const [givenName = "", ...family] = account.name.split(" ");
   const digits = BigInt(`0x${Hex.encode(sha256(account.email.toLowerCase())).slice(0, 16)}`).toString().padStart(20, "0");
   const sub = `1${digits.slice(0, 20)}`;
-  return { sub, email: account.email, name: account.name, givenName, familyName: family.join(" "), picture: `${issuer}/a/${sub}=s96-c` };
+  return { sub, email: account.email, name: account.name, givenName, familyName: family.join(" "), picture: `${origin}/a/${sub}=s96-c`, ...(account.hd ? { hd: account.hd } : {}) };
 }
 
-async function basicClientId(header: string | undefined): Promise<string | undefined> {
+async function basicCredentials(header: string | undefined): Promise<readonly [string | undefined, string | undefined]> {
   const encoded = /^Basic\s+(\S+)$/i.exec(header ?? "")?.[1];
-  const id = encoded ? decodeBase64Text(encoded).split(":")[0] : undefined;
-  return id ? decodeURIComponent(id) : undefined;
+  const [id = "", ...secret] = encoded ? decodeBase64Text(encoded).split(":") : [];
+  return id ? [decodeURIComponent(id), secret.length ? decodeURIComponent(secret.join(":")) : undefined] : [undefined, undefined];
+}
+
+function oauthClient(state: GoogleEmulatorState, clientId: string): GoogleOAuthClient | undefined {
+  return ownGet(state.clients, clientId) ?? (/^[\w.-]+\.apps\.googleusercontent\.com$/.test(clientId) ? { clientId } : undefined);
+}
+
+function redirectProblem(client: GoogleOAuthClient, uri: string): string | undefined {
+  if (client.redirectUris?.length) return client.redirectUris.includes(uri) ? undefined : "redirect_uri_mismatch";
+  const url = URL.canParse(uri) ? new URL(uri) : undefined;
+  if (!url || url.hash) return "invalid_request";
+  const host = url.hostname.replace(/^\[|\]$/g, "");
+  const loopback = host === "127.0.0.1" || host === "::1" || host === "localhost" || host.endsWith(".localhost");
+  if (url.protocol === "http:") return loopback ? undefined : "invalid_request";
+  if (url.protocol === "https:") return loopback || (/^(?:[a-z0-9-]+\.)+[a-z][a-z0-9-]*$/i.test(host) && !/\.(?:invalid|local)$/i.test(host)) ? undefined : "invalid_request";
+  return /^[a-z][a-z0-9+-]*(?:\.[a-z0-9+-]+)+:$/i.test(url.protocol) ? undefined : "invalid_request";
+}
+
+function grantedScopes(scope: string): ReadonlySet<string> {
+  return new Set(scope.split(/\s+/).map((entry) => entry.replace(/^https:\/\/www\.googleapis\.com\/auth\/userinfo\.(email|profile)$/, "$1")));
+}
+
+function verifiedIdToken(token: string): Record<string, unknown> | undefined {
+  const [header = "", payload = "", signature = ""] = token.split(".");
+  if (!verifyRsaSha256(utf8.encode(`${header}.${payload}`), googleSigningKey().publicKey, decodeBase64(signature, "base64url"))) return undefined;
+  const claims = asRecord(parseJson(utf8Text.decode(decodeBase64(payload, "base64url"))));
+  return claims && typeof claims.exp === "number" && claims.exp * 1000 > Date.now() ? claims : undefined;
+}
+
+async function tokenInfo(req: ParsedRequest, state: GoogleEmulatorState): Promise<Record<string, string> | undefined> {
+  const params = { ...req.query, ...readFormOrJson(req.body, req.rawBody) };
+  if (params.id_token) {
+    const claims = verifiedIdToken(params.id_token);
+    return claims && { ...Object.fromEntries(Object.entries(claims).map(([key, value]) => [key, String(value)])), alg: "RS256", kid: googleSigningKey().jwk.kid ?? "", typ: "JWT" };
+  }
+  const token = params.access_token ?? bearerToken(req.headers);
+  const record = token ? ownGet(state.tokens, token) : undefined;
+  const expiresIn = record?.expiresAt === undefined ? 3599 : Math.floor((record.expiresAt - Date.now()) / 1000);
+  if (!record || record.revoked || expiresIn <= 0) return undefined;
+  const profile = await googleProfile(state, record.email, originOf(req));
+  return {
+    ...(record.clientId ? { azp: record.clientId, aud: record.clientId } : {}),
+    sub: profile.sub,
+    scope: record.scope,
+    exp: String(Math.floor(Date.now() / 1000) + expiresIn),
+    expires_in: String(expiresIn),
+    ...(grantedScopes(record.scope).has("email") ? { email: profile.email, email_verified: "true" } : {}),
+    access_type: "offline",
+  };
 }
 
 async function sendTokens(req: ParsedRequest, res: ServerResponse, state: GoogleEmulatorState, grant: GoogleGrant, refreshToken?: string): Promise<void> {
   const accessToken = randomToken("ya29.emu", 16);
-  state.tokens[accessToken] = { email: grant.email, scope: grant.scope, revoked: false };
-  const scopes = new Set(grant.scope.split(/\s+/));
-  const profile = await googleProfile(state, grant.email, issuerOf(req));
   const iat = Math.floor(Date.now() / 1000);
+  state.tokens[accessToken] = { email: grant.email, scope: grant.scope, revoked: false, clientId: grant.clientId, expiresAt: (iat + 3600) * 1000, ...(grant.grant ? { grant: grant.grant } : {}) };
+  const scopes = grantedScopes(grant.scope);
+  const profile = await googleProfile(state, grant.email, originOf(req));
   const idToken = scopes.has("openid")
     ? signJwt({
-        iss: issuerOf(req),
+        iss: ISSUER,
         azp: grant.clientId,
         aud: grant.clientId,
         sub: profile.sub,
+        ...(profile.hd ? { hd: profile.hd } : {}),
         ...(scopes.has("email") ? { email: profile.email, email_verified: true } : {}),
         at_hash: Base64Url.encode(sha256(accessToken).subarray(0, 16)),
         ...(grant.nonce ? { nonce: grant.nonce } : {}),
@@ -517,7 +633,6 @@ async function sendTokens(req: ParsedRequest, res: ServerResponse, state: Google
   });
 }
 
-const LOOPBACK_REDIRECT_RE = /^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(:[0-9]{1,5})?\//;
 const AUTHORIZE_PATH = "/o/oauth2/v2/auth";
 
 function accountChooser(params: Readonly<Record<string, string>>, state: GoogleEmulatorState, selected: string | undefined): string {
@@ -528,14 +643,31 @@ function accountChooser(params: Readonly<Record<string, string>>, state: GoogleE
   const accounts = googleAccounts(state)
     .map((a, i) => `<label><input type="radio" name="login_hint" value="${escapeHtml(a.email)}"${(selected ? a.email.toLowerCase() === selected.toLowerCase() : i === 0) ? " checked" : ""}> ${escapeHtml(a.name)} &lt;${escapeHtml(a.email)}&gt;</label>`)
     .join("<br>");
-  return `<!doctype html><html lang="en"><meta charset="utf-8"><title>Choose an account</title><form method="post" action="${AUTHORIZE_PATH}"><h1>Choose an account</h1>${hidden}<fieldset><legend>Account</legend>${accounts}</fieldset><p>${escapeHtml(params.client_id ?? "This app")} wants access to: ${escapeHtml(params.scope ?? "openid email profile")}</p><button name="decision" value="deny">Deny</button> <button name="decision" value="allow">Allow</button></form></html>`;
+  return `<!doctype html><html lang="en"><meta charset="utf-8"><title>Choose an account</title><form method="post" action="${AUTHORIZE_PATH}"><h1>Choose an account</h1>${hidden}<fieldset><legend>Account</legend>${accounts}</fieldset><p>${escapeHtml(params.client_id ?? "This app")} wants access to: ${escapeHtml(params.scope ?? "")}</p><button name="decision" value="deny">Deny</button> <button name="decision" value="allow">Allow</button></form></html>`;
 }
 
 function handleAuthorize(req: ParsedRequest, res: ServerResponse, state: GoogleEmulatorState): void {
   const params = readFormOrJson(req.params, "");
   const redirectUri = params.redirect_uri;
-  if (redirectUri && !LOOPBACK_REDIRECT_RE.test(redirectUri)) {
-    sendJson(res, 400, { error: "Loopback callback required" });
+  if (!params.client_id) {
+    sendJson(res, 400, { error: "invalid_request", error_description: "Missing required parameter: client_id" });
+    return;
+  }
+  const client = oauthClient(state, params.client_id);
+  if (!client) {
+    sendJson(res, 401, { error: "invalid_client", error_description: "The OAuth client was not found." });
+    return;
+  }
+  const problem = redirectUri ? redirectProblem(client, redirectUri) : "invalid_request";
+  if (problem || !redirectUri) {
+    sendJson(res, 400, { error: problem, error_description: redirectUri ? `Invalid parameter value for redirect_uri: ${redirectUri}` : "Missing required parameter: redirect_uri" });
+    return;
+  }
+  const scope = params.scope?.trim();
+  const responseType = params.response_type;
+  if (!responseType || responseType !== "code" || !scope) {
+    const [error, description] = !responseType ? ["invalid_request", "Required parameter is missing: response_type"] : responseType !== "code" ? ["unsupported_response_type", `Invalid response_type: ${responseType}`] : ["invalid_request", "Missing required parameter: scope"];
+    sendJson(res, 400, { error, error_description: description });
     return;
   }
   const hint = params.login_hint?.trim();
@@ -553,65 +685,81 @@ function handleAuthorize(req: ParsedRequest, res: ServerResponse, state: GoogleE
     const code = randomToken("g_code", 12);
     state.authCodes[code] = {
       email: account.email,
-      scope: params.scope ?? "openid email profile",
-      clientId: params.client_id ?? "",
+      scope,
+      clientId: client.clientId,
       ...(params.nonce ? { nonce: params.nonce } : {}),
-      ...(redirectUri ? { redirectUri } : {}),
+      redirectUri,
       ...(params.code_challenge ? { codeChallenge: params.code_challenge } : {}),
       ...(params.code_challenge_method ? { codeChallengeMethod: params.code_challenge_method } : {}),
     };
     outcome.code = code;
   }
   if (params.state) outcome.state = params.state;
-  if (redirectUri) {
-    const target = new URL(redirectUri);
-    for (const [key, value] of Object.entries(outcome)) target.searchParams.set(key, value);
-    sendRedirect(res, target.toString());
-    return;
-  }
-  sendHtml(res, 200, `<!doctype html><html lang="en"><meta charset="utf-8"><title>Google OAuth</title><h1>Google OAuth</h1><p><code>${escapeHtml(new URLSearchParams(outcome).toString())}</code></p></html>`);
+  const target = new URL(redirectUri);
+  for (const [key, value] of Object.entries(outcome)) target.searchParams.set(key, value);
+  sendRedirect(res, target.toString());
 }
 
 async function handleToken(req: ParsedRequest, res: ServerResponse, state: GoogleEmulatorState): Promise<void> {
   const params = readFormOrJson(req.body, req.rawBody);
-  const clientId = params.client_id ?? (await basicClientId(req.headers.authorization)) ?? "";
-  const grantType = params.grant_type ?? "authorization_code";
+  const fail = (status: number, error: string, description: string) => sendJson(res, status, { error, error_description: description });
+  const grantType = params.grant_type ?? "";
+  if (grantType !== "authorization_code" && grantType !== "refresh_token") return fail(400, "unsupported_grant_type", `Invalid grant_type: ${grantType}`);
+  const [basicId, basicSecret] = await basicCredentials(req.headers.authorization);
+  const clientId = params.client_id ?? basicId ?? "";
+  if (!clientId) return fail(400, "invalid_request", "Could not determine client ID from request.");
+  const client = oauthClient(state, clientId);
+  if (!client) return fail(401, "invalid_client", "The OAuth client was not found.");
+  const secret = params.client_secret ?? basicSecret;
+  if (client.clientSecret && !secret) return fail(400, "invalid_request", "client_secret is missing.");
+  if (secret && secret !== client.clientSecret && (client.clientSecret || !isMarker("google", "POST", "/token", "client_secret", secret))) {
+    return fail(401, "invalid_client", "Unauthorized");
+  }
   if (grantType === "refresh_token") {
+    if (!params.refresh_token) return fail(400, "invalid_request", "Missing required parameter: refresh_token");
     const grant = ownGet(state.refreshTokens, params.refresh_token);
-    if (!grant) {
-      sendJson(res, 400, { error: "invalid_grant", error_description: "Token has been expired or revoked." });
-      return;
-    }
-    await sendTokens(req, res, state, { email: grant.email, scope: grant.scope, clientId: grant.clientId });
+    if (!grant) return fail(400, "invalid_grant", "Token has been expired or revoked.");
+    if (grant.clientId && grant.clientId !== clientId) return fail(400, "unauthorized_client", "Unauthorized");
+    await sendTokens(req, res, state, { email: grant.email, scope: grant.scope, clientId, ...(grant.grant ? { grant: grant.grant } : {}) });
     return;
   }
   const code = params.code ?? "";
-  const codeEntry = grantType === "authorization_code" && code ? ownGet(state.authCodes, code) : undefined;
-  if (grantType === "authorization_code" && code) {
-    if (!codeEntry) {
-      sendJson(res, 400, { error: "invalid_grant", error_description: "Unknown authorization code" });
-      return;
-    }
-    if (codeEntry.codeChallenge) {
-      const verifier = params.code_verifier ?? "";
-      const method = (codeEntry.codeChallengeMethod ?? "S256").toUpperCase();
-      const ok = method === "S256" ? verifyPkceS256(verifier, codeEntry.codeChallenge) : verifier === codeEntry.codeChallenge;
-      if (!ok) {
-        sendJson(res, 400, { error: "invalid_grant", error_description: "PKCE code_verifier mismatch" });
-        return;
-      }
-    }
-    delete state.authCodes[code];
+  if (!code) return fail(400, "invalid_request", "Missing required parameter: code");
+  const codeEntry = ownGet(state.authCodes, code);
+  if (!codeEntry) return fail(400, "invalid_grant", "Malformed auth code.");
+  if (codeEntry.clientId !== clientId) return fail(400, "invalid_grant", "Bad Request");
+  if (!params.redirect_uri) return fail(400, "invalid_request", "Missing parameter: redirect_uri");
+  if (params.redirect_uri !== codeEntry.redirectUri) return fail(400, "redirect_uri_mismatch", "Bad Request");
+  if (codeEntry.codeChallenge) {
+    const verifier = params.code_verifier ?? "";
+    const method = (codeEntry.codeChallengeMethod ?? "S256").toUpperCase();
+    const ok = method === "S256" ? verifyPkceS256(verifier, codeEntry.codeChallenge) : verifier === codeEntry.codeChallenge;
+    if (!ok) return fail(400, "invalid_grant", "PKCE code_verifier mismatch");
   }
+  delete state.authCodes[code];
   const grant: GoogleGrant = {
-    email: codeEntry?.email ?? state.email,
-    scope: codeEntry?.scope ?? "openid email profile gmail calendar drive contacts meet",
-    clientId: codeEntry?.clientId || clientId,
-    ...(codeEntry?.nonce ? { nonce: codeEntry.nonce } : {}),
+    email: codeEntry.email,
+    scope: codeEntry.scope,
+    clientId,
+    grant: randomToken("grant", 8),
+    ...(codeEntry.nonce ? { nonce: codeEntry.nonce } : {}),
   };
   const refreshToken = randomToken("1//emu", 16);
-  state.refreshTokens[refreshToken] = { email: grant.email, scope: grant.scope, clientId: grant.clientId };
+  state.refreshTokens[refreshToken] = { email: grant.email, scope: grant.scope, clientId, ...(grant.grant ? { grant: grant.grant } : {}) };
   await sendTokens(req, res, state, grant, refreshToken);
+}
+
+function revokeGrant(state: GoogleEmulatorState, token: string): boolean {
+  const access = ownGet(state.tokens, token);
+  const refresh = ownGet(state.refreshTokens, token);
+  if ((!access || access.revoked) && !refresh) return false;
+  const grant = access?.grant ?? refresh?.grant;
+  if (access) state.tokens[token] = { ...access, revoked: true };
+  delete state.refreshTokens[token];
+  if (grant === undefined) return true;
+  for (const [key, record] of Object.entries(state.tokens)) if (record.grant === grant) state.tokens[key] = { ...record, revoked: true };
+  for (const [key, record] of Object.entries(state.refreshTokens)) if (record.grant === grant) delete state.refreshTokens[key];
+  return true;
 }
 
 async function handleOAuthRoutes(req: ParsedRequest, res: ServerResponse, state: GoogleEmulatorState): Promise<boolean> {
@@ -627,29 +775,26 @@ async function handleOAuthRoutes(req: ParsedRequest, res: ServerResponse, state:
 
   if (req.method === "POST" && req.pathname === "/revoke") {
     const params = readFormOrJson(req.body, req.rawBody);
-    const token = params.token ?? req.query.token ?? "";
-    const entry = ownGet(state.tokens, token);
-    if (entry) state.tokens[token] = { ...entry, revoked: true };
-    if (ownGet(state.refreshTokens, token)) delete state.refreshTokens[token];
-    sendJson(res, 200, { revoked: true });
+    if (revokeGrant(state, params.token ?? req.query.token ?? "")) sendJson(res, 200, {});
+    else sendJson(res, 400, { error: "invalid_token", error_description: "Token expired or revoked" });
     return true;
   }
 
   if (req.method === "GET" && req.pathname === "/.well-known/openid-configuration") {
-    const issuer = issuerOf(req);
+    const origin = originOf(req);
     sendJson(res, 200, {
-      issuer,
-      authorization_endpoint: `${issuer}${AUTHORIZE_PATH}`,
-      token_endpoint: `${issuer}/token`,
-      userinfo_endpoint: `${issuer}/v1/userinfo`,
-      revocation_endpoint: `${issuer}/revoke`,
-      jwks_uri: `${issuer}/oauth2/v3/certs`,
+      issuer: ISSUER,
+      authorization_endpoint: `${origin}${AUTHORIZE_PATH}`,
+      token_endpoint: `${origin}/token`,
+      userinfo_endpoint: `${origin}/v1/userinfo`,
+      revocation_endpoint: `${origin}/revoke`,
+      jwks_uri: `${origin}/oauth2/v3/certs`,
       response_types_supported: ["code"],
       subject_types_supported: ["public"],
       id_token_signing_alg_values_supported: ["RS256"],
       scopes_supported: ["openid", "email", "profile"],
       token_endpoint_auth_methods_supported: ["client_secret_post", "client_secret_basic"],
-      claims_supported: ["aud", "email", "email_verified", "exp", "family_name", "given_name", "iat", "iss", "name", "picture", "sub"],
+      claims_supported: ["aud", "email", "email_verified", "exp", "family_name", "given_name", "hd", "iat", "iss", "name", "picture", "sub"],
       code_challenge_methods_supported: ["plain", "S256"],
       grant_types_supported: ["authorization_code", "refresh_token"],
     });
@@ -658,8 +803,8 @@ async function handleOAuthRoutes(req: ParsedRequest, res: ServerResponse, state:
 
   const avatar = req.method === "GET" ? /^\/a\/(\d{21})(?:=[\w-]+)?$/.exec(req.pathname)?.[1] : undefined;
   if (avatar) {
-    const issuer = issuerOf(req);
-    const profiles = await Promise.all(googleAccounts(state).map((a) => googleProfile(state, a.email, issuer)));
+    const origin = originOf(req);
+    const profiles = await Promise.all(googleAccounts(state).map((a) => googleProfile(state, a.email, origin)));
     const known = profiles.some((profile) => profile.sub === avatar);
     if (!known) {
       sendJson(res, 404, NOT_FOUND);
@@ -672,16 +817,26 @@ async function handleOAuthRoutes(req: ParsedRequest, res: ServerResponse, state:
     return true;
   }
 
-  if (req.method === "GET" && req.pathname === "/oauth2/v3/certs") {
-    sendJson(res, 200, { keys: [googleSigningKey().jwk] });
+  if (req.method === "GET" && (req.pathname === "/oauth2/v3/certs" || req.pathname === "/oauth2/v1/certs")) {
+    const { jwk, pem } = googleSigningKey();
+    const body = JSON.stringify(req.pathname === "/oauth2/v1/certs" ? { [jwk.kid ?? ""]: pem } : { keys: [jwk] });
+    res.writeHead(200, { "content-type": "application/json; charset=utf-8", "cache-control": "public, max-age=21600, must-revalidate, no-transform" });
+    res.end(body);
+    return true;
+  }
+
+  if ((req.method === "GET" || req.method === "POST") && (req.pathname === "/tokeninfo" || req.pathname === "/oauth2/v3/tokeninfo")) {
+    const info = await tokenInfo(req, state);
+    if (info) sendJson(res, 200, info);
+    else sendJson(res, 400, { error: "invalid_token", error_description: "Invalid Value" });
     return true;
   }
 
   if (req.method === "GET" && req.pathname === "/oauth2/v2/userinfo") {
     const record = requireGoogleBearer(req, res, state);
     if (!record) return true;
-    const profile = await googleProfile(state, record.email, issuerOf(req));
-    sendJson(res, 200, { id: profile.sub, email: profile.email, verified_email: true, name: profile.name, given_name: profile.givenName, family_name: profile.familyName, picture: profile.picture });
+    const profile = await googleProfile(state, record.email, originOf(req));
+    sendJson(res, 200, { id: profile.sub, email: profile.email, verified_email: true, name: profile.name, given_name: profile.givenName, family_name: profile.familyName, picture: profile.picture, ...(profile.hd ? { hd: profile.hd } : {}) });
     return true;
   }
 
@@ -692,8 +847,8 @@ async function handleOAuthRoutes(req: ParsedRequest, res: ServerResponse, state:
       sendJson(res, 401, { error: "invalid_token" });
       return true;
     }
-    const profile = await googleProfile(state, record?.email ?? state.email, issuerOf(req));
-    sendJson(res, 200, { sub: profile.sub, name: profile.name, given_name: profile.givenName, family_name: profile.familyName, picture: profile.picture, email: profile.email, email_verified: true });
+    const profile = await googleProfile(state, record?.email ?? state.email, originOf(req));
+    sendJson(res, 200, { sub: profile.sub, name: profile.name, given_name: profile.givenName, family_name: profile.familyName, picture: profile.picture, email: profile.email, email_verified: true, ...(profile.hd ? { hd: profile.hd } : {}) });
     return true;
   }
 
@@ -764,7 +919,7 @@ async function handleGmailHistory(req: ParsedRequest, res: ServerResponse, state
   }
   const maxResults = asNumber(req.query.maxResults) ?? 100;
   const page = paginateSlice(filtered, req.query.pageToken, maxResults);
-  sendJson(res, 200, {
+  sendSelected(res, {
     historyId: String(state.historyId),
     ...(page.items.length > 0 ? { history: page.items } : {}),
     ...(page.hasMore ? { nextPageToken: page.nextCursor } : {}),
@@ -797,7 +952,7 @@ async function handleGmailMessageMutation(req: ParsedRequest, res: ServerRespons
     if (idx === undefined) return true;
     const body = asRecord(req.body);
     const updated = updateMessageLabels(state, idx, asStringArray(body?.addLabelIds) ?? [], asStringArray(body?.removeLabelIds) ?? []);
-    sendJson(res, 200, formatGmailMessage(updated, "full"));
+    sendSelected(res, formatGmailMessage(updated, "full"));
     return true;
   }
 
@@ -810,7 +965,7 @@ async function handleGmailMessageMutation(req: ParsedRequest, res: ServerRespons
       action === "trash"
         ? updateMessageLabels(state, idx, ["TRASH"], ["INBOX"])
         : updateMessageLabels(state, idx, ["INBOX"], ["TRASH"]);
-    sendJson(res, 200, formatGmailMessage(updated, "full"));
+    sendSelected(res, formatGmailMessage(updated, "full"));
     return true;
   }
 
@@ -824,7 +979,7 @@ async function handleGmailMessageMutation(req: ParsedRequest, res: ServerRespons
       sendJson(res, 404, { error: { code: 404, message: "Attachment not found" } });
       return true;
     }
-    sendJson(res, 200, { attachmentId: att.attachmentId, size: att.size, data: att.dataBase64Url });
+    sendSelected(res, { attachmentId: att.attachmentId, size: att.size, data: att.dataBase64Url });
     return true;
   }
 
@@ -835,7 +990,7 @@ async function handleGmailMessageMutation(req: ParsedRequest, res: ServerRespons
     if (req.method === "GET") {
       const format = parseFormatParam(req.query.format);
       const metadataHeaders = req.url.searchParams.getAll("metadataHeaders");
-      sendJson(res, 200, formatGmailMessage(state.messages[idx], format, metadataHeaders));
+      sendSelected(res, formatGmailMessage(state.messages[idx], format, metadataHeaders));
       return true;
     }
     if (req.method === "DELETE") {
@@ -854,10 +1009,11 @@ async function handleGmailMessageMutation(req: ParsedRequest, res: ServerRespons
 async function handleGmailRoutes(req: ParsedRequest, res: ServerResponse, state: GoogleEmulatorState): Promise<boolean> {
   if (!req.pathname.startsWith("/gmail/v1/users/me")) return false;
   if (!requireGoogleBearer(req, res, state)) return true;
+  if (!selectFields(req, res, "gmail", req.pathname.slice("/gmail/v1/users/me".length))) return true;
 
   if (req.method === "GET" && req.pathname === "/gmail/v1/users/me/profile") {
     const threads = new Set(state.messages.map((m) => m.threadId));
-    sendJson(res, 200, {
+    sendSelected(res, {
       emailAddress: state.email,
       messagesTotal: state.messages.length,
       threadsTotal: threads.size,
@@ -872,14 +1028,14 @@ async function handleGmailRoutes(req: ParsedRequest, res: ServerResponse, state:
   }
 
   if (req.method === "GET" && req.pathname === "/gmail/v1/users/me/labels") {
-    sendJson(res, 200, { labels: SYSTEM_LABELS.map((id) => buildLabelStats(state, id)) });
+    sendSelected(res, { labels: SYSTEM_LABELS.map((id) => buildLabelStats(state, id)) });
     return true;
   }
 
   const labelMatch = /^\/gmail\/v1\/users\/me\/labels\/([^/]+)$/.exec(req.pathname);
   if (req.method === "GET" && labelMatch) {
     const labelId = decodeURIComponent(labelMatch[1] ?? "").toUpperCase();
-    sendJson(res, 200, buildLabelStats(state, labelId));
+    sendSelected(res, buildLabelStats(state, labelId));
     return true;
   }
 
@@ -896,7 +1052,7 @@ async function handleGmailRoutes(req: ParsedRequest, res: ServerResponse, state:
     const format = parseFormatParam(req.query.format);
     const metadataHeaders = req.url.searchParams.getAll("metadataHeaders");
     const maxHist = msgs.reduce((max, m) => (BigInt(m.historyId) > max ? BigInt(m.historyId) : max), 1n);
-    sendJson(res, 200, {
+    sendSelected(res, {
       id: threadId,
       historyId: String(maxHist),
       messages: msgs.map((m) => formatGmailMessage(m, format, metadataHeaders)),
@@ -915,10 +1071,10 @@ async function handleGmailRoutes(req: ParsedRequest, res: ServerResponse, state:
       const includeSpamTrash = asBoolean(req.query.includeSpamTrash) ?? false;
       const maxResults = asNumber(req.query.maxResults) ?? 100;
       const visible = state.messages
-        .filter((m) => matchesGmailQuery(m, q, labelFilter, includeSpamTrash))
+        .filter((m) => matchesGmailQuery(m, q, labelFilter, includeSpamTrash, gmailNow(state)))
         .sort((a, b) => Number(b.internalDate) - Number(a.internalDate));
       const page = paginateSlice(visible, req.query.pageToken, maxResults);
-      sendJson(res, 200, {
+      sendSelected(res, {
         messages: page.items.map((m) => ({ id: m.id, threadId: m.threadId })),
         resultSizeEstimate: visible.length,
         ...(page.hasMore ? { nextPageToken: page.nextCursor } : {}),
@@ -928,7 +1084,7 @@ async function handleGmailRoutes(req: ParsedRequest, res: ServerResponse, state:
     if (req.method === "POST") {
       const body = asRecord(req.body) ?? {};
       const created = insertEmailIntoState(state, body, ["INBOX", "UNREAD"]);
-      sendJson(res, 200, formatGmailMessage(created, "full"));
+      sendSelected(res, formatGmailMessage(created, "full"));
       return true;
     }
   }
@@ -936,7 +1092,7 @@ async function handleGmailRoutes(req: ParsedRequest, res: ServerResponse, state:
   if (req.method === "POST" && req.pathname === "/gmail/v1/users/me/messages/send") {
     const body = asRecord(req.body) ?? {};
     const created = insertEmailIntoState(state, { ...body, from: asString(body.from) ?? state.email }, ["SENT"]);
-    sendJson(res, 200, formatGmailMessage(created, "full"));
+    sendSelected(res, formatGmailMessage(created, "full"));
     return true;
   }
 
@@ -965,7 +1121,7 @@ async function handleGmailDraftsRoutes(req: ParsedRequest, res: ServerResponse, 
     if (req.method === "GET") {
       const maxResults = asNumber(req.query.maxResults) ?? 100;
       const page = paginateSlice(state.drafts, req.query.pageToken, maxResults);
-      sendJson(res, 200, {
+      sendSelected(res, {
         drafts: page.items.map((d) => {
           const msg = state.messages.find((m) => m.id === d.messageId);
           return { id: d.id, message: { id: d.messageId, threadId: msg?.threadId ?? d.messageId } };
@@ -987,18 +1143,18 @@ async function handleGmailDraftsRoutes(req: ParsedRequest, res: ServerResponse, 
           if (oldIdx >= 0) state.messages.splice(oldIdx, 1);
           const draft: GoogleDraftRecord = { id: requestedId, messageId: created.id };
           state.drafts[existingIdx] = draft;
-          sendJson(res, 200, { id: draft.id, message: formatGmailMessage(created, "full") });
+          sendSelected(res, { id: draft.id, message: formatGmailMessage(created, "full") });
           return true;
         }
         const draft: GoogleDraftRecord = { id: requestedId, messageId: created.id };
         state.drafts.push(draft);
-        sendJson(res, 200, { id: draft.id, message: formatGmailMessage(created, "full") });
+        sendSelected(res, { id: draft.id, message: formatGmailMessage(created, "full") });
         return true;
       }
       state.seq += 1;
       const draft: GoogleDraftRecord = { id: `r-${String(state.seq)}`, messageId: created.id };
       state.drafts.push(draft);
-      sendJson(res, 200, { id: draft.id, message: formatGmailMessage(created, "full") });
+      sendSelected(res, { id: draft.id, message: formatGmailMessage(created, "full") });
       return true;
     }
   }
@@ -1019,7 +1175,7 @@ async function handleGmailDraftsRoutes(req: ParsedRequest, res: ServerResponse, 
         return true;
       }
       const format = parseFormatParam(req.query.format);
-      sendJson(res, 200, { id: draft.id, message: formatGmailMessage(msg, format) });
+      sendSelected(res, { id: draft.id, message: formatGmailMessage(msg, format) });
       return true;
     }
     if (req.method === "PUT") {
@@ -1027,7 +1183,7 @@ async function handleGmailDraftsRoutes(req: ParsedRequest, res: ServerResponse, 
       if (oldIdx >= 0) state.messages.splice(oldIdx, 1);
       const updated = insertDraftMessage(state, req.body);
       state.drafts[draftIdx] = { id: draft.id, messageId: updated.id };
-      sendJson(res, 200, { id: draft.id, message: formatGmailMessage(updated, "full") });
+      sendSelected(res, { id: draft.id, message: formatGmailMessage(updated, "full") });
       return true;
     }
     if (req.method === "DELETE") {
@@ -1078,9 +1234,92 @@ function parseAttendees(raw: unknown): GoogleCalendarAttendee[] | undefined {
   return out;
 }
 
+async function handleCalendarListRoutes(req: ParsedRequest, res: ServerResponse, state: GoogleEmulatorState): Promise<boolean> {
+  const failure = (code: number, reason: string, message: string) => {
+    sendJson(res, code, calendarError(code, reason, message));
+    return true;
+  };
+  const save = (entry: Omit<GoogleCalendarEntry, "seq">) => {
+    state.calendarSeq += 1;
+    const saved = { ...entry, seq: state.calendarSeq };
+    const index = state.calendars.findIndex((item) => item.id === entry.id);
+    state.calendars[index < 0 ? state.calendars.length : index] = saved;
+    return saved;
+  };
+  const list = "/calendar/v3/users/me/calendarList";
+  if (req.pathname === list && req.method === "GET") {
+    const { minAccessRole, syncToken } = req.query;
+    if (minAccessRole !== undefined && !calendarAccessRoles.includes(minAccessRole)) return failure(400, "invalid", "Invalid value for: minAccessRole");
+    if (syncToken !== undefined && minAccessRole !== undefined) return failure(400, "invalid", "Invalid combination of parameters: syncToken and minAccessRole.");
+    const since = syncToken === undefined ? undefined : calendarSyncPoint(state, syncToken);
+    if (syncToken !== undefined && since === undefined) return failure(410, "fullSyncRequired", "Sync token is no longer valid, a full sync is required.");
+    const rank = calendarAccessRoles.indexOf(minAccessRole ?? "freeBusyReader");
+    const entries = [primaryCalendar(state), ...state.calendars].filter((entry) => since !== undefined ? entry.seq > since
+      : calendarAccessRoles.indexOf(entry.accessRole) >= rank && (req.query.showHidden === "true" || !entry.hidden) && (req.query.showDeleted === "true" || !entry.deleted));
+    const maxResults = asNumber(req.query.maxResults) ?? 100;
+    if (!(maxResults > 0 && maxResults <= 250)) return failure(400, "invalid", "Invalid value for: maxResults");
+    const page = paginateSlice(entries, req.query.pageToken, maxResults);
+    sendSelected(res, {
+      kind: "calendar#calendarList", etag: `"${String(state.calendarSeq + 1)}"`, items: page.items.map(calendarListEntry),
+      ...(page.hasMore ? { nextPageToken: page.nextCursor } : { nextSyncToken: calendarSyncToken(state.calendarSeq) }),
+    });
+    return true;
+  }
+  if (req.pathname === list && req.method === "POST") {
+    const body = asRecord(req.body) ?? {};
+    const current = ownCalendar(state, asString(body.id) ?? "");
+    if (!current) return failure(404, "notFound", "Not Found");
+    if (current.primary) return failure(409, "duplicate", "The requested identifier already exists.");
+    const entry = parseCalendarEntry({ ...body, deleted: false, accessRole: current.accessRole, summary: current.summary }, current);
+    if (typeof entry === "string") return failure(400, "invalid", entry);
+    sendSelected(res, calendarListEntry(save(entry)));
+    return true;
+  }
+  const entryMatch = /^\/calendar\/v3\/(users\/me\/calendarList|calendars)\/([^/]+)$/.exec(req.pathname);
+  if (entryMatch) {
+    const listed = entryMatch[1] !== "calendars";
+    const entry = ownCalendar(state, decodeURIComponent(entryMatch[2] ?? ""));
+    if (!entry || (listed && entry.deleted)) return failure(404, "notFound", "Not Found");
+    if (req.method === "GET") {
+      sendSelected(res, listed ? calendarListEntry(entry) : calendarResource(entry));
+      return true;
+    }
+    if (!listed || !["PATCH", "PUT", "DELETE"].includes(req.method)) return false;
+    if (entry.primary && req.method === "DELETE") return failure(400, "invalid", "The primary calendar cannot be removed from the calendar list.");
+    if (entry.primary) return failure(403, "forbidden", "The primary calendar list entry cannot be changed.");
+    const changes = req.method === "DELETE" ? { deleted: true } : asRecord(req.body) ?? {};
+    const updated = parseCalendarEntry({ ...changes, id: entry.id, accessRole: entry.accessRole, summary: entry.summary }, entry);
+    if (typeof updated === "string") return failure(400, "invalid", updated);
+    const saved = save(updated);
+    if (req.method === "DELETE") {
+      res.writeHead(204);
+      res.end();
+    } else sendSelected(res, calendarListEntry(saved));
+    return true;
+  }
+  if (req.pathname === "/calendar/v3/calendars" && req.method === "POST") {
+    const body = asRecord(req.body) ?? {};
+    if (!asString(body.summary)) return failure(400, "required", "Missing title.");
+    const id = `c_${digest("sha256", `${state.email} ${String(state.calendarSeq)} ${String(body.summary)}`).slice(0, 26)}@group.calendar.google.com`;
+    const entry = parseCalendarEntry({ summary: body.summary, description: body.description, timeZone: body.timeZone, id, accessRole: "owner" });
+    if (typeof entry === "string") return failure(400, "invalid", entry);
+    sendSelected(res, calendarResource(save(entry)));
+    return true;
+  }
+  return false;
+}
+
+function matchesExtendedProperties(req: ParsedRequest, event: GoogleCalendarEvent): boolean {
+  return (["private", "shared"] as const).every((scope) => req.url.searchParams.getAll(`${scope}ExtendedProperty`).every((pair) => {
+    const [key = "", ...value] = pair.split("=");
+    return event.extendedProperties?.[scope]?.[key] === value.join("=");
+  }));
+}
+
 async function handleCalendarRoutes(req: ParsedRequest, res: ServerResponse, state: GoogleEmulatorState): Promise<boolean> {
   if (!req.pathname.startsWith("/calendar/v3/")) return false;
   if (!requireGoogleBearer(req, res, state)) return true;
+  if (!selectFields(req, res, "calendar", req.pathname.slice("/calendar/v3".length))) return true;
   const notFound = () => {
     sendJson(res, 404, calendarError(404, "notFound", "Not Found"));
     return true;
@@ -1089,24 +1328,17 @@ async function handleCalendarRoutes(req: ParsedRequest, res: ServerResponse, sta
     sendJson(res, 400, calendarError(400, reason, message));
     return true;
   };
-
-  if (req.method === "GET" && req.pathname === "/calendar/v3/users/me/calendarList") {
-    if (req.query.minAccessRole !== undefined && !calendarAccessRoles.includes(req.query.minAccessRole)) return invalid("Invalid value for: minAccessRole");
-    const page = paginateSlice([calendarListEntry(state)], req.query.pageToken, asNumber(req.query.maxResults) ?? 100);
-    sendJson(res, 200, { kind: "calendar#calendarList", etag: '"1"', items: page.items, ...(page.hasMore ? { nextPageToken: page.nextCursor } : {}) });
+  const readOnly = () => {
+    sendJson(res, 403, calendarError(403, "requiredAccessLevel", "You need to have writer access to this calendar."));
     return true;
-  }
-  const entryMatch = /^\/calendar\/v3\/(users\/me\/calendarList|calendars)\/([^/]+)$/.exec(req.pathname);
-  if (req.method === "GET" && entryMatch) {
-    if (!ownCalendar(state, decodeURIComponent(entryMatch[2] ?? ""))) return notFound();
-    sendJson(res, 200, entryMatch[1] === "calendars" ? calendarResource(state) : calendarListEntry(state));
-    return true;
-  }
+  };
+  if (await handleCalendarListRoutes(req, res, state)) return true;
 
   const listMatch = /^\/calendar\/v3\/calendars\/([^/]+)\/events$/.exec(req.pathname);
   if (listMatch) {
-    const calendarId = ownCalendar(state, decodeURIComponent(listMatch[1] ?? ""));
-    if (!calendarId) return notFound();
+    const calendar = ownCalendar(state, decodeURIComponent(listMatch[1] ?? ""));
+    if (!calendar) return notFound();
+    const calendarId = calendarKey(calendar);
     if (req.method === "GET") {
       const until = req.query.timeMax ? Date.parse(req.query.timeMax) : Infinity;
       const since = req.query.timeMin ? Date.parse(req.query.timeMin) : -Infinity;
@@ -1116,21 +1348,26 @@ async function handleCalendarRoutes(req: ParsedRequest, res: ServerResponse, sta
       if (updatedMin !== undefined && !Number.isFinite(updatedMin)) return invalid("Invalid value for: updatedMin");
       const items = calendarItems(state, calendarId, req.query.singleEvents === "true", until, req.query.showDeleted === "true" || updatedMin !== undefined, req.query.timeZone)
         .filter((event) => eventOverlapsWindow(event, req.query.timeMin, req.query.timeMax, req.query.timeZone))
-        .filter((event) => updatedMin === undefined || Date.parse(event.updated) >= updatedMin);
+        .filter((event) => updatedMin === undefined || Date.parse(event.updated) >= updatedMin)
+        .filter((event) => matchesExtendedProperties(req, event));
       if (req.query.orderBy === "startTime") {
         const at = (event: GoogleCalendarEvent) => Date.parse(event.start.dateTime ?? event.start.date ?? "");
         items.sort((a, b) => at(a) - at(b) || a.id.localeCompare(b.id));
       }
       const maxResults = asNumber(req.query.maxResults) ?? 250;
       const page = paginateSlice(items, req.query.pageToken, maxResults);
-      sendJson(res, 200, {
-        ...eventsEnvelope(state),
-        items: page.items.map((event) => wireEvent(event, state.email)),
+      const view = (event: GoogleCalendarEvent) => calendar.accessRole === "freeBusyReader"
+        ? { kind: "calendar#event", etag: event.etag, id: event.id, status: event.status, start: event.start, end: event.end }
+        : wireEvent(event, state.email);
+      sendSelected(res, {
+        ...eventsEnvelope(calendar),
+        items: page.items.map(view),
         ...(page.hasMore ? { nextPageToken: page.nextCursor } : {}),
       });
       return true;
     }
     if (req.method === "POST") {
+      if (!canWrite(calendar)) return readOnly();
       const body = asRecord(req.body);
       state.seq += 1;
       const id = asString(body?.id)?.trim() || `evt-${String(state.seq)}`;
@@ -1156,7 +1393,7 @@ async function handleCalendarRoutes(req: ParsedRequest, res: ServerResponse, sta
         eventType: "default",
         start: parseEventTime(body?.start, { dateTime: "2026-12-11T15:00:00Z", timeZone: "UTC" }),
         end: parseEventTime(body?.end, { dateTime: "2026-12-11T16:00:00Z", timeZone: "UTC" }),
-        organizer: { email: state.email, displayName: state.name, self: true },
+        organizer: calendar.primary ? { email: state.email, displayName: state.name, self: true } : { email: calendar.id, displayName: calendar.summary, self: true },
         ...(attendees ? { attendees } : {}),
         ...(recurrence ? { recurrence } : {}),
         ...(asString(body?.recurringEventId) ? { recurringEventId: asString(body?.recurringEventId) } : {}),
@@ -1168,24 +1405,26 @@ async function handleCalendarRoutes(req: ParsedRequest, res: ServerResponse, sta
       };
       if (!validCalendarEvent(created)) return invalid("Invalid event time or recurrence");
       state.events.push(created);
-      sendJson(res, 200, wireEvent(created, state.email), { etag });
+      sendSelected(res, wireEvent(created, state.email), { etag });
       return true;
     }
   }
 
   const evtMatch = /^\/calendar\/v3\/calendars\/([^/]+)\/events\/([^/]+)$/.exec(req.pathname);
   if (evtMatch) {
-    const calendarId = ownCalendar(state, decodeURIComponent(evtMatch[1] ?? ""));
-    if (!calendarId) return notFound();
+    const calendar = ownCalendar(state, decodeURIComponent(evtMatch[1] ?? ""));
+    if (!calendar) return notFound();
+    const calendarId = calendarKey(calendar);
     const id = decodeURIComponent(evtMatch[2] ?? "");
     const idx = state.events.findIndex((e) => e.id === id && e.calendarId === calendarId);
     const current = idx < 0 ? resolveOccurrence(state, calendarId, id) : state.events[idx];
     if (!current) return notFound();
     if (req.method === "GET") {
-      sendJson(res, 200, wireEvent(current, state.email), { etag: current.etag });
+      sendSelected(res, wireEvent(current, state.email), { etag: current.etag });
       return true;
     }
     if (!["PATCH", "PUT", "DELETE"].includes(req.method)) return false;
+    if (!canWrite(calendar)) return readOnly();
     if (current.status === "cancelled") {
       if (req.method !== "DELETE") return notFound();
       sendJson(res, 410, calendarError(410, "deleted", "Resource has been deleted"));
@@ -1201,7 +1440,7 @@ async function handleCalendarRoutes(req: ParsedRequest, res: ServerResponse, sta
     const updatedAt = new Date().toISOString();
     if (req.method === "PATCH" || req.method === "PUT") {
       const body = asRecord(req.body);
-      const options = parseEventOptions(body, req.query.conferenceDataVersion, `${calendarId}/${id}`);
+      const options = parseEventOptions(body, req.query.conferenceDataVersion, `${calendarId}/${id}`, current);
       if (typeof options === "string") return invalid(options);
       const updated: GoogleCalendarEvent = {
         ...current,
@@ -1219,7 +1458,7 @@ async function handleCalendarRoutes(req: ParsedRequest, res: ServerResponse, sta
       };
       if (!validCalendarEvent(updated)) return invalid("Invalid event time or recurrence");
       state.events[idx < 0 ? state.events.length : idx] = updated;
-      sendJson(res, 200, wireEvent(updated, state.email), { etag });
+      sendSelected(res, wireEvent(updated, state.email), { etag });
       return true;
     }
     if (req.method === "DELETE") {
@@ -1245,6 +1484,34 @@ function handleGoogleControl(
 ): boolean {
   const state = ctx.getState();
   if (handleWorkspaceControl(req, res, state.workspace)) return true;
+  if (handleClockControl(req, res, state)) return true;
+  if (req.method === "POST" && req.pathname === "/__control/calendars") {
+    const body = asRecord(req.body) ?? {};
+    const current = state.calendars.find((entry) => entry.id === asString(body.id));
+    const entry = asString(body.id) === state.email ? "The primary calendar is fixed" : parseCalendarEntry(body, current);
+    if (typeof entry === "string") {
+      sendJson(res, 400, { ok: false, error: entry });
+      return true;
+    }
+    state.calendarSeq += 1;
+    const saved = { ...entry, seq: state.calendarSeq };
+    state.calendars = [...state.calendars.filter((item) => item.id !== saved.id), saved];
+    sendJson(res, 200, { ok: true, calendar: calendarListEntry(saved) });
+    return true;
+  }
+  if (req.method === "POST" && req.pathname === "/__control/clients") {
+    const body = asRecord(req.body) ?? {};
+    const clientId = asString(body.client_id)?.trim();
+    const clientSecret = asString(body.client_secret);
+    const redirectUris = asStringArray(body.redirect_uris);
+    if (!clientId) {
+      sendJson(res, 400, { ok: false, error: "client_id is required" });
+      return true;
+    }
+    state.clients[clientId] = { clientId, ...(clientSecret ? { clientSecret } : {}), ...(redirectUris ? { redirectUris } : {}) };
+    sendJson(res, 200, { ok: true, client_id: clientId, redirect_uris: redirectUris ?? [] });
+    return true;
+  }
   if (req.method === "POST" && req.pathname === "/__control/inject") {
     const body = asRecord(req.body);
     if (!body) {
@@ -1267,9 +1534,11 @@ function handleGoogleControl(
     const body = asRecord(req.body);
     const email = asString(body?.email)?.trim();
     const name = asString(body?.name)?.trim();
+    const hd = asString(body?.hd)?.trim();
     if (email) state.email = email;
     if (name) state.name = name;
-    sendJson(res, 200, { ok: true, email: state.email, name: state.name });
+    if (hd !== undefined) state.hd = hd || undefined;
+    sendJson(res, 200, { ok: true, email: state.email, name: state.name, ...(state.hd ? { hd: state.hd } : {}) });
     return true;
   }
   return false;
