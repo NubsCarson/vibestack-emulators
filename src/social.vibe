@@ -2,7 +2,7 @@ import { base64 } from "./social.host.ts"
 import { geoAreas, headlines, type Item, type Site } from "./catalog.vibe"
 import { empty, icon, iconize, tip, withIcon, type IconName } from "./ui.vibe"
 import { instagram, linkedinHeader } from "./marks.vibe"
-import { authorHandle, handle, invitations, jobOf, jobs, marked, network, peopleResults, slug, type Workspace } from "./workspace.vibe"
+import { authorHandle, handle, invitations, jobOf, jobs, marked, network, networkPage, peopleResults, slug, withNetwork, type Workspace } from "./workspace.vibe"
 import { shows } from "../gen/index.ts"
 import { jobList, jobsNav, jobsPage, logo } from "./jobs.vibe"
 
@@ -38,9 +38,9 @@ export function social(site: Site, s: Workspace["state"], c: SocialControls) {
   const ig = site.id === "instagram"
   const linked = site.id === "linkedin"
   const fb = site.id === "facebook"
-  const selected = all.find(row => row.id === s.selected) ?? (linked ? network(site).find(row => row.id === s.selected) : undefined)
+  const selected = withNetwork(site,s).find(row => row.id === s.selected)
   const member = (row: Item) => linked && network(site).includes(row)
-  const ownPage = linked && /^(?:search\/results\/people|mynetwork\/invitation-manager)\//.test(c.sub)
+  const ownPage = linked && networkPage(c.sub)
   const xProfile = x && s.view === "profile" && site.items.some(row => row.id === s.selected)
   const saved = all.filter(row => marked(s,row.id,"save"))
   const followed = (row: Item) => marked(s,row.author,"follow")
@@ -593,7 +593,7 @@ export function social(site: Site, s: Workspace["state"], c: SocialControls) {
     const tab = (label: string, path: string, current: boolean) => `<a href="${site.path}${path}?run=${esc(c.run)}"${current ? ' aria-current="page"' : ""} data-story='spec/index.md, "Story: Participate on a site"'>${label}</a>`
     const card = (person: (typeof pending)[number]) => {
       const key = "withdraw-" + esc(person.handle)
-      const withdraw = `<button type="button" class="artdeco-button artdeco-button--muted artdeco-button--tertiary" aria-label="Withdraw invitation sent to ${esc(person.name)}" aria-haspopup="dialog" aria-controls="${key}" data-local-dialog="${key}" ${participates}>Withdraw</button>
+      const withdraw = !site.actions.includes("unfriend") ? "" : `<button type="button" class="artdeco-button artdeco-button--muted artdeco-button--tertiary" aria-label="Withdraw invitation sent to ${esc(person.name)}" aria-haspopup="dialog" aria-controls="${key}" data-local-dialog="${key}" ${participates}>Withdraw</button>
         <dialog id="${key}" class="send-invite withdraw-invite" aria-labelledby="${key}-title"><button type="button" class="icon-btn" data-close-dialog=""${tip("Dismiss")}>${icon("close")}</button>
           <h2 id="${key}-title">Withdraw invitation?</h2><p>If you withdraw now, you won’t be able to resend to ${esc(person.name)} for up to 3 weeks.</p>
           <div class="artdeco-modal__actionbar"><button type="button" class="artdeco-button artdeco-button--secondary" data-close-dialog="">Cancel</button>${button("unfriend","Withdraw",person.id)}</div></dialog>`

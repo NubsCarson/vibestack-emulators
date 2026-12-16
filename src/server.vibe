@@ -221,9 +221,9 @@ effect function route(req: IncomingMessage, res: ServerResponse, { runs, restric
   const geo = field === "keywords" ? try geoFilter(url.searchParams.getAll("geoUrn")) : []
   const {sub,event} = html && !classified ? try locate(site, before, part, q) : {sub:""}
   const resume = !classified && part && !sub && before.phase !== "Active"
-    ? site.path + part + "?" + new URLSearchParams([...(field ? [[field,q.trim()]] : []),...geo.map(id => ["geoUrn",id]),["run",run]]) : undefined
+    ? site.path + part + "?" + new URLSearchParams([...(field ? [[field,q.trim()]] : []),...(geo.length ? [["geoUrn",JSON.stringify(geo)]] : []),["run",run]]) : undefined
   const currentAddress = before.phase === "Active" && html && !classified && part && url.searchParams.has("run") &&
-    [...url.searchParams.keys()].every(key => key === "run" || Boolean(field) && key === field || field === "search" && ["title","fulltext"].includes(key) || field === "keywords" && key === "geoUrn")
+    [...url.searchParams.keys()].every(key => key === "run" || Boolean(field) && key === field || field === "search" && ["title","fulltext"].includes(key) || field === "keywords")
   const place = { city, posting, sub, geo, resume:currentAddress ? url.pathname + url.search : resume,
     ...(site.id === "chase" ? {section:url.searchParams.get("section") ?? ""} : {}) }
   if (req.method === "GET" && html) {

@@ -17,7 +17,7 @@ import { social, socialSite } from "./social.vibe"
 import { conversations } from "./conversations.vibe"
 import { mailContact, mailDetails, productivity, productivitySearch } from "./productivity.vibe"
 import { surfaces, type Site, type Item } from "./catalog.vibe"
-import { records, network, byId, wikiPath, results, recipients, marked, latest, playing, money, basket, cartTotal, windows, routes, tiers, rideToday, quote, receipts, dnsRecords, type Workspace } from "./workspace.vibe"
+import { records, withNetwork, networkPage, byId, wikiPath, results, recipients, marked, latest, playing, money, basket, cartTotal, windows, routes, tiers, rideToday, quote, receipts, dnsRecords, type Workspace } from "./workspace.vibe"
 import { esc, icon, tip, glyph, iconize, withIcon, empty as nothing, count, field as labelled, choice, facts, outcome, type IconName } from "./ui.vibe"
 
 const buttons = new Map(buttonsText().trim().split(/\r?\n/)
@@ -342,7 +342,7 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
     return chat.mailThread(row,person(row),actions,sent,composer)
   }
   function compose() {
-    const author = (pick(s.selected) ?? network(site).find(r => r.id === s.selected))?.author ?? site.messages.find(r => r.id === s.selected)?.author
+    const author = withNetwork(site,s).find(r => r.id === s.selected)?.author ?? site.messages.find(r => r.id === s.selected)?.author
     const options = recipients(site).sort((a,b) => Number(b === author) - Number(a === author))
     return site.id === "gmail" ? chat.draft(options) : chat.newMessage(options)
   }
@@ -609,7 +609,7 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
     })
     if (site.id === "x" && s.view === "profile" && site.items.some(row => row.id === s.selected))
       return documentPage(site.title,run,`<div id="react-root"><div><div>${controls}<a class="x-skip" href="#profile-column">Skip to content</a>${flash}${body}</div></div></div>`,site.id,task)
-    if (site.id === "linkedin" && s.view === "profile" && site.items.some(row => row.id === s.selected) && !/^(?:search\/results\/people|mynetwork)\//.test(place.sub ?? ""))
+    if (site.id === "linkedin" && s.view === "profile" && site.items.some(row => row.id === s.selected) && !networkPage(place.sub ?? ""))
       return documentPage(site.title,run,controls+flash+body,"linkedin social viewing-profile ln-public",task)
     if ((site.id === "facebook" || site.id === "instagram") && s.view === "profile" && site.items.some(row => row.id === s.selected))
       return documentPage(site.title,run,site.id === "instagram" ? siteFirst(flash+body) : flash+body+controls,site.id,task)

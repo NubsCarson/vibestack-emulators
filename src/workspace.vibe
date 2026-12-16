@@ -58,6 +58,8 @@ export const jobOf = (site: Site, id: string) => jobs(site).find(job => job.id =
 export const people = (site: Site) => [...new Set(site.items.map(row => row.author))].map(name =>
   ({ handle: slug(name), name, headline: headlines[name] ?? "", path: `${site.path}in/${slug(name)}/` }))
 export const network = (site: Site) => site.network ?? []
+export const withNetwork = (site: Site, s: Session) => [...records(site,s),...network(site)]
+export const networkPage = (sub: string) => /^(?:search\/results\/people|mynetwork\/invitation-manager)\//.test(sub)
 const geoOf = (place: string) => geoAreas.find(([,name]) => name === place)?.[0] ?? ""
 export const members = (site: Site) => [
   ...people(site).map(person => ({ ...person, id: site.items.find(row => row.author === person.name)?.id ?? "", location: "Harbor City", about: "" })),
@@ -169,13 +171,13 @@ export effect function locate(site: Site, s: Session, sub: string, query = ""): 
   const person = jobs(site).length && parts.length === 2 && parts[0] === "in"
     ? [...site.items,...network(site)].find(row => slug(row.author) === parts[1].replaceAll("_","-")) : undefined
   if (!person) throw refuse("Unknown page.", 404)
-  const open = [...records(site,s),...network(site)].find(row => row.id === s.selected && row.author === person.author)
+  const open = withNetwork(site,s).find(row => row.id === s.selected && row.author === person.author)
   return { sub: `in/${slug(person.author)}/`, ...(active && !(open && shows(s,open.id,"profile")) ? { event: { type: "profile", refId: person.id } } : {}) }
 }
 export function location(site: Site, before: Session, after: Session, sub: string, f: Fields) {
   if (!jobs(site).length) return ""
   if (before.phase !== "Active" && after.phase !== "Active") return sub
-  const person = after.view === "profile" ? [...records(site,after),...network(site)].find(row => row.id === after.selected) : undefined
+  const person = after.view === "profile" ? withNetwork(site,after).find(row => row.id === after.selected) : undefined
   if (person && person.author !== "You") return `in/${slug(person.author)}/`
   const job = jobOf(site,after.selected)
   if (job && shows(after,job.id,"item")) return `jobs/view/${job.id}/`
@@ -190,7 +192,7 @@ export const invitations = (site: Site, s: Session) => members(site).flatMap(per
   return sent?.kind === "friend" ? [{ ...person, note: sent.text }] : []
 })
 export const staysOnPage = (sub: string, action: string) =>
-  /^(?:search\/results\/people|mynetwork\/invitation-manager)\//.test(sub) && ["friend","unfriend"].includes(action)
+  networkPage(sub) && ["friend","unfriend"].includes(action)
 
 export function mailLabels(s: Session, id: string) {
   const labels: string[] = []
@@ -361,7 +363,7 @@ effect function interaction(site: Site, s: Session, f: Fields): Event!Refusal {
     return event(f.item)
   }
   const connecting = ["follow", "unfollow", "friend", "unfriend"].includes(kind)
-  const row = try pick([...records(site, s), ...(connecting ? network(site) : [])], f.item)
+  const row = try pick(connecting ? withNetwork(site, s) : records(site, s), f.item)
   if (kind === "addRecord") {
     const name = (try need(f.text, "a DNS label")).toLowerCase()
     if (!/^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/.test(name) || !/^192\.0\.2\.([1-9]|[1-9]\d|1\d\d|2[0-4]\d|25[0-4])$/.test(f.detail))
@@ -378,7 +380,7 @@ effect function interaction(site: Site, s: Session, f: Fields): Event!Refusal {
   }
   if (kind === "pause" && playing(s) !== row.id) throw refuse("Playback is stopped.", 409)
   const note = kind === "friend" && site.id === "linkedin" ? f.text?.trim() ?? "" : ""
-  if (!isInvitationNote(note.length)) throw refuse("A note can be up to 300 characters.")
+  if (!isInvitationNote([...note].length)) throw refuse("A note can be up to 300 characters.")
   return event(target, note)
 }
 export function playing(s: Session) {
@@ -402,7 +404,7 @@ effect function decode(site: Site, s: Session, f: Fields): Event!Refusal {
     case "verify": return { type, approved: f.approved === "true" }
     case "search": return { type, q: (f.q ?? f.keywords)?.trim() ?? "" }
     case "selectItem": return { type, refId: (try pick([...records(site, s), ...jobs(site)], f.item)).id }
-    case "profile": return { type, refId: (try pick([...records(site, s), ...network(site)], f.item)).id }
+    case "profile": return { type, refId: (try pick(withNetwork(site, s), f.item)).id }
     case "addToCart": return { type, refId: (try pick(records(site, s), f.item)).id }
     case "removeFromCart": {
       if (!/^\d+$/.test(f.position)) throw refuse("Invalid cart position.")

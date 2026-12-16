@@ -605,3 +605,10 @@ for (const filters of document.querySelectorAll(".ln-jobs .filters")) {
   })
   refresh()
 }
+
+// spec/index.md, "Story: Find and select"
+document.querySelector("form#search-reusables__filters-bar")?.addEventListener("formdata",event => {
+  const ids = event.formData.getAll("geoUrn").flatMap(value => JSON.parse(String(value)))
+  event.formData.delete("geoUrn")
+  if (ids.length) event.formData.set("geoUrn",JSON.stringify(ids))
+})
