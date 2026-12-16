@@ -214,8 +214,21 @@ const entries = [{
   notes:["POST /graphql/v2 (RAILWAY_GRAPHQL_URL) with a GraphQL query, variables and optional operationName. Manage local projects, environments, services and per-environment instance settings. serviceInstanceDeployV2 records a synthetic deployment. No builds, commands, credentials or infrastructure are provisioned.",...markerNotes("railway").map(marker => "Test credential " + marker + ".")].join(" ")
 }, {
   service:"slack",kind:"http",baseUrlEnv:"SLACK_BASE_URL",port:4329,healthPath:"/__control/state",
-  startCommand:"node emulators/providers.ts slack",files:[...providerFiles,fixtureServer,...files("data/slack")],
-  notes:"Messaging and team fixtures. Use SLACK_API_URL with the demo-only marker or a token from GET /oauth/v2/authorize and oauth.v2.access (client 1000000001.2000000001, or 1000000001.2000000002 with token rotation; secret demo-only; loopback redirect_uri). No uploads or event delivery."
+  startCommand:"node emulators/providers.ts slack",
+  files:[...providerFiles,fixtureServer,"emulators/data/markers.ts",...["shared","callbacks","webhooks"].map(id => "emulators/services/" + id + ".ts"),...files("data/slack")],
+  notes:["Messaging and team fixtures. Use SLACK_API_URL with the demo-only marker or a token from GET /oauth/v2/authorize and oauth.v2.access " +
+    "(client 1000000001.2000000001, or 1000000001.2000000002 with token rotation; secret demo-only; loopback redirect_uri). Issued tokens use Slack's formats: " +
+    "xoxp- and xoxb- with an all-zero team segment, xoxe.xoxp-1-/xoxe.xoxb-1- with rotation and xoxe-1- refresh tokens. POST /__control/apps {client_id, name, " +
+    "redirect_urls (any scheme), rotation, request_url, socket_mode, events, bot_scopes, channels, signing_secret (32 hex), verification_token (24 alphanumerics)} " +
+    "registers up to 32 apps and returns its client_secret, signing_secret, xapp- app token and an installed bot token; pass the receiver's signing_secret with " +
+    "request_url so url_verification is signed with it, or re-register the same client_id later to keep the issued one. files.getUploadURLExternal returns a " +
+    "loopback upload_url on a separate upload host (as Slack's files host) for raw or multipart bytes up to the declared length; files.completeUploadExternal " +
+    "shares them and url_private serves them with Bearer auth. apps.connections.open takes an app token and returns a ws:// Socket Mode URL that sends hello, then " +
+    "events_api envelopes redelivered on reconnect or POST /__control/events/redeliver until acked, with at most 10 connections per app (an 11th gets a " +
+    "too_many_websockets disconnect); POST /__control/socket/disconnect sends a disconnect. Apps with a " +
+    "loopback request_url get url_verification and event_callback POSTs signed with X-Slack-Signature v0= and X-Slack-Request-Timestamp. POST /__control/messages " +
+    "{channel, user, text, thread_ts} posts as a person; bots receive message and app_mention events in channels they belong to; GET /__control/events lists " +
+    "connections, pending envelopes and deliveries.",...markerNotes("slack").map(marker => "Test credential " + marker + ".")].join(" ")
 }, ...Object.entries(platformServices).map(([service,baseUrlEnv],index) => ({
   service,kind:service.startsWith("github") ? "http" : "llm",baseUrlEnv,port:4330 + index,
   healthPath:"/__control/state",files:platformFiles,startCommand:"node emulators/platform/serve.mjs --service " + service,

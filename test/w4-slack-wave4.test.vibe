@@ -1,0 +1,329 @@
+// spec/index.md, "Story: Enter a simulation"
+import { expect, it } from "@effect/vitest"
+import { assert, connect, discard, http, listen, parse, readJson, readText } from "./journeys.vibe"
+import { blob, digest, formData, random, toBytes, toText } from "./journeys.host.ts"
+import { eventsEndpoint, pingLink, slackSignature } from "./w4-slack-wave4.host.ts"
+import { startProvider } from "../emulators/providers.vibe"
+
+type Json = ReturnType<typeof JSON.parse>
+
+function toolsFor(origin: string) {
+  const api = effect (method: string, fields: Json = {}, token = "demo-only", json = false) => {
+    const response = try http(origin + "/api/" + method, {
+      method: "POST", redirect: "error",
+      headers: { authorization: "Bearer " + token, "content-type": json ? "application/json" : "application/x-www-form-urlencoded" },
+      body: json ? JSON.stringify(fields) : new URLSearchParams(fields),
+    })
+    try assert(response.status, (actual) => expect(actual).toBe(200))
+    return (try readJson(response)) as Json
+  }
+  const control = effect (path: string, body?: Json) => {
+    const response = try http(origin + "/__control/" + path, {
+      method: body ? "POST" : "GET", redirect: "error", headers: { "content-type": "application/json" }, body: body && JSON.stringify(body),
+    })
+    return [response.status, (try readJson(response)) as Json] as const
+  }
+  const register = effect (body: Json) => {
+    const [status, result] = try control("apps", body)
+    try Effect.try(() => expect(status, JSON.stringify(result)).toBe(200))
+    return result
+  }
+  return { origin, api, control, register }
+}
+
+effect function slack<E>(run: (tools: ReturnType<typeof toolsFor>) => void!E!Scope) {
+  const provider = try tryPromise(() => startProvider("slack"))
+  try ensuring(scoped(effect { try run(toolsFor(provider.origin)) }), orDie(effect { try tryPromise(() => provider.stop()) }))
+}
+
+const port = (url: string) => new URL(url).port
+
+it.live("issued Slack tokens use Slack's real formats and registered apps authorize custom-scheme redirects", () => slack(effect ({ origin, api, register }) => {
+  const app = try register({ client_id: "4000000001.5000000001", name: "Example Mobile", redirect_urls: ["exampleapp://slack/oauth/callback"], rotation: true })
+  try Effect.try(() => {
+    expect(app.app).toMatchObject({ client_id: "4000000001.5000000001", rotation: true, redirect_urls: ["exampleapp://slack/oauth/callback"] })
+    expect(app.credentials.app_token).toMatch(/^xapp-1-A[A-Z0-9]{10}-\d{13}-[0-9a-f]{64}$/)
+    expect(app.bot.access_token).toMatch(/^xoxe\.xoxb-1-[A-Za-z0-9]+$/)
+  })
+  const verifier = toText(random(32), "base64url")
+  const request = {
+    client_id: "4000000001.5000000001", user_scope: "search:read,chat:write,users:read", redirect_uri: "exampleapp://slack/oauth/callback",
+    state: "opaque-2", code_challenge: digest("sha256", verifier, "base64url"), code_challenge_method: "S256",
+  }
+  const local = "http://localhost:" + port(origin)
+  const consent = try http(local + "/oauth/v2/authorize?" + new URLSearchParams(request), { redirect: "error" })
+  try assert(consent.status, (actual) => expect(actual).toBe(200))
+  try discard(consent)
+  const refused = try http(origin + "/oauth/v2/authorize?" + new URLSearchParams({ ...request, redirect_uri: "otherapp://callback" }), { redirect: "error" })
+  try assert([refused.status, try readText(refused)], (actual) => expect(actual).toEqual([400, expect.stringContaining("bad_redirect_uri")]))
+  const decided = try http(local + "/oauth/v2/authorize", {
+    method: "POST", redirect: "manual", headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ ...request, namespace: "default", decision: "allow" }),
+  })
+  try discard(decided)
+  const target = new URL(decided.headers.get("location") ?? "")
+  try assert([decided.status, target.protocol, target.searchParams.get("state")], (actual) => expect(actual).toEqual([302, "exampleapp:", "opaque-2"]))
+  const exchange = try http(local + "/api/oauth.v2.access", {
+    method: "POST", redirect: "error", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ code: target.searchParams.get("code"), code_verifier: verifier, redirect_uri: request.redirect_uri, client_id: request.client_id }),
+  })
+  const tokens = (try readJson(exchange)) as Json
+  try Effect.try(() => {
+    expect(tokens.authed_user).toMatchObject({ token_type: "user", expires_in: 43200 })
+    expect(tokens.authed_user.access_token).toMatch(/^xoxe\.xoxp-1-[A-Za-z0-9]+$/)
+    expect(tokens.authed_user.refresh_token).toMatch(/^xoxe-1-[A-Za-z0-9]+$/)
+  })
+  try assert(try api("auth.test", {}, tokens.authed_user.access_token), (actual) => expect(actual).toMatchObject({ ok: true, user_id: "U01OWNER" }))
+  const rotated = try api("oauth.v2.access", { grant_type: "refresh_token", client_id: request.client_id, refresh_token: tokens.authed_user.refresh_token })
+  try Effect.try(() => {
+    expect(rotated.access_token).toMatch(/^xoxe\.xoxp-1-/)
+    expect(rotated.refresh_token).toMatch(/^xoxe-1-/)
+  })
+  const plain = try register({ client_id: "4000000001.5000000002", redirect_urls: ["https://app.example.com/slack/"] })
+  try assert(plain.bot.access_token, (actual) => expect(actual).toMatch(/^xoxb-0000000000-\d{13}-[A-Za-z0-9]{24}$/))
+  try assert(try api("auth.test", {}, plain.bot.access_token), (actual) => expect(actual).toMatchObject({ ok: true, bot_id: plain.app.bot_id, user_id: plain.app.bot_user_id }))
+  try assert(try api("auth.test", {}, "xoxp-0000000000-1111111111-2222222222222-" + "0".repeat(32)), (actual) => expect(actual).toEqual({ ok: false, error: "invalid_auth" }))
+  try assert(try api("auth.test", {}, plain.credentials.app_token), (actual) => expect(actual).toEqual({ ok: false, error: "not_allowed_token_type" }))
+  const outside = try http(local + "/api/auth.test", { method: "POST", redirect: "error", headers: { authorization: "Bearer demo-only", origin: "https://outside.example" } })
+  try discard(outside)
+  try assert(outside.status, (actual) => expect(actual).toBe(403))
+  const bad = try http(origin + "/__control/apps", {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ redirect_urls: ["javascript:alert(1)"] }),
+  })
+  try assert([bad.status, try readJson(bad)], (actual) => expect(actual).toEqual([400, { ok: false, error: "bad_redirect_uri" }]))
+}), 60000)
+
+it.live("search matches carry permalinks and paging, chat.getPermalink resolves a reply, and message text is not filtered", () => slack(effect ({ origin, api }) => {
+  const found = try api("search.messages", { query: "coffee", count: "1", page: "1" })
+  try Effect.try(() => {
+    expect(found.messages.paging).toEqual({ count: 1, total: 1, page: 1, pages: 1 })
+    expect(found.messages.matches[0]).toMatchObject({
+      team: "T01LOCAL", iid: expect.stringMatching(/^[0-9a-f-]{36}$/), permalink: `${origin}/archives/D01MAYA/p1730000360000200`,
+      channel: { id: "D01MAYA", is_im: true, is_private: true, is_channel: false, is_mpim: false },
+    })
+  })
+  try assert(try api("chat.getPermalink", { channel: "C01GENERAL", message_ts: "1730000120.000200" }), (actual) => expect(actual).toEqual({
+    ok: true, channel: "C01GENERAL", permalink: `${origin}/archives/C01GENERAL/p1730000120000200?thread_ts=1730000100.000100&cid=C01GENERAL`,
+  }))
+  try assert(try api("chat.getPermalink", { channel: "C01GENERAL", message_ts: "1.000001" }), (actual) => expect(actual).toEqual({ ok: false, error: "message_not_found" }))
+  const secretish = try api("chat.postMessage", { channel: "C01GENERAL", text: "my password: hunter2, Bearer abc, https://hooks.slack.com/x" })
+  try assert(secretish.message.text, (actual) => expect(actual).toBe("my password: hunter2, Bearer abc, https://hooks.slack.com/x"))
+  const long = try api("chat.postMessage", { channel: "C01GENERAL", text: "b".repeat(45000) }, "demo-only", true)
+  try assert(long.message.text, (actual) => expect(actual).toHaveLength(40000))
+  try assert(try api("chat.update", { channel: "C01GENERAL", ts: long.ts, text: "c".repeat(40001) }, "demo-only", true), (actual) => expect(actual).toEqual({ ok: false, error: "msg_too_long" }))
+  try assert((try api("conversations.setTopic", { channel: "C02ENG", topic: "token=rotation schedule" })).channel.topic.value, (actual) => expect(actual).toBe("token=rotation schedule"))
+  try assert(try api("conversations.setMute", { channel: "C02ENG" }), (actual) => expect(actual).toEqual({ ok: false, error: "unknown_method" }))
+  try assert((try api("chat.postMessage", { channel: "C01GENERAL", text: "body token", token: "demo-only" })).ok, (actual) => expect(actual).toBe(true))
+  try assert(try api("chat.postMessage", { channel: "C01GENERAL", text: "mismatch", token: "xoxb-other" }), (actual) => expect(actual).toEqual({ ok: false, error: "invalid_arguments" }))
+  const styled = try api("chat.postMessage", {
+    channel: "C01GENERAL", text: "styled", username: "Bearer bot", icon_url: "https://hooks.slack.com/x.png", icon_emoji: ":key:", unfurl_links: false,
+    metadata: { event_type: "note_saved", event_payload: { note: "token=rotated" } },
+  }, "demo-only", true)
+  try assert(styled, (actual) => expect(actual).toMatchObject({ ok: true, message: { text: "styled" } }))
+  try assert(try api("chat.postMessage", { channel: "C01GENERAL", text: "oversized", metadata: { event_type: "x", event_payload: { note: "e".repeat(13000) } } }, "demo-only", true),
+    (actual) => expect(actual).toEqual({ ok: false, error: "invalid_arguments" }))
+  const huge = try http(origin + "/api/chat.postMessage", {
+    method: "POST", headers: { authorization: "Bearer demo-only", "content-type": "application/json" }, body: JSON.stringify({ channel: "C01GENERAL", text: "f".repeat(1100000) }),
+  })
+  try assert([huge.status, try readJson(huge)], (actual) => expect(actual).toEqual([413, { ok: false, error: "payload_too_large" }]))
+}), 60000)
+
+it.live("files upload through an external URL, share into a channel and download with Bearer auth", () => slack(effect ({ origin, api, register }) => {
+  const bot = (try register({ client_id: "4000000001.5000000003", bot_scopes: "chat:write,files:write", channels: ["C02ENG"] })).bot.access_token
+  const bytes = toBytes("hello, file\n")
+  const ticket = try api("files.getUploadURLExternal", { filename: "notes.txt", length: String(bytes.length) }, bot)
+  try Effect.try(() => {
+    expect(ticket).toMatchObject({ ok: true, file_id: expect.stringMatching(/^F[A-Z0-9]{10}$/) })
+    expect(ticket.upload_url).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/upload\/v1\/[A-Za-z0-9_-]{32}$/)
+    expect(new URL(ticket.upload_url).origin).not.toBe(origin)
+  })
+  try assert(try api("files.getUploadURLExternal", { filename: "notes.txt" }, bot), (actual) => expect(actual).toEqual({ ok: false, error: "invalid_arguments" }))
+  try assert(try api("files.completeUploadExternal", { files: JSON.stringify([{ id: ticket.file_id }]), channel_id: "C02ENG" }, bot),
+    (actual) => expect(actual).toEqual({ ok: false, error: "file_not_found" }))
+  const tooBig = try http(ticket.upload_url, { method: "POST", body: new Uint8Array([...bytes, ...bytes]) })
+  try discard(tooBig)
+  try assert(tooBig.status, (actual) => expect(actual).toBe(413))
+  const uploaded = try http(ticket.upload_url, { method: "POST", body: formData([["body", blob([bytes]), "notes.txt"]]), headers: { authorization: "Bearer " + bot } })
+  try assert([uploaded.status, try readText(uploaded)], (actual) => expect(actual).toEqual([200, "OK - " + String(bytes.length)]))
+  try assert(try api("files.completeUploadExternal", { files: JSON.stringify([{ id: ticket.file_id }]), channel_id: "C01GENERAL" }, bot),
+    (actual) => expect(actual).toEqual({ ok: false, error: "not_in_channel" }))
+  const done = try api("files.completeUploadExternal", {
+    files: JSON.stringify([{ id: ticket.file_id, title: "Meeting notes" }]), channel_id: "C02ENG", initial_comment: "Notes attached", thread_ts: "1730000200.000100",
+  }, bot)
+  const file = done.files[0]
+  try Effect.try(() => {
+    expect(file).toMatchObject({ id: ticket.file_id, title: "Meeting notes", name: "notes.txt", mimetype: "text/plain", size: bytes.length, channels: ["C02ENG"] })
+    expect(file.shares.public.C02ENG[0].ts).toMatch(/^\d+\.\d+$/)
+  })
+  const replies = try api("conversations.replies", { channel: "C02ENG", ts: "1730000200.000100" })
+  try assert(replies.messages, (actual) => expect(actual.at(-1)).toMatchObject({ subtype: "file_share", upload: true, text: "Notes attached", files: [{ id: ticket.file_id }] }))
+  const download = try http(file.url_private, { headers: { authorization: "Bearer demo-only" }, redirect: "error" })
+  try assert([download.status, download.headers.get("content-type"), try readText(download)], (actual) => expect(actual).toEqual([200, "text/plain", "hello, file\n"]))
+  const attachment = try http(file.url_private_download, { headers: { authorization: "Bearer " + bot }, redirect: "error" })
+  try assert(attachment.headers.get("content-disposition"), (actual) => expect(actual).toBe(`attachment; filename="notes.txt"; filename*=UTF-8''notes.txt`))
+  try discard(attachment)
+  const euro = toBytes("cost: 5€\n")
+  const unicode = try api("files.getUploadURLExternal", { filename: "notes€ (draft).txt", length: String(euro.length) }, bot)
+  const oversized = try http(unicode.upload_url, { method: "PUT", body: new Uint8Array(euro.length + 70 * 1024) })
+  try discard(oversized)
+  try assert(oversized.status, (actual) => expect(actual).toBe(413))
+  const accepted = try http(unicode.upload_url, { method: "PUT", body: euro })
+  try discard(accepted)
+  try assert(accepted.status, (actual) => expect(actual).toBe(200))
+  const shared = (try api("files.completeUploadExternal", { files: JSON.stringify([{ id: unicode.file_id }]), channel_id: "C02ENG" }, bot)).files[0]
+  try assert(shared.name, (actual) => expect(actual).toBe("notes€ (draft).txt"))
+  const saved = try http(shared.url_private_download, { headers: { authorization: "Bearer demo-only" }, redirect: "error" })
+  try assert([saved.status, saved.headers.get("content-disposition"), try readText(saved)],
+    (actual) => expect(actual).toEqual([200, `attachment; filename="notes_ (draft).txt"; filename*=UTF-8''notes%E2%82%AC%20%28draft%29.txt`, "cost: 5€\n"]))
+  const again = try http(unicode.upload_url, { method: "PUT", body: euro })
+  try discard(again)
+  try assert(again.status, (actual) => expect(actual).toBe(404))
+  const anonymous = try http(file.url_private, { redirect: "manual" })
+  try discard(anonymous)
+  try assert(anonymous.status, (actual) => expect(actual).toBe(302))
+  try assert(try api("files.info", { file: ticket.file_id }), (actual) => expect(actual).toMatchObject({ ok: true, file: { id: ticket.file_id } }))
+  try assert(try api("files.info", { file: "F0000000000" }), (actual) => expect(actual).toEqual({ ok: false, error: "file_not_found" }))
+}), 60000)
+
+it.live("Socket Mode connects with an app-level token, delivers events until acked and relays disconnects", () => slack(effect ({ api, control, register }) => {
+  const app = try register({ client_id: "4000000001.5000000004", channels: ["C02ENG"] })
+  const { app_token: appToken } = app.credentials
+  try assert(try api("apps.connections.open", {}, app.bot.access_token), (actual) => expect(actual).toEqual({ ok: false, error: "not_allowed_token_type" }))
+  try assert(try api("apps.connections.open", {}, "xapp-1-A0000000000-1-unknown"), (actual) => expect(actual).toEqual({ ok: false, error: "invalid_auth" }))
+  const opened = try api("apps.connections.open", {}, appToken)
+  try assert(opened.url, (actual) => expect(actual).toMatch(/^ws:\/\/127\.0\.0\.1:\d+\/link\/\?ticket=[0-9a-f-]+&app_id=A[A-Z0-9]{10}$/))
+  const first = try connect(opened.url)
+  try assert(try first.next(), (actual) => expect(actual).toMatchObject({ type: "hello", num_connections: 1, connection_info: { app_id: app.app.app_id } }))
+  const [, posted] = try control("messages", { channel: "C02ENG", user: "U02MAYA", text: `<@${String(app.app.bot_user_id)}> can you summarize?` })
+  try assert(posted.ok, (actual) => expect(actual).toBe(true))
+  const message = try first.next()
+  const mention = try first.next()
+  try Effect.try(() => {
+    expect(message).toMatchObject({ type: "events_api", retry_attempt: 0, accepts_response_payload: false,
+      payload: { type: "event_callback", api_app_id: app.app.app_id, event: { type: "message", channel: "C02ENG", channel_type: "channel", user: "U02MAYA", ts: posted.ts } } })
+    expect(mention.payload.event).toMatchObject({ type: "app_mention", user: "U02MAYA", channel: "C02ENG", ts: posted.ts })
+  })
+  try first.send({ envelope_id: message.envelope_id })
+  const [, outsider] = try control("messages", { channel: "C01GENERAL", user: "U02MAYA", text: "not for the bot" })
+  try assert(outsider.ok, (actual) => expect(actual).toBe(true))
+  const [, disconnect] = try control("socket/disconnect", { reason: "refresh_requested" })
+  try assert(disconnect, (actual) => expect(actual).toEqual({ ok: true, disconnected: 1 }))
+  try assert(try first.next(), (actual) => expect(actual).toMatchObject({ type: "disconnect", reason: "refresh_requested" }))
+  try first.close()
+  const pending = (try control("events"))[1].pending
+  try assert(pending, (actual) => expect(actual.map((item: Json) => item.envelope_id)).toEqual([mention.envelope_id]))
+  const second = try connect((try api("apps.connections.open", {}, appToken)).url)
+  try assert((try second.next()).type, (actual) => expect(actual).toBe("hello"))
+  const replay = try second.next()
+  try assert(replay, (actual) => expect(actual).toMatchObject({ envelope_id: mention.envelope_id, retry_attempt: 1, retry_reason: "timeout" }))
+  try second.send({ envelope_id: replay.envelope_id })
+  const [, redelivered] = try control("events/redeliver", {})
+  try assert(redelivered, (actual) => expect(actual).toMatchObject({ ok: true, socket: 0 }))
+  try assert(second.pending(), (actual) => expect(actual).toBe(0))
+  try assert((try control("messages", { channel: "C02ENG", user: "U02MAYA", text: "" }))[1], (actual) => expect(actual).toEqual({ ok: false, error: "no_text" }))
+  try second.close()
+  const reset = try connect((try api("apps.connections.open", {}, "xapp-1-A01LOCAL-demo-only")).url)
+  try assert((try reset.next()).connection_info, (actual) => expect(actual).toEqual({ app_id: "A01LOCAL" }))
+  try reset.close()
+  const link = (try api("apps.connections.open", {}, appToken)).url
+  try assert(try tryPromise(() => pingLink(link)), (actual) => expect(actual).toBe(true))
+}), 60000)
+
+it.live("the Events API verifies a request URL and posts signed event callbacks with retries", () => slack(effect ({ api, control, register }) => {
+  let failing = false
+  const secret = toText(random(16), "hex")
+  const hook = try listen(eventsEndpoint(secret, () => failing))
+  const url = hook.url("/slack/events")
+  const next = effect (count: number) => {
+    try hook.until(() => hook.hits.length >= count)
+    return { ...hook.hits[count - 1], json: (try parse(hook.hits[count - 1].body)) as Json }
+  }
+  const [status, outside] = try control("apps", { request_url: "https://events.example.com/slack" })
+  try assert([status, outside], (actual) => expect(actual).toEqual([400, { ok: false, error: "request_url_not_loopback" }]))
+  const [unsigned, mismatch] = try control("apps", { client_id: "4000000001.5000000005", request_url: url })
+  try assert([unsigned, mismatch], (actual) => expect(actual).toEqual([400, { ok: false, error: "url_verification_failed" }]))
+  for (const bad of [{ signing_secret: "not-hex" }, { verification_token: "short" }]) {
+    const [badStatus, badBody] = try control("apps", { client_id: "4000000001.5000000005", ...bad })
+    try assert([badStatus, badBody], (actual) => expect(actual).toEqual([400, { ok: false, error: "invalid_arguments" }]))
+  }
+  const verification = "Example0Verification0Tok"
+  const app = try register({
+    client_id: "4000000001.5000000005", request_url: url, events: ["message.channels"], channels: ["C02ENG"], signing_secret: secret, verification_token: verification,
+  })
+  try Effect.try(() => {
+    expect(app.app).toMatchObject({ socket_mode: false, request_url: url })
+    expect([app.credentials.signing_secret, app.credentials.verification_token]).toEqual([secret, verification])
+    expect(hook.hits.map(item => JSON.parse(item.body).type)).toEqual(["url_verification", "url_verification"])
+  })
+  hook.hits.splice(0, 1)
+  const challenge = try next(1)
+  const sign = (seen: { headers: Json; body: string }) => slackSignature(app.credentials.signing_secret, seen)
+  try Effect.try(() => {
+    expect(challenge.json).toMatchObject({ type: "url_verification", token: app.credentials.verification_token })
+    expect(challenge.headers["x-slack-signature"]).toBe(sign(challenge))
+  })
+  try assert((try api("chat.postMessage", { channel: "C02ENG", text: "Deploy is green" })).ok, (actual) => expect(actual).toBe(true))
+  const callback = try next(2)
+  try Effect.try(() => {
+    expect(callback.json).toMatchObject({ type: "event_callback", api_app_id: app.app.app_id, event: { type: "message", text: "Deploy is green", channel: "C02ENG" } })
+    expect(callback.headers["x-slack-signature"]).toBe(sign(callback))
+    expect(callback.headers["x-slack-retry-num"]).toBeUndefined()
+  })
+  try assert((try api("reactions.add", { channel: "C02ENG", timestamp: "1730000200.000100", name: "eyes" })).ok, (actual) => expect(actual).toBe(true))
+  failing = true
+  try assert((try api("chat.postMessage", { channel: "C02ENG", text: "Second deploy" })).ok, (actual) => expect(actual).toBe(true))
+  const failed = try next(3)
+  try assert(failed.json.event.text, (actual) => expect(actual).toBe("Second deploy"))
+  failing = false
+  const [, redelivered] = try control("events/redeliver", {})
+  try assert(redelivered, (actual) => expect(actual).toEqual({ ok: true, socket: 0, http: 1 }))
+  const retry = try next(4)
+  try Effect.try(() => {
+    expect([retry.json.event_id, retry.headers["x-slack-retry-num"], retry.headers["x-slack-retry-reason"]]).toEqual([failed.json.event_id, "1", "http_error"])
+    expect(retry.headers["x-slack-signature"]).toBe(sign(retry))
+  })
+  const [, log] = try control("events")
+  try Effect.try(() => {
+    expect(log.deliveries.map((item: Json) => item.status)).toEqual([200, 500, 200])
+    expect(log.failed).toEqual([])
+  })
+  const silent = try listen(() => ({ status: 200, headers: { "content-type": "text/plain" }, body: "nope" }))
+  const [code, refused] = try control("apps", { request_url: silent.url("/") })
+  try assert([code, refused], (actual) => expect(actual).toEqual([400, { ok: false, error: "url_verification_failed" }]))
+  const [rotate, rotated] = try control("apps", { client_id: "4000000001.5000000005", signing_secret: toText(random(16), "hex") })
+  try assert([rotate, rotated], (actual) => expect(actual).toEqual([400, { ok: false, error: "url_verification_failed" }]))
+  try assert((try control("apps"))[1].apps, (actual) => expect(actual.find((item: Json) => item.client_id === "4000000001.5000000005")).toMatchObject({ request_url: url }))
+}), 60000)
+
+it.live("app registration, injected messages and Socket Mode connections are bounded", () => slack(effect ({ origin, api, control, register }) => {
+  for (const [body, error] of [
+    [{ events: ["message.channels", "Not An Event"] }, "invalid_arguments"],
+    [{ events: Array.from({ length: 101 }, (_, index) => "custom_event_" + String(index)) }, "invalid_arguments"],
+    [{ bot_scopes: Array.from({ length: 101 }, () => "chat:write").join(",") }, "invalid_arguments"],
+    [{ redirect_urls: ["https://app.example.com/" + "r".repeat(2048)] }, "bad_redirect_uri"],
+  ] as const) {
+    const [status, refused] = try control("apps", body)
+    try assert([status, refused], (actual) => expect(actual).toEqual([400, { ok: false, error }]))
+  }
+  const oversized = try http(origin + "/__control/apps", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "x".repeat(1100000) }) })
+  try discard(oversized)
+  try assert(oversized.status, (actual) => expect(actual).toBe(413))
+  const before = (try control("apps"))[1].apps.length
+  for (let index = before; index < 32; index += 1) try register({ client_id: "4000000002." + String(index) })
+  const [full, refused] = try control("apps", { client_id: "4000000002.99" })
+  try assert([full, refused], (actual) => expect(actual).toEqual([400, { ok: false, error: "fixture_full" }]))
+  const app = try register({ client_id: "4000000002.31", channels: ["C02ENG"], events: ["message.channels", "app_mention"] })
+  try assert(app.app.events, (actual) => expect(actual).toEqual(["message.channels", "app_mention"]))
+  const [, long] = try control("messages", { channel: "C02ENG", user: "U02MAYA", text: "d".repeat(45000) })
+  try assert(long.message.text, (actual) => expect(actual).toHaveLength(40000))
+  const sockets = []
+  for (let index = 1; index <= 10; index += 1) {
+    const link = try connect((try api("apps.connections.open", {}, app.credentials.app_token)).url)
+    try assert(try link.next(), (actual) => expect(actual).toMatchObject({ type: "hello", num_connections: index }))
+    sockets.push(link)
+  }
+  const extra = try connect((try api("apps.connections.open", {}, app.credentials.app_token)).url)
+  try assert(try extra.next(), (actual) => expect(actual).toMatchObject({ type: "disconnect", reason: "too_many_websockets" }))
+  try assert((try control("events"))[1].connections, (actual) => expect(actual).toHaveLength(10))
+  for (const link of [...sockets, extra]) try link.close()
+}), 60000)

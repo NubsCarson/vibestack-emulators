@@ -884,7 +884,7 @@ export const isLoopbackAuthority = (host: string | undefined, port: number | und
 
 export const isLoopbackUrl = (raw: unknown) => loopbackUrl(raw) !== undefined;
 
-export async function readMultipart(req: ParsedRequest): Promise<FormData | undefined> {
+export async function readMultipart(req: Pick<ParsedRequest, "headers"> & { readonly rawBytes: Uint8Array }): Promise<FormData | undefined> {
   const type = req.headers["content-type"] ?? "";
   if (!type.toLowerCase().startsWith("multipart/form-data")) return undefined;
   return formData(req.rawBytes, type).catch(() => undefined);

@@ -55,6 +55,7 @@ export effect function connect(url: string, headers?: Record<string, string>) {
     closed: tryPromise(() => ws.closed),
     next,
     take,
+    pending: () => ws.pending(),
     send: (data: object | string | Uint8Array<ArrayBuffer>) => Effect.try(() => ws.send(data instanceof Uint8Array || typeof data === "string" ? data : JSON.stringify(data))),
     close: () => Effect.try(() => ws.close())
   }

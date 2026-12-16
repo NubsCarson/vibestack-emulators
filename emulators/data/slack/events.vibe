@@ -1,0 +1,280 @@
+import type { IncomingMessage, ServerResponse } from "node:http"
+import type { Duplex } from "node:stream"
+import { type EmulatorContext, type EmulatorServerConfig, type EmulatorWebSocket, type ParsedRequest, acceptWebSocket, asBoolean, asRecord, asString, asStringArray, ownGet, sendJson } from "vibestack/emulate"
+import { hmacHex } from "../../services/callbacks.vibe"
+import { deliverLoopback, isLoopbackAuthority, isLoopbackUrl, parseJson } from "../../services/shared.vibe"
+import { randomText, uuid } from "../../services/shared.host.ts"
+import { answerPings } from "./events.host.ts"
+import { alnum, authenticate, digits, issue, mint, unsafeScheme } from "./oauth.vibe"
+import { type App, type Envelope, type Publish, type Session, type SlackChannel, addBot, append, channelType, settle, textLimit, thread } from "./workspace.vibe"
+
+interface Conn { readonly appId: string; ws?: EmulatorWebSocket }
+
+const subscriptions: Record<string, string> = { channel: "channels", group: "groups", im: "im", mpim: "mpim" }
+const scopePattern = /^[a-z][a-z.:_-]{0,63}$/
+const eventPattern = /^[a-z][a-z_]{0,63}(?:\.[a-z_]{1,32})?$/
+const listOf = (value: unknown, pattern: RegExp) => {
+  const list = typeof value === "string" ? value.split(/[ ,]+/).filter(Boolean) : asStringArray(value)
+  return list && list.length <= 100 && list.every(item => pattern.test(item)) ? list : undefined
+}
+const appLimit = 32
+const socketLimit = 10
+const refuse = (res: ServerResponse, error: string, status = 400) => (sendJson(res, status, { ok: false, error }), true)
+
+function remember<T>(map: Map<string, T>, key: string, value: T) {
+  map.set(key, value)
+  if (map.size > 200) map.delete(map.keys().next().value ?? key)
+}
+
+function settings(app: App) {
+  const { id, clientId, name, rotation, redirects, requestUrl, socketMode, events, botId, botUser } = app
+  return { app_id: id, client_id: clientId, name, rotation, redirect_urls: redirects ?? null, request_url: requestUrl ?? null,
+    socket_mode: socketMode, events: events ?? null, bot_id: botId, bot_user_id: botUser }
+}
+
+function payload(state: Session, app: App, event: Record<string, unknown>) {
+  const team = state.workspace.id
+  return {
+    token: app.verification, team_id: team, context_team_id: team, api_app_id: app.id, event, type: "event_callback",
+    event_id: "Ev" + alnum(10, "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"), event_time: Math.floor(Date.now() / 1000),
+    authorizations: [{ enterprise_id: null, team_id: team, user_id: app.botUser, is_bot: true, is_enterprise_install: false }],
+    is_ext_shared_channel: false, event_context: "4-" + randomText(24, "base64url"),
+  }
+}
+
+function mentions(app: App, channel: SlackChannel, event: Record<string, unknown>) {
+  const text = asString(event.text) ?? ""
+  if (event.type !== "message" || channel.is_im || ![undefined, "file_share", "thread_broadcast"].includes(asString(event.subtype)) || !text.includes(`<@${app.botUser}>`)) return []
+  const fields = ["user", "text", "ts", "thread_ts", "blocks", "files", "edited", "bot_id"]
+  return [{ type: "app_mention", ...Object.fromEntries(fields.flatMap(key => event[key] === undefined ? [] : [[key, event[key]]])), channel: channel.id, event_ts: event.ts }]
+}
+
+function verified(text: string, challenge: string) {
+  return text.trim() === challenge || asRecord(parseJson(text))?.challenge === challenge || new URLSearchParams(text).get("challenge") === challenge
+}
+
+export function createEvents() {
+  const hub = new Map<string, Set<Conn>>()
+  const tickets = new Map<string, { namespace: string; appId: string }>()
+  const open = (namespace: string, appId?: string) => [...hub.get(namespace) ?? []].filter(conn => conn.ws?.isOpen && (appId === undefined || conn.appId === appId))
+
+  const send = (conn: Conn, envelope: Envelope) => conn.ws?.sendText(JSON.stringify({
+    envelope_id: envelope.id, payload: envelope.payload, type: "events_api", accepts_response_payload: false,
+    retry_attempt: envelope.attempts, retry_reason: envelope.attempts ? "timeout" : "",
+  }))
+
+  async function post(state: Session, app: App, envelope: Envelope) {
+    if (!app.requestUrl) return null
+    const body = JSON.stringify(envelope.payload)
+    const timestamp = String(Math.floor(Date.now() / 1000))
+    const reply = await deliverLoopback(app.requestUrl, body, {
+      "x-slack-signature": "v0=" + hmacHex(app.signingSecret, `v0:${timestamp}:${body}`), "x-slack-request-timestamp": timestamp,
+      "user-agent": "Slackbot 1.0 (+https://api.slack.com/robots)",
+      ...(envelope.attempts ? { "x-slack-retry-num": String(envelope.attempts), "x-slack-retry-reason": envelope.reason ?? "http_error" } : {}),
+    })
+    const ok = reply.status >= 200 && reply.status < 300
+    state.deliveries.push({ event_id: String(envelope.payload.event_id), app_id: app.id, transport: "http", status: reply.status || null, attempt: envelope.attempts })
+    state.deliveries.splice(0, Math.max(0, state.deliveries.length - 100))
+    if (ok) state.failed.delete(envelope.id)
+    else remember(state.failed, envelope.id, { ...envelope, reason: reply.status ? "http_error" : "connection_failed" })
+    return reply.status
+  }
+
+  function dispatch(namespace: string, state: Session, app: App, event: Record<string, unknown>) {
+    const body = payload(state, app, event)
+    if (!app.socketMode) return void post(state, app, { appId: app.id, id: body.event_id, payload: body, attempts: 0 })
+    const conn = open(namespace, app.id)[0]
+    if (!conn) return
+    const envelope = { appId: app.id, id: uuid(), payload: body, attempts: 0 }
+    remember(state.envelopes, envelope.id, envelope)
+    send(conn, envelope)
+  }
+
+  const publisher = (namespace: string, state: Session): Publish => (channel, event) => {
+    for (const app of Object.values(state.apps)) {
+      if (!ownGet(state.workspace.users, app.botUser) || !channel.members.includes(app.botUser) || (!app.socketMode && !app.requestUrl)) continue
+      for (const item of [event, ...mentions(app, channel, event)]) {
+        const key = item.type === "message" ? "message." + (ownGet(subscriptions, channelType(channel)) ?? "channels") : String(item.type)
+        if (!app.events || app.events.includes(key)) dispatch(namespace, state, app, structuredClone(item))
+      }
+    }
+  }
+
+  function connect(req: ParsedRequest, res: ServerResponse, state: Session, host: string) {
+    const header = req.headers.authorization ?? (typeof req.params.token === "string" ? "Bearer " + req.params.token : undefined)
+    const token = /^Bearer (\S+)$/.exec(header ?? "")?.[1]
+    const app = Object.values(state.apps).find(item => item.appToken === token)
+    if (!app) {
+      const actor = authenticate(state, header)
+      return sendJson(res, 200, { ok: false, error: typeof actor === "string" ? actor : "not_allowed_token_type" })
+    }
+    addBot(state, app)
+    const ticket = uuid()
+    remember(tickets, ticket, { namespace: req.namespace, appId: app.id })
+    sendJson(res, 200, { ok: true, url: `ws://${host}/link/?ticket=${ticket}&app_id=${app.id}` })
+  }
+
+  function upgrade(req: IncomingMessage, socket: Duplex, head: Parameters<NonNullable<EmulatorServerConfig<Session>["onUpgrade"]>>[2], ctx: EmulatorContext<Session>) {
+    const url = new URL(req.url ?? "/", "http://127.0.0.1")
+    const key = url.searchParams.get("ticket") ?? ""
+    const ticket = tickets.get(key)
+    if (!/^\/link\/?$/.test(url.pathname) || !ticket || !isLoopbackAuthority(req.headers.host, req.socket.localPort)) return void socket.destroy()
+    tickets.delete(key)
+    const { namespace, appId } = ticket
+    const state = () => ctx.getState(namespace)
+    const conn: Conn = { appId }
+    const full = open(namespace, appId).length >= socketLimit
+    conn.ws = acceptWebSocket(req, socket, {
+      head,
+      onText: text => {
+        const id = asString(asRecord(parseJson(text))?.envelope_id)
+        if (id !== undefined) state().envelopes.delete(id)
+      },
+      onClose: () => hub.get(namespace)?.delete(conn),
+    })
+    if (full) {
+      conn.ws.sendText(JSON.stringify({ type: "disconnect", reason: "too_many_websockets", debug_info: { host: "applink-local" } }))
+      return conn.ws.close(1008, "too_many_websockets")
+    }
+    answerPings(socket, () => conn.ws)
+    const set = hub.get(namespace) ?? new Set<Conn>()
+    hub.set(namespace, set.add(conn))
+    conn.ws.sendText(JSON.stringify({
+      type: "hello", num_connections: open(namespace, appId).length,
+      debug_info: { host: "applink-local", build_number: 1, approximate_connection_time: 18060 }, connection_info: { app_id: appId },
+    }))
+    for (const envelope of state().envelopes.values()) if (envelope.appId === appId) {
+      envelope.attempts += 1
+      send(conn, envelope)
+    }
+  }
+
+  async function register(req: ParsedRequest, res: ServerResponse, state: Session) {
+    const body = asRecord(req.body) ?? {}
+    const clientId = asString(body.client_id) ?? `${digits(10)}.${digits(13)}`
+    if (!/^[A-Za-z0-9._-]{1,64}$/.test(clientId)) return refuse(res, "invalid_client_id")
+    const existing = ownGet(state.apps, clientId)
+    if (!existing && Object.keys(state.apps).length >= appLimit) return refuse(res, "fixture_full")
+    const redirects = body.redirect_urls === undefined ? existing?.redirects : asStringArray(body.redirect_urls)
+    if (redirects && (redirects.length > 20 || !redirects.every(url => url.length <= 2048 && URL.canParse(url) && !unsafeScheme(new URL(url)) && !url.includes("#"))))
+      return refuse(res, "bad_redirect_uri")
+    const requestUrl = body.request_url === undefined ? existing?.requestUrl : body.request_url === null ? undefined : asString(body.request_url)
+    if (requestUrl !== undefined && (requestUrl.length > 2048 || !isLoopbackUrl(requestUrl))) return refuse(res, "request_url_not_loopback")
+    const events = body.events === undefined ? existing?.events : listOf(body.events, eventPattern)
+    const scopes = listOf(body.bot_scopes ?? [], scopePattern)
+    const channels = asStringArray(body.channels ?? [])
+    const name = asString(body.name) ?? existing?.name ?? "Local Test App"
+    const signing = body.signing_secret === undefined ? existing?.signingSecret ?? randomText(16, "hex") : asString(body.signing_secret)
+    const verification = body.verification_token === undefined ? existing?.verification ?? alnum(24) : asString(body.verification_token)
+    if ((body.events !== undefined && !events) || !scopes || !channels || channels.length > 100 || !channels.every(id => ownGet(state.workspace.channels, id)) ||
+        name.length > 64 || !name.trim() || !signing || !/^[0-9a-f]{32}$/.test(signing) || !verification || !/^[A-Za-z0-9]{24}$/.test(verification))
+      return refuse(res, "invalid_arguments")
+    const id = existing?.id ?? "A" + alnum(10, "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789")
+    const app: App = {
+      id, clientId, name, handle: name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "app",
+      botId: existing?.botId ?? "B" + id.slice(1), botUser: existing?.botUser ?? "U" + id.slice(1),
+      rotation: asBoolean(body.rotation) ?? existing?.rotation ?? false, secret: existing?.secret ?? randomText(16, "hex"),
+      redirects, appToken: existing?.appToken ?? mint.app(id), signingSecret: signing,
+      verification, requestUrl, socketMode: asBoolean(body.socket_mode) ?? requestUrl === undefined, events,
+    }
+    if (requestUrl !== undefined && (requestUrl !== existing?.requestUrl || signing !== existing?.signingSecret)) {
+      const challenge = alnum(48)
+      const text = JSON.stringify({ token: app.verification, challenge, type: "url_verification" })
+      const timestamp = String(Math.floor(Date.now() / 1000))
+      const reply = await deliverLoopback(requestUrl, text, {
+        "x-slack-signature": "v0=" + hmacHex(app.signingSecret, `v0:${timestamp}:${text}`), "x-slack-request-timestamp": timestamp,
+      })
+      if (reply.status !== 200 || !verified(reply.text, challenge)) return refuse(res, "url_verification_failed")
+    }
+    state.apps[clientId] = app
+    addBot(state, app)
+    for (const channel of channels) {
+      const members = ownGet(state.workspace.channels, channel)?.members
+      if (members && !members.includes(app.botUser)) members.push(app.botUser)
+    }
+    const grant = { userId: app.botUser, bot: { id: app.botId, appId: id }, scopes: body.bot_scopes === undefined ? undefined : new Set(scopes), clientId, pkce: false, status: { revoked: false } }
+    sendJson(res, 200, {
+      ok: true, app: settings(app),
+      credentials: { client_id: clientId, client_secret: app.secret, signing_secret: app.signingSecret, verification_token: app.verification, app_token: app.appToken },
+      bot: { bot_user_id: app.botUser, bot_id: app.botId, token_type: "bot", scope: scopes.join(","), ...issue(state, app, grant) },
+    })
+    return true
+  }
+
+  function inject(req: ParsedRequest, res: ServerResponse, namespace: string, state: Session) {
+    const body = asRecord(req.body) ?? {}
+    const channel = ownGet(state.workspace.channels, asString(body.channel))
+    const user = ownGet(state.workspace.users, asString(body.user) ?? state.userId)
+    const text = [...asString(body.text) ?? ""].slice(0, textLimit).join("")
+    const parent = asString(body.thread_ts)
+    if (!channel) return refuse(res, "channel_not_found")
+    if (!user || user.is_bot || user.deleted) return refuse(res, "user_not_found")
+    if (!channel.members.includes(user.id)) return refuse(res, "not_in_channel")
+    if (!text.trim()) return refuse(res, "no_text")
+    if (!thread(channel, parent)) return refuse(res, "thread_not_found")
+    const message = append(state, channel, { userId: user.id }, text, { thread_ts: parent })
+    if (!message) return refuse(res, "fixture_full")
+    settle(channel, message, publisher(namespace, state))
+    sendJson(res, 200, { ok: true, channel: channel.id, ts: message.ts, message })
+    return true
+  }
+
+  async function redeliver(res: ServerResponse, namespace: string, state: Session) {
+    let socket = 0
+    for (const envelope of state.envelopes.values()) {
+      const conn = open(namespace, envelope.appId)[0]
+      if (!conn) continue
+      envelope.attempts += 1
+      send(conn, envelope)
+      socket += 1
+    }
+    const retries = [...state.failed.values()].filter(envelope => envelope.attempts < 3)
+    const statuses = await Promise.all(retries.map(envelope => {
+      const app = Object.values(state.apps).find(item => item.id === envelope.appId)
+      return app ? post(state, app, { ...envelope, attempts: envelope.attempts + 1 }) : null
+    }))
+    sendJson(res, 200, { ok: true, socket, http: statuses.length })
+    return true
+  }
+
+  async function control(req: ParsedRequest, res: ServerResponse, ctx: EmulatorContext<Session>): Promise<boolean> {
+    const state = ctx.getState()
+    const { namespace } = ctx
+    switch (`${req.method} ${req.pathname}`) {
+      case "GET /__control/apps":
+        return (sendJson(res, 200, { ok: true, apps: Object.values(state.apps).map(settings) }), true)
+      case "POST /__control/apps":
+        return register(req, res, state)
+      case "POST /__control/messages":
+        return inject(req, res, namespace, state)
+      case "POST /__control/socket/disconnect": {
+        const body = asRecord(req.body) ?? {}
+        const reason = asString(body.reason) ?? "refresh_requested"
+        if (!["refresh_requested", "warning", "link_disabled"].includes(reason)) return refuse(res, "invalid_arguments")
+        const conns = open(namespace, asString(body.app_id))
+        for (const conn of conns) conn.ws?.sendText(JSON.stringify({ type: "disconnect", reason, debug_info: { host: "applink-local" } }))
+        return (sendJson(res, 200, { ok: true, disconnected: conns.length }), true)
+      }
+      case "POST /__control/events/redeliver":
+        return redeliver(res, namespace, state)
+      case "GET /__control/events":
+        return (sendJson(res, 200, {
+          ok: true, connections: open(namespace).map(conn => ({ app_id: conn.appId })),
+          pending: [...state.envelopes.values()].map(({ id, appId, attempts, payload: body }) => ({ envelope_id: id, app_id: appId, event_id: body.event_id, attempts })),
+          failed: [...state.failed.values()].map(({ appId, attempts, payload: body }) => ({ app_id: appId, event_id: body.event_id, attempts })),
+          deliveries: state.deliveries,
+        }), true)
+    }
+    return false
+  }
+
+  function reset(params: Readonly<Record<string, unknown>>, namespace: string) {
+    for (const [ns, conns] of hub) {
+      if (params.all !== true && params.all !== "true" && ns !== namespace) continue
+      for (const conn of conns) conn.ws?.close(1001, "reset")
+      hub.delete(ns)
+    }
+  }
+
+  return { publisher, connect, upgrade, control, reset }
+}
