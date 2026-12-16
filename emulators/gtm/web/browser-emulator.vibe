@@ -51,9 +51,9 @@ const deskStyles = `*{box-sizing:border-box}body{margin:0;background:var(--canva
   textarea{min-height:10rem}button{display:flex;align-items:center;justify-content:center;width:100%;font:inherit;padding:.6rem .9rem;border:0;border-radius:var(--radius);background:var(--accent);color:var(--on-accent);font-weight:600;cursor:pointer}
   button:hover{filter:brightness(.86)}output{font:var(--text-xs)/1.4 var(--mono);color:var(--muted)}`;
 const page = (res: ServerResponse, status: number, content: string) => {
-  sendHtml(res, status, `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Channel lab</title>
+  sendHtml(res, status, `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Campaign lab</title>
   <meta name="viewport" content="width=device-width, initial-scale=1"><style>${labStyles}${deskStyles}</style></head><body class="lab">
-  <header class="bar"><a class="icon-btn" href="/"${tip("Channels")}>${icon("home")}</a><strong title="Synthetic data only · Nothing leaves this run">${icon("shield")}Channel lab</strong>
+  <header class="bar"><a class="icon-btn" href="/"${tip("Channels")}>${icon("home")}</a><strong title="Synthetic data only · Nothing leaves this run">${icon("shield")}Campaign lab</strong>
   <a class="icon-btn" href="/inbox"${tip("Inbox")}>${icon("inbox")}</a></header>
   <main ${bind}>${content}</main></body></html>`, {
     "cache-control": "no-store",
@@ -133,7 +133,7 @@ function resultText(action: BrowserAction) {
     case "generate": return action.channel === "image" || action.channel === "video"
       ? `Local ${action.channel} preview prepared for ${topic}. Check rights, disclosures and accessibility before publishing.`
       : `Draft for ${topic}\n${action.body.trim().slice(0, 240)}\nWhat would make a short pilot worth your time?`;
-    case "ad": return "Test ad delivered to a synthetic audience";
+    case "ad": return "Delivered";
     case "record": return "CRM activity saved";
     case "post": return "Post published to the test feed";
     case "reply": return "Reply added to the conversation";
@@ -224,7 +224,7 @@ function serve(req: ParsedRequest, res: ServerResponse, state: State) {
     }
     const sections = [...groups].map(([kind, links]) => `<section><h2>${icon(kinds[kind])}${html(forms.get(kind)?.[0] ?? kind)}</h2>
       <nav class="tiles" aria-label="${html(forms.get(kind)?.[0] ?? kind)}">${links.join("")}</nav></section>`);
-    return page(res, 200, `<h1>Channel lab</h1>${sections.join("")}`);
+    return page(res, 200, `<h1>Campaign lab</h1>${sections.join("")}`);
   }
   const scope = req.query.scope ?? demoScope;
   if (!/^[a-f0-9]{64}$/.test(scope)) return outcome(res, "rejected", "Invalid scope", undefined, false, 400);

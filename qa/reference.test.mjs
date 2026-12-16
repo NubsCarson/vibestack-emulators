@@ -87,7 +87,7 @@ test("shared evidence refuses missing journeys, unlabelled simulations and paths
   browser.testResults[0].assertionResults[0].status="skipped"
   expect(()=>publicJourneys(browser)).toThrow("Skipped browser checks")
   const frames = [1440,390].map(width=>({file:"x-home-"+width+".png",width,sha256:"0".repeat(64),
-    checks:{simulation:"Local simulation",hasContent:true,credentialFields:0,brokenImages:0,unnamed:[],unbound:[],overflow:0,reach:{blocked:[],pointer:3,keyboard:1}}}))
+    checks:{simulation:"Simulation",hasContent:true,credentialFields:0,brokenImages:0,unnamed:[],unbound:[],overflow:0,reach:{blocked:[],pointer:3,keyboard:1}}}))
   const gallery = {synthetic:true,problems:[],records:[{id:"x",stage:"home",frames}],pointer:6,keyboard:2}
   expect(galleryImages(gallery)).toEqual(frames)
   for (const change of [{simulation:null},{credentialFields:1},{brokenImages:1},{overflow:5},{reach:{blocked:["a"],pointer:3,keyboard:1}}]) {

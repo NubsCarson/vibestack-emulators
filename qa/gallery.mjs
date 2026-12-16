@@ -152,7 +152,7 @@ async function capture(page,url,id,stage,title) {
     })
     const file = id+"-"+stage+"-"+width+".png"
     if (checks.width !== width || checks.overflow > 1 || checks.brokenImages || checks.unnamed.length || checks.unbound.length ||
-      checks.credentialFields || checks.simulation !== "Local simulation" || !checks.hasContent)
+      checks.credentialFields || checks.simulation !== "Simulation" || !checks.hasContent)
       problems.push({file,checks})
     const frameHeight = month ? await page.evaluate(() => document.documentElement.scrollHeight) : height
     const image = await page.screenshot({type:"png",path:resolve(root,file),fullPage:month})
@@ -174,7 +174,7 @@ function render(sites,browser) {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' file:; style-src 'unsafe-inline'; base-uri 'none'">
-    <title>Website gallery · Local simulation</title>
+    <title>Website gallery · Simulation</title>
     <style>
     ${tokens}
     *{box-sizing:border-box}html{scroll-padding-top:var(--space-5)}body{margin:0}

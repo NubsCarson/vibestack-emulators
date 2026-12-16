@@ -81,7 +81,7 @@ export function galleryImages(gallery) {
       assert.match(f.sha256,/^[a-f0-9]{64}$/)
       const c = f.checks
       assert.deepEqual([c.simulation,c.hasContent,c.credentialFields,c.brokenImages,c.unnamed,c.unbound,c.reach.blocked],
-        ["Local simulation",true,0,0,[],[],[]])
+        ["Simulation",true,0,0,[],[],[]])
       assert.ok(c.reach.pointer>0 && c.overflow<=1)
       frames.push(f)
     }

@@ -162,6 +162,6 @@ export function cloudflareHome(run: string, query: string) {
   </div>
 </main>
 <div class="cf-home">
-  <footer>Local simulation · <a href="${docs}">DNS documentation</a></footer>
+  <footer>Simulation · <a href="${docs}">DNS documentation</a></footer>
 </div><script src="/controls.js" defer></script>`
 }

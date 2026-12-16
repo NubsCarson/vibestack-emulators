@@ -193,7 +193,7 @@ export function wikiMain(shared: Shared, rows: Item[], edits: string[], discussi
           ${discussion ? `<section id="talk"><h2>Talk</h2><ul>${rows.map(row => `<li>${link(row,row.title,"talk")}</li>`).join("")}</ul></section>` : ""}
           <section id="source"><h2>View source</h2><pre>${entries}</pre></section>
           <section id="history"><h2>View history</h2><ol>${history}<li>Initial edition</li></ol></section>
-          <section id="cite-page"><h2>Cite this page</h2><p>Wikipedia contributors. Main Page. Local simulation, revision ${edits.length + 1}.</p></section>
+          <section id="cite-page"><h2>Cite this page</h2><p>Wikipedia contributors. Main Page. Simulation, revision ${edits.length + 1}.</p></section>
           </div></div>
         </div>
       </main></div>
@@ -445,7 +445,7 @@ export function article({row,tools,revisions,topics,discussion,editable,search,h
     </div>
     <div class="mw-footer-container"><footer class="mw-footer" id="footer">
       <section id="cite-page" tabindex="-1"><h2>Cite this page</h2>
-        <p>“${title}”. Local simulation, revision ${revisions.length}. Sample text for browser testing.</p>
+        <p>“${title}”. Simulation, revision ${revisions.length}. Sample text for browser testing.</p>
         <a href="/portal/NOTICE">Sources and image credits</a> · <a href="#content">Back to the top</a></section>
     </footer></div>
   </div></div>`

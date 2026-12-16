@@ -308,7 +308,7 @@ export function renderComparisons(source,profiles,paths) {
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'sha256-${hash(css)}'; script-src 'sha256-${hash(interaction)}'; base-uri 'none'; form-action 'none'">
 <title>Public DOM comparisons · Vibestack</title><style>${css}</style></head>
 <body><header><div>
-<div class="brandline"><b>V</b> Vibestack · Local simulations <time datetime="${instant}">${instant.slice(0,16).replace("T"," ")} UTC</time></div>
+<div class="brandline"><b>V</b> Vibestack · Simulation <time datetime="${instant}">${instant.slice(0,16).replace("T"," ")} UTC</time></div>
 <h1>Public DOM comparisons</h1>
 <p><a href="touch.html">Open the 390 × 844 mobile comparisons</a></p>
 <p>${report.length} local sites in ${esc(data.browser)} passed the selected control checks. Expand a control to see the recorded attributes and the local result. Whole pages and private screens remain unverified.</p>

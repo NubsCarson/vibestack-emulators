@@ -31,9 +31,9 @@ const input = (label: string, name: string, type = "text", value = "", required 
 const textArea = (label: string, text = "") => `<label>${label}<textarea name="text" required maxlength="1500" rows="3">${esc(text)}</textarea></label>`
 const actionId = (item: string) => hidden("item", item)
 export const documentPage = (title: string, run: string, content: string | ((bar: string) => string), id = "directory", task = "", bodyId = "") => {
-  const bar = `<header class="bar"><a href="/?run=${run}"${tip("All websites")}><b>V</b></a><strong title="Synthetic data only · Nothing leaves this run">${icon("shield")}Local simulation</strong>${id === "directory" ? "" : `<code title="Run ${run}">${run}</code>`}${task}</header>`
+  const bar = `<header class="bar"><a href="/?run=${run}"${tip("All websites")}><b>V</b></a><strong title="Synthetic data only · Nothing leaves this run">${icon("shield")}Simulation</strong>${id === "directory" ? "" : `<code title="Run ${run}">${run}</code>`}${task}</header>`
   const body = typeof content === "string" ? bar + content : content(bar)
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${esc(title)} · Local simulation</title><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/styles.css"></head>
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${esc(title)} · Simulation</title><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/styles.css"></head>
   <body${bodyId ? ` id="${bodyId}"` : ""} class="${id === "instacart" ? "instacart store-brand-instacart" : id}">${id === "gmail-product" ? '<div id="root" class="base_main">' : ""}${body}${id === "gmail-product" ? "</div>" : ""}</body></html>`
 }
 
@@ -66,7 +66,7 @@ export function directory(run: string, origin: string, available: Site[], curren
       <dialog class="task-brief" id="${taskId}" aria-labelledby="${taskId}-title">
         <div class="brief-head">${directoryMark(site.id)}<h2 id="${taskId}-title">${esc(taskName)}</h2>
           <button type="button" class="icon-btn" data-close-dialog=""${tip("Close task")}>${icon("close")}</button></div>
-        <p class="brief-status">${site.readOnly ? icon("eye")+"Read-only" : task.requiresConfirmation ? icon("lock")+"Approval required for the final action" : icon("shield")+"Local simulation"}
+        <p class="brief-status">${site.readOnly ? icon("eye")+"Read-only" : task.requiresConfirmation ? icon("lock")+"Approval required for the final action" : icon("shield")+"Simulation"}
           ${task.completed ? "<strong>Completed</strong>" : ""}</p>
         <p>${esc(task.instruction)}</p>
         <label>Browser agent prompt<textarea readonly spellcheck="false" rows="6">${esc(prompt)}</textarea></label>

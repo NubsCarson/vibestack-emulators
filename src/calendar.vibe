@@ -1,5 +1,5 @@
 import { base64 } from "./marks.host.ts"
-import { icon } from "./ui.vibe"
+import { glyph, icon } from "./ui.vibe"
 import { graphic } from "./search.vibe"
 
 type Workspace = { query: string, agenda: string, canAdd: boolean }
@@ -91,7 +91,7 @@ export function calendarWidget({query,agenda,canAdd}: Workspace) {
       <a class="calendar-back" href="#mainContent">Back to calendar</a>
     </footer>
     <dialog id="calendar-feedback" aria-labelledby="feedback-title">
-      <h2 id="feedback-title">Calendar feedback</h2><p>Local simulation. Nothing is sent to Google.</p>
+      <h2 id="feedback-title">Calendar feedback</h2><p>${glyph("shield","Simulation. Nothing is sent to Google.")}</p>
       <label>What went wrong?<select><option>Dates</option><option>Events</option><option>Navigation</option></select></label>
       <button type="button">Close</button>
     </dialog>

@@ -107,7 +107,7 @@ export function mobilePage({instant,browser,summary:s,results}) {
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'sha256-${hash(css)}'; script-src 'sha256-${hash(script)}'">
     <title>Mobile controls · Vibestack</title><style>${css}</style></head>
-    <body><header><div><div class="brandline"><b>V</b> Local simulations · 390 × 844 <time datetime="${instant}">${instant.slice(0,16).replace("T"," ")} UTC</time></div>
+    <body><header><div><div class="brandline"><b>V</b> Simulation · 390 × 844 <time datetime="${instant}">${instant.slice(0,16).replace("T"," ")} UTC</time></div>
     <h1>Mobile controls</h1>
     <p>${s.pages} public page samples across ${s.sites} sites compared with ${esc(browser)}. A public overlay can cover a recorded control. Only the local targets were hit-tested.</p>
     <p>Boxes show x, y, width and height in CSS pixels. Flow positions exclude the 40 px simulation bar. Bottom-fixed controls use the full viewport. Each value must be within one pixel to count as a geometry match.</p>

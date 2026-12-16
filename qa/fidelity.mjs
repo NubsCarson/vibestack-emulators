@@ -202,7 +202,7 @@ async function inspect(page,site,origin) {
     const response = await page.goto(origin + site.path + route,{waitUntil:"load"})
     assert.equal(response.status(),200)
     assert.equal(await page.$("input[type=password],input[autocomplete=one-time-code]"),null)
-    assert.equal(await page.$eval(".bar strong",node => node.innerText),"Local simulation")
+    assert.equal(await page.$eval(".bar strong",node => node.innerText),"Simulation")
   }
   const checks = async stage => {
     for (const anchor of profiles.controls[id] ?? []) {
@@ -255,7 +255,7 @@ async function inspect(page,site,origin) {
   if (id === "gmail") {
     const response = await page.goto(origin + site.path + "products/gmail/" + route,{waitUntil:"load"})
     assert.equal(response.status(),200)
-    assert.equal(await page.$eval(".bar strong",node=>node.innerText),"Local simulation")
+    assert.equal(await page.$eval(".bar strong",node=>node.innerText),"Simulation")
     assert.equal(await page.$("input[type=password],input[autocomplete=one-time-code]"),null)
     await page.evaluate(async()=>{await document.fonts.ready})
     await checks("product")

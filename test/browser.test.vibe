@@ -373,7 +373,7 @@ layer(TwinsLive, { excludeTestServices: true, timeout: "60 seconds" })((it) => {
           const {x,y,width,height} = el.getBoundingClientRect()
           return [x,y + win.scrollY - 40,width,height].map(Math.round)
         })
-        try assert(try tryPromise(() => page.$eval(".bar",el => [el.getBoundingClientRect().top,el.getBoundingClientRect().height,el.querySelector("strong")?.innerText])), (actual) => expect(actual).toEqual([0,40,"Local simulation"]))
+        try assert(try tryPromise(() => page.$eval(".bar",el => [el.getBoundingClientRect().top,el.getBoundingClientRect().height,el.querySelector("strong")?.innerText])), (actual) => expect(actual).toEqual([0,40,"Simulation"]))
         const opener = try tryPromise(() => page.$(masthead + ' > form#p-search ::-p-aria([role="button"][name="Search"])'))
         const user = try tryPromise(() => page.$('#vector-user-links-dropdown ::-p-aria([role="button"][name="User menu"])'))
         const menu = try tryPromise(() => page.$(masthead + ' > nav.navigation-drawer.toggle-list ::-p-aria([role="button"][name="Main menu"])'))
@@ -584,7 +584,7 @@ layer(TwinsLive, { excludeTestServices: true, timeout: "60 seconds" })((it) => {
         .toEqual(["A","cl-app-anchor text-only",'spec/index.md, "Story: Find and select"',"search"]))
       try assert(try tryPromise(() => page.$$(".categories .cl-link-table > .link-container > .column > a.cl-app-anchor")), (actual) => expect(actual).toHaveLength(184))
       try assert(try tryPromise(() => page.$("body > div.cl-desktop-homepage:first-child .location > button.cl-goto-location-picker + div.cl-subareas")), (actual) => expect(actual).toBeTruthy())
-      try assert(try tryPromise(() => page.$eval(".bar",el=>[el.getBoundingClientRect().top,el.querySelector("strong")?.innerText])), (actual) => expect(actual).toEqual([0,"Local simulation"]))
+      try assert(try tryPromise(() => page.$eval(".bar",el=>[el.getBoundingClientRect().top,el.querySelector("strong")?.innerText])), (actual) => expect(actual).toEqual([0,"Simulation"]))
       try assert(try tryPromise(() => page.$eval(".cl-desktop-homepage",(el,win = el.ownerDocument.defaultView!) => el.getBoundingClientRect().top>=win.document.querySelector(".bar")!.getBoundingClientRect().bottom)), (actual) => expect(actual).toBe(true))
       try assert(try tryPromise(() => page.$$(".cl-date-picker tr.week > td")), (actual) => expect(actual).toHaveLength(35))
       try assert(try tryPromise(() => page.$$("#nearby a")), (actual) => expect(actual).toHaveLength(18))
@@ -663,7 +663,7 @@ layer(TwinsLive, { excludeTestServices: true, timeout: "60 seconds" })((it) => {
       const tab = (name:string) => picker + ` .level-section ::-p-aria([role="tab"][name="${name}"])`
       const panel = picker + ' > .level-category[role=tabpanel]'
       const selected = () => page.$eval(picker + ' [role=tab][aria-selected=true]',(el,win = el.ownerDocument.defaultView!) => [el.querySelector(".label")?.textContent,el === win.document.activeElement])
-      try assert(try tryPromise(() => page.$eval(".bar",el => [el.getBoundingClientRect().height,el.querySelector("strong")?.innerText])), (actual) => expect(actual).toEqual([40,"Local simulation"]))
+      try assert(try tryPromise(() => page.$eval(".bar",el => [el.getBoundingClientRect().height,el.querySelector("strong")?.innerText])), (actual) => expect(actual).toEqual([40,"Simulation"]))
       try assert(try tryPromise(() => page.$$eval(".cl-mobile-homepage > :is(header.cl-header-ng,.cl-home-search-query-ng,.cl-category-picker)",nodes =>
         nodes.map(node => {
           const {y,width,height} = node.getBoundingClientRect()
@@ -803,7 +803,7 @@ layer(TwinsLive, { excludeTestServices: true, timeout: "60 seconds" })((it) => {
       try tryPromise(() => page.setViewport({width:390,height:844,hasTouch:true}))
       try tryPromise(() => page.goto(root))
       try tryPromise(() => page.tap(browse))
-      try assert(try tryPromise(() => page.$eval(".bar",el => [el.getBoundingClientRect().height,el.querySelector("strong")?.innerText])), (actual) => expect(actual).toEqual([40,"Local simulation"]))
+      try assert(try tryPromise(() => page.$eval(".bar",el => [el.getBoundingClientRect().height,el.querySelector("strong")?.innerText])), (actual) => expect(actual).toEqual([40,"Simulation"]))
       try assert(try tryPromise(() => page.$$(grid+" :is(a,button)")), (actual) => expect(actual).toHaveLength(10))
       try assert(try tryPromise(() => page.$$eval(grid+" a[role=button][href]",(links,win = links[0]?.ownerDocument.defaultView as Window & typeof globalThis) => links.map(link => {
         const label = link.querySelector(":scope > div.e-101111-legacy-box--tinted > p.encore-text-body-medium-bold")!
@@ -1017,7 +1017,7 @@ layer(TwinsLive, { excludeTestServices: true, timeout: "60 seconds" })((it) => {
       try assert(try tryPromise(async () => about?.evaluate(el=>el.getAttribute("href"))), (actual) => expect(actual).toBe("/sites/gmail/products/gmail/?run="+run))
       const [product] = try tryPromise(() => Promise.all([page.waitForNavigation({waitUntil:"load"}),about!.press("Enter")]))
       try Effect.try(() => expect(product?.status()).toBe(200))
-      try assert(try tryPromise(() => page.$eval(".bar strong",node=>node.innerText)), (actual) => expect(actual).toBe("Local simulation"))
+      try assert(try tryPromise(() => page.$eval(".bar strong",node=>node.innerText)), (actual) => expect(actual).toBe("Simulation"))
       try assert(try tryPromise(() => page.$eval('#root > gws-header + main#main .Template5050Hero_heading h1',node=>node.innerText)), (actual) => expect(actual).toContain("worldwide"))
       try assert(try tryPromise(() => page.$eval(".Template5050Hero_featureImage img",node=>(node as HTMLImageElement).naturalWidth)), (actual) => expect(actual).toBe(566))
       try tryPromise(() => page.focus('.TemplateHeader_headerSkipDesktop'))
@@ -1068,7 +1068,7 @@ layer(TwinsLive, { excludeTestServices: true, timeout: "60 seconds" })((it) => {
           },{},(await page.$(":root"))!))
           try tryPromise(() => page.$eval(":root",async (html,win = html.ownerDocument.defaultView!) => { await win.document.fonts.ready; win.scrollTo(0,0) }))
           try assert(try tryPromise(() => page.$eval(":root",(html,win = html.ownerDocument.defaultView!) => win.document.documentElement.scrollWidth)), (actual) => expect(actual).toBe(width))
-          try assert(try tryPromise(() => page.$eval(".bar",el => [el.querySelector("strong")?.innerText,el.getBoundingClientRect().height])), (actual) => expect(actual).toEqual(["Local simulation",40]))
+          try assert(try tryPromise(() => page.$eval(".bar",el => [el.querySelector("strong")?.innerText,el.getBoundingClientRect().height])), (actual) => expect(actual).toEqual(["Simulation",40]))
           const primary = try tryPromise(() => mobileWorkspaceTarget(page,start))
           const secondary = try tryPromise(() => mobileWorkspaceTarget(page,contact))
           for (const link of [primary,secondary]) {
@@ -1581,7 +1581,7 @@ layer(TwinsLive, { excludeTestServices: true, timeout: "60 seconds" })((it) => {
         const {x,y,width,height} = el.getBoundingClientRect()
         return [x,y + win.scrollY,width,height].map(Math.round)
       })
-      try assert(try tryPromise(() => page.$eval(".bar strong",el => el.innerText)), (actual) => expect(actual).toBe("Local simulation"))
+      try assert(try tryPromise(() => page.$eval(".bar strong",el => el.innerText)), (actual) => expect(actual).toBe("Simulation"))
       try assert(try tryPromise(() => box(".bar")), (actual) => expect(actual).toEqual([0,0,390,40]))
       try assert(try tryPromise(() => box(mobile)), (actual) => expect(actual).toEqual([0,40,390,64]))
       const logo = mobile + ' ::-p-aria([role="link"][name="Uber homepage"])'
@@ -2002,7 +2002,7 @@ layer(TwinsLive, { excludeTestServices: true, timeout: "60 seconds" })((it) => {
       })
       const showAll = '#ic-retailers ::-p-aria([role="button"][name="Show all"])'
       try assert(try tryPromise(() => box(".bar")), (actual) => expect(actual).toEqual([0,0,390,40]))
-      try assert(try tryPromise(() => page.$eval(".bar strong",el => (el as HTMLElement).innerText)), (actual) => expect(actual).toBe("Local simulation"))
+      try assert(try tryPromise(() => page.$eval(".bar strong",el => (el as HTMLElement).innerText)), (actual) => expect(actual).toBe("Simulation"))
       for (const [selector,x,y,width,height,size] of [
         [openMenu,12,19,36,26,"13.3333px"],[directoryHome,48,18,24,28,"16px"],
         [heroOffers,16,163,358,56,"16px"],[nearbyTimes,16,239,358,33,"16px"],[showAll,140.4375,414,109.125,40,"16px"]
@@ -2609,7 +2609,7 @@ layer(TwinsLive, { excludeTestServices: true, timeout: "60 seconds" })((it) => {
           try assert(try tryPromise(() => page.$('.google-landing > .acUsEb > .Ij8KCd > .xQQEXb > .rWLVme > a[data-local-dialog=privacy] + a[data-local-dialog=terms]')), (actual) => expect(actual).toBeTruthy())
         }
       }
-      try assert(try tryPromise(() => page.$eval(".bar strong",el => el.innerText)), (actual) => expect(actual).toBe("Local simulation"))
+      try assert(try tryPromise(() => page.$eval(".bar strong",el => el.innerText)), (actual) => expect(actual).toBe("Simulation"))
       try assert(try tryPromise(() => box(".bar")), (actual) => expect(actual).toEqual([0,0,390,40]))
       try assert(try tryPromise(() => box(menu)), (actual) => expect(actual).toEqual([0,40,50,49]))
       try assert(try tryPromise(() => box(all)), (actual) => expect(actual).toEqual([62,40,20,50]))
@@ -2766,7 +2766,7 @@ layer(TwinsLive, { excludeTestServices: true, timeout: "60 seconds" })((it) => {
       }))
       const workspaceNames = ["Home","Messages","Compose","Sign out","Reset run"]
       try tryPromise(() => page.$eval(":root",(html,win = html.ownerDocument.defaultView!) => win.scrollTo(0,0)))
-      try assert(try tryPromise(() => page.$eval(".bar",el => [el.getBoundingClientRect().height,el.querySelector("strong")?.innerText])), (actual) => expect(actual).toEqual([40,"Local simulation"]))
+      try assert(try tryPromise(() => page.$eval(".bar",el => [el.getBoundingClientRect().height,el.querySelector("strong")?.innerText])), (actual) => expect(actual).toEqual([40,"Simulation"]))
       const logo = 'header.mui-1qazpq6 ::-p-aria([role="link"][name="Taskrabbit Home"])'
       try assert(try tryPromise(() => page.$eval(logo,el => [el.getAttribute("data-story"),el.getAttribute("data-quint")])), (actual) => expect(actual).toEqual([bindings.get("search"),"search"]))
       try assert(try tryPromise(() => placed(logo)), (actual) => expect(actual).toEqual([16,59,226,30]))
@@ -3246,7 +3246,7 @@ layer(TwinsLive, { excludeTestServices: true, timeout: "60 seconds" })((it) => {
         },path)), (actual) => expect(actual,name).toEqual({button:true,expanded:"false",center:[x,28],size:[24,24],zone:[40,40],hits:true}))
       }
       const collapsed = effect (x:number) => {
-        try assert(try tryPromise(() => page.$eval(".bar",el => [el.getBoundingClientRect().top,el.getBoundingClientRect().height,el.querySelector("strong")?.innerText])), (actual) => expect(actual).toEqual([0,40,"Local simulation"]))
+        try assert(try tryPromise(() => page.$eval(".bar",el => [el.getBoundingClientRect().top,el.getBoundingClientRect().height,el.querySelector("strong")?.innerText])), (actual) => expect(actual).toEqual([0,40,"Simulation"]))
         try assert(try tryPromise(() => page.$eval(submit,el => el.checkVisibility())), (actual) => expect(actual).toBe(false))
         try assert(try tryPromise(() => page.$eval(mastField,el => el.checkVisibility())), (actual) => expect(actual).toBe(false))
         try narrowTarget("Search",narrowSearch,x)
@@ -3625,7 +3625,7 @@ layer(TwinsLive, { excludeTestServices: true, timeout: "60 seconds" })((it) => {
       }
       try tryPromise(() => page.setViewport({width:390,height:844,hasTouch:true}))
       try tryPromise(() => page.$eval(":root",(html,win = html.ownerDocument.defaultView!) => win.scrollTo(0,0)))
-      try assert(try tryPromise(() => page.$eval(".bar",el => [el.getBoundingClientRect().top,el.getBoundingClientRect().height,el.querySelector("strong")?.innerText])), (actual) => expect(actual).toEqual([0,40,"Local simulation"]))
+      try assert(try tryPromise(() => page.$eval(".bar",el => [el.getBoundingClientRect().top,el.getBoundingClientRect().height,el.querySelector("strong")?.innerText])), (actual) => expect(actual).toEqual([0,40,"Simulation"]))
       try assert(try tryPromise(() => page.$eval(rail + ' a[data-e2e=tiktok-logo]',el => {
         const box = el.getBoundingClientRect()
         return [el.getAttribute("data-quint"),box.right <= 72,box.width < 40,el.querySelector("svg path") !== null]
@@ -3711,7 +3711,7 @@ layer(TwinsLive, { excludeTestServices: true, timeout: "60 seconds" })((it) => {
         try assert(try tryPromise(() => reachable([name,"Explore","Following"],narrow)), (actual) => expect(actual).toEqual({[name]:true,Explore:true,Following:true}))
       }
       try tryPromise(() => page.$eval(":root",(html,win = html.ownerDocument.defaultView!) => win.scrollTo(0,0)))
-      try assert(try tryPromise(() => page.$eval(".bar",el => [el.getBoundingClientRect().top,el.getBoundingClientRect().height,el.querySelector("strong")?.innerText])), (actual) => expect(actual).toEqual([0,40,"Local simulation"]))
+      try assert(try tryPromise(() => page.$eval(".bar",el => [el.getBoundingClientRect().top,el.getBoundingClientRect().height,el.querySelector("strong")?.innerText])), (actual) => expect(actual).toEqual([0,40,"Simulation"]))
       try assert(try tryPromise(() => page.$eval(profileForYou,(el,win = el.ownerDocument.defaultView!) => [el.matches('a > button[type=button][role=listitem][aria-label="For You"]'),el.className,win.getComputedStyle(el).display])), (actual) => expect(actual)
         .toEqual([true,navClass(false),"inline-flex"]))
       try assert(try tryPromise(() => mobileWorkspaceTarget(page,profileForYou)), (actual) => expect(actual).toMatchObject({x:15.5,y:116,width:40,height:40,font:["16px","500","21px"],hit:true}))
@@ -4291,7 +4291,7 @@ layer(TwinsLive, { excludeTestServices: true, timeout: "60 seconds" })((it) => {
             try tryPromise(() => page.setViewport({width,height:844,hasTouch:true}))
             try assert(try linkedinLayout(width), (actual) => expect(actual,"linkedin touch structure at " + width).toEqual(linkedinNarrow))
             try tryPromise(() => page.$eval(":root",(html,win = html.ownerDocument.defaultView!) => win.scrollTo(0,0)))
-            try assert(try tryPromise(() => page.$eval(".bar",el => [el.getBoundingClientRect().top,el.getBoundingClientRect().height,el.querySelector("strong")?.innerText])), (actual) => expect(actual).toEqual([0,40,"Local simulation"]))
+            try assert(try tryPromise(() => page.$eval(".bar",el => [el.getBoundingClientRect().top,el.getBoundingClientRect().height,el.querySelector("strong")?.innerText])), (actual) => expect(actual).toEqual([0,40,"Simulation"]))
             const [openJobs,toggle,invite,compose,moreButton,peopleLink] = try cta()
             for (const [control,action] of [[toggle,"follow"],[invite,"friend"],[compose,"compose"]] as const) {
               try assert(try tryPromise(() => control.evaluate(el => [el.tagName,el.getAttribute("type"),el.getAttribute("data-story"),el.getAttribute("data-quint"),el.getAttribute("data-action")])), (actual) => expect(actual)
@@ -4454,7 +4454,7 @@ layer(TwinsLive, { excludeTestServices: true, timeout: "60 seconds" })((it) => {
           try tryPromise(() => page.$eval(":root",(html,win = html.ownerDocument.defaultView!) => win.scrollTo(0,0)))
           const top = try tryPromise(() => page.$eval(":root",(html,win = html.ownerDocument.defaultView!) => win.document.body.getBoundingClientRect().top + parseFloat(win.getComputedStyle(win.document.body).paddingTop)))
           try Effect.try(() => expect(top).toBe(40))
-          try assert(try tryPromise(() => page.$eval("header.bar",el => [el.getBoundingClientRect().top,el.getBoundingClientRect().height,el.textContent?.includes("Local simulation")])), (actual) => expect(actual).toEqual([0,40,true]))
+          try assert(try tryPromise(() => page.$eval("header.bar",el => [el.getBoundingClientRect().top,el.getBoundingClientRect().height,el.textContent?.includes("Simulation")])), (actual) => expect(actual).toEqual([0,40,true]))
           const place = effect (selector: string) => {
             const control = try tryPromise(() => page.$(selector))
             if (!control) throw new Missing({ message: "Missing Instagram mobile control " + selector })
@@ -4702,7 +4702,7 @@ layer(TwinsLive, { excludeTestServices: true, timeout: "60 seconds" })((it) => {
               try tryPromise(() => page.setViewport({width,height:844,hasTouch:true}))
               try tryPromise(() => page.goto(root))
               try tryPromise(() => page.$eval(":root",(html,win = html.ownerDocument.defaultView!) => win.scrollTo(0,0)))
-              try assert(try tryPromise(() => page.$eval(".bar strong",el => el.innerText)), (actual) => expect(actual).toBe("Local simulation"))
+              try assert(try tryPromise(() => page.$eval(".bar strong",el => el.innerText)), (actual) => expect(actual).toBe("Simulation"))
               try assert(try tryPromise(() => box(".bar")), (actual) => expect(actual).toEqual([0,0,width,40]))
               try assert(try tryPromise(() => box(".viewing-profile > header")), (actual) => expect(actual).toEqual([0,40,width,56]))
               try assert(try tryPromise(() => box(field)), (actual) => expect(actual[2]).toBeGreaterThanOrEqual(100))
@@ -5688,7 +5688,7 @@ layer(TwinsLive, { excludeTestServices: true, timeout: "60 seconds" })((it) => {
         const issues = try instrument(fresh,server.origin)
         try assert(try tryPromise(() => fresh.goto(sharedAddress)), (actual) => expect(actual?.status()).toBe(200))
         try Effect.try(() => expect(fresh.url()).toBe(sharedAddress))
-        try assert(try tryPromise(() => fresh.$eval(".bar strong",el => el.textContent)), (actual) => expect(actual).toBe("Local simulation"))
+        try assert(try tryPromise(() => fresh.$eval(".bar strong",el => el.textContent)), (actual) => expect(actual).toBe("Simulation"))
         if (id === "x") try assert(try tryPromise(() => fresh.$eval('article[data-post-id="launch"] h2',el => el.textContent)), (actual) => expect(actual).toBe("Lantern is live"))
         else try assert(try tryPromise(() => fresh.$eval(".ln-profile h1",el => el.textContent)), (actual) => expect(actual).toBe("Maya Chen"))
         try assert(try tryPromise(() => fresh.$('[data-action="follow"], [data-action="like"], [data-action="friend"], [data-action="compose"], [data-action="post"]')), (actual) => expect(actual).toBeNull())
@@ -5730,7 +5730,7 @@ layer(TwinsLive, { excludeTestServices: true, timeout: "60 seconds" })((it) => {
       try assert(try step("Deny","verify",409,item.href), (actual) => expect(actual.phase).toBe("challenge"))
       const resumed = try step("Approve","verify",200,item.href)
       try Effect.try(() => expect(resumed).toMatchObject({phase:"active",view:"item",selected:first.id,history:[]}))
-      try assert(try tryPromise(() => page.$eval(".bar strong",el => el.textContent)), (actual) => expect(actual).toBe("Local simulation"))
+      try assert(try tryPromise(() => page.$eval(".bar strong",el => el.textContent)), (actual) => expect(actual).toBe("Simulation"))
       try assert(try tryPromise(() => page.reload({waitUntil:"load"})), (actual) => expect(actual?.status()).toBe(200))
       try assert(try state(), (actual) => expect(actual).toEqual(resumed))
       if (id !== "wikipedia") {
@@ -5815,7 +5815,7 @@ layer(TwinsLive, { excludeTestServices: true, timeout: "60 seconds" })((it) => {
       const {x,y,width,height} = el.getBoundingClientRect()
       return [x,y,width,height].map(Math.round)
     })
-    try assert(try tryPromise(() => page.$eval(".bar strong",el => el.innerText)), (actual) => expect(actual).toBe("Local simulation"))
+    try assert(try tryPromise(() => page.$eval(".bar strong",el => el.innerText)), (actual) => expect(actual).toBe("Simulation"))
     try assert(try tryPromise(() => box(".bar")), (actual) => expect(actual).toEqual([0,0,width,40]))
     try assert(try tryPromise(() => box("gws-header"+product+" header")), (actual) => expect(actual).toEqual([0,40,width,mobile ? 56 : 64]))
     const ancestors = (selector:string) => page.$eval(selector,el => {
@@ -5927,7 +5927,7 @@ layer(TwinsLive, { excludeTestServices: true, timeout: "60 seconds" })((it) => {
     const themeName = try tryPromise(() => page.$eval(docs+" [data-nb-theme-toggle]",el => el.getAttribute("aria-label")))
     try Effect.try(() => expect(themeName).toMatch(/theme/i))
     const theme = named("header",themeName!)
-    try assert(try tryPromise(() => page.$eval(".bar",el => [el.getBoundingClientRect().height,el.querySelector("strong")?.innerText])), (actual) => expect(actual).toEqual([40,"Local simulation"]))
+    try assert(try tryPromise(() => page.$eval(".bar",el => [el.getBoundingClientRect().height,el.querySelector("strong")?.innerText])), (actual) => expect(actual).toEqual([40,"Simulation"]))
     try assert(try tryPromise(() => page.$eval(docs+" > header > .relative",el => el.getBoundingClientRect().height)), (actual) => expect(actual).toBe(56))
     try assert(try tryPromise(() => page.$eval(named("header","Cloudflare Docs","link"),el => {
       const {x,width,height} = el.getBoundingClientRect()
@@ -6198,7 +6198,7 @@ layer(TwinsLive, { excludeTestServices: true, timeout: "60 seconds" })((it) => {
     try tryPromise(() => go(page.click('.dns-guide footer ::-p-aria([role="link"][name="About Cloudflare"])')))
     try Effect.try(() => expect(page.url()).toBe(about))
     try tryPromise(() => page.$eval(":root",async (html,win = html.ownerDocument.defaultView!) => { await win.document.fonts.ready }))
-    try assert(try tryPromise(() => page.$eval(".bar",el => [el.getBoundingClientRect().height,el.querySelector("strong")?.innerText])), (actual) => expect(actual).toEqual([40,"Local simulation"]))
+    try assert(try tryPromise(() => page.$eval(".bar",el => [el.getBoundingClientRect().height,el.querySelector("strong")?.innerText])), (actual) => expect(actual).toEqual([40,"Simulation"]))
     try assert(try tryPromise(() => page.$eval(home+" h1",el => el.textContent)), (actual) => expect(actual).toBe("Everything we learned from powering 20% of the Internet—yours by default"))
     const row = "body > div.cf-home > header > div"
     const actions = row+" > div:nth-child(3) > div#nav-action-buttons"

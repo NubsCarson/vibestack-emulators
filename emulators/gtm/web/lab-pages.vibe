@@ -26,6 +26,26 @@ const marks: Readonly<Record<string, LabIcon>> = {
   "Generate preview": "image", "Match person": "users", "Save changes": "check", "Archive item": "archive",
   "Like": "heart", "Save": "bookmark", "Reserve a place": "calendar", "Cancel my place": "close",
 };
+const subjects: Readonly<Record<string, string>> = {
+  like: "Like", save: "Saved item", rsvp: "Reservation", edit: "Revision", archive: "Archive request",
+  post: "Post", clip: "Video", send: "Test email", reel: "Reel", comment: "Comment", message: "Message", reply: "Reply",
+  draft: "Draft", submit: "Submission", ad: "Test ad", record: "Record", generate: "Preview", match: "Match", research: "Search",
+};
+const words = (name: string) => {
+  if (!/^[a-z][\w-]*$/.test(name)) return name;
+  const text = name.replace(/([a-z\d])([A-Z])/g, "$1 $2").replace(/[-_]+/g, " ").toLowerCase();
+  return text.charAt(0).toUpperCase() + text.slice(1);
+};
+const subject = (kind: string) => subjects[kind] ?? words(kind);
+const cents = /(?:_c|C)ents$/;
+const figure = (name: string, value: unknown): string => typeof value === "number"
+  ? (cents.test(name) ? usd(value) : value.toLocaleString("en-US"))
+  : value !== null && typeof value === "object"
+  ? Object.entries(value).map(([key, item]) => words(key.replace(cents, "")) + " " + figure(key, item)).join(" · ")
+  : String(value);
+const count = (total: number, noun: string) => total.toLocaleString("en-US") + " " + noun + (total === 1 ? "" : "s");
+const size = (bytes: number) => bytes < 1024 ? count(bytes, "byte")
+  : (bytes < 1048576 ? (bytes / 1024) : (bytes / 1048576)).toLocaleString("en-US", { maximumFractionDigits: 1 }) + (bytes < 1048576 ? " KB" : " MB");
 const lead = (text: string) => (marks[text] ? icon(marks[text]) : "") + html(text);
 const secondary = new Set(["Deny", "Cancel", "Simulate decline"]);
 const button = (text: string, action: string) => text === "Sign out"
@@ -72,8 +92,9 @@ export function createLabPages<T extends Entry>({
     const inbox = site.operations.includes("reply") ? iconLink(root + inboxFor(site), "Inbox", "inbox", "messages") : "";
     const amount = entries.reduce((total, entry) => total + charged(entry), 0);
     const drafts = entries.filter(entry => entry.result.state === "draft").length;
+    const notes = site.descriptions ?? {};
     const list = (items: readonly string[], mark?: LabIcon, label = "") => items.length
-      ? `<ul${label ? ` class="metrics" aria-label="${label}"` : ""}>${items.map(item => `<li>${mark ? icon(mark) : ""}${html(item)}</li>`).join("")}</ul>` : "";
+      ? `<ul${label ? ` class="metrics" aria-label="${label}"` : ""}>${items.map(item => `<li${notes[item] ? ` title="${html(notes[item])}"` : ""}>${mark ? icon(mark) : ""}${html(words(item))}</li>`).join("")}</ul>` : "";
     return documentPage(site.label, `<div class="lab ${site.id}"><h1>${html(site.label)}</h1><nav aria-label="Workspace">
       ${iconLink(root + site.home, "Home", "home", "search")}${inbox}${iconLink(root + "activity", "Activity", "list", "search")}
       ${site.operations.includes("save") ? iconLink(root + "saved", "Saved", "bookmark", "search") : ""}
@@ -82,9 +103,10 @@ export function createLabPages<T extends Entry>({
       ${billing(site) ? iconLink(root + "billing", "Billing", "card", "search") : ""}
       ${form(site, "access/expire", "Sign out", "signOut")}</nav>
       <div class="layout"><section>${content}</section>
-      <aside class="brief"><h2>${icon("target")}${html(site.title)}</h2>${list(site.deliverables)}${list(site.metrics, "star", "Measures")}
-      <p class="row"><span class="stat" title="Recorded attempts">${icon("list")}${entries.length}<span class="sr-only"> attempts</span></span>
-      <output class="stat${amount ? " warn" : ""}" aria-label="Net test spend" title="Net test spend">${icon("card")}${usd(amount)}</output></p></aside></div></div>`);
+      <aside class="brief"><h2>${icon("target")}Brief</h2>${site.title === site.prompt ? "" : `<p>${html(site.title)}</p>`}
+      ${list(site.deliverables)}${list(site.metrics, "star", "Measures")}
+      <p class="row"><span class="stat" title="Recorded attempts">${icon("list")}${count(entries.length, "attempt")}</span>
+      <output class="stat${amount ? " warn" : ""}" aria-label="Net test spend" title="Net test spend">${icon("card")}${usd(amount)} net spend</output></p></aside></div></div>`);
   }
 
   function composeLink(site: Site, kind: string, target = "", label = actions[kind]) {
@@ -146,14 +168,14 @@ export function createLabPages<T extends Entry>({
       ? `<img alt="${html(pinAlt)}" src="${root + file.hash}">`
       : `<video aria-label="Field Notes preview" preload="metadata" controls muted playsinline poster="${root + file.poster}" src="${root + file.hash}"></video>`;
     return `<figure class="attachment" data-digest="${file.hash}">${media}<figcaption>${icon(file.type === "image/jpeg" ? "image" : "video")}${html(file.name)}
-      <span>${file.bytes} bytes</span><code title="SHA-256">${file.hash.slice(0, 12)}</code></figcaption></figure>`;
+      <span>${size(file.bytes)}</span><code title="SHA-256 ${html(file.hash)}">${html(file.hash.slice(0, 12))}</code></figcaption></figure>`;
   }
 
   function composePage(site: Site, kind: string, target: string, asset?: Attachment, prior?: ReturnType<typeof activeVersion>) {
     if (prior) {
       const fields = hidden("target", target) + hidden("version", prior.id) +
         `<label>${kind === "edit" ? "Replacement" : "Reason for archive"}<textarea name="body" required maxlength="5000" ${bind("participate")}>${kind === "edit" ? html(prior.body) : ""}</textarea></label>`;
-      return `<article><h2>${icon(kind === "edit" ? "compose" : "archive")}${kind === "edit" ? "Edit item" : "Archive item"}</h2>
+      return `<article><h2>${icon(kind === "edit" ? "compose" : "archive")}${subject(kind)}</h2>
         <blockquote title="Current version">${html(prior.body)}</blockquote>${form(site, "review/" + kind, "Review fixture", "review", fields)}</article>`;
     }
     const mail = site.section === "Mail";
@@ -171,20 +193,20 @@ export function createLabPages<T extends Entry>({
     const fields = `${destination}
       ${title ? `<label>${mail ? "Subject" : "Title"}<input name="${mail ? "subjectbox" : "subject"}" maxlength="100" value="Market workshop" required></label>` : ""}
       ${asset ? hidden("asset", asset.hash) + showAsset(site, asset) : ""}
-      ${asset && site.id === "pinterest" ? `<p class="stat" title="Board">${icon("bookmark")}Board 501 · Field Notes · ${html(pinAlt)}</p>` : ""}
+      ${asset && site.id === "pinterest" ? `<p class="stat" title="Board">${icon("bookmark")}Board 501 · Field Notes</p>` : ""}
       ${asset && site.id === "tiktok" ? `<p class="stat" title="Only the video goes to the creator inbox">${icon("video")}Video only</p>` : ""}
       ${kind === "send" ? `<p class="stat ok" title="One pilot email to an opted-in recipient">${icon("check")}Opted in</p>` : ""}
       ${field}${paid(site, kind) ? '<label>Maximum USD cents<input name="amount" value="500" type="number" min="1" max="100000" required></label>' : ""}
       ${kind === "message" || kind === "send" || paid(site, kind) ? `<label>Test response<select name="scenario">
       ${options.map(name => "<option>" + name + "</option>").join("")}</select></label>` : ""}`;
-    return `<article ${mail ? 'role="dialog" aria-label="New Message" id="compose-host"' : ""}><h2>${lead(actions[kind])}</h2>${form(site, "review/" + kind, "Review fixture", "review", fields)}</article>`;
+    return `<article ${mail ? 'role="dialog" aria-label="New Message" id="compose-host"' : ""}><h2>${icon("compose")}New ${html(subject(kind).toLowerCase())}</h2>${form(site, "review/" + kind, "Review fixture", "review", fields)}</article>`;
   }
 
   function reviewPage(site: Site, packet: Packet) {
     const amount = packet.amountCents ?? 0;
     const key = hidden("id", packet.id);
     const name = packet.kind === "rsvp" || packet.kind === "like" || packet.kind === "save" ? packet.body : actions[packet.kind];
-    return `<article><h2>${icon("eye")}Review · ${html(name)}</h2>
+    return `<article><h2>${icon("eye")}Review ${html(subject(packet.kind).toLowerCase())}</h2>
       <p class="row"><span class="stat" title="Destination">${icon("send")}${html(packet.target)}</span>${packet.subject ? `<span class="stat" title="Subject">${html(packet.subject)}</span>` : ""}</p>
       ${showAsset(site, packet.asset)}<p class="copy">${html(packet.body)}</p>
       ${amount ? `<p class="stat warn" title="Test balance">${icon("card")}${usd(amount)}</p>` : ""}
@@ -207,9 +229,10 @@ export function createLabPages<T extends Entry>({
     const states: Readonly<Record<string, LabIcon>> = { confirmed: "check", pending: "clock", draft: "compose", uncertain: "alert", rejected: "close", takeover: "lock", Refunded: "reset" };
     const figures = result.metrics ?? result.spend ?? result.reel;
     const metrics = figures ? `<dl class="metric" data-metrics="${html(JSON.stringify(figures))}">${Object.entries(figures).map(([name, value]) =>
-      `<div><dt>${html(name)}</dt><dd>${html(typeof value === "object" ? JSON.stringify(value) : String(value))}</dd></div>`).join("")}</dl>` : "";
-    return `<article data-id="${html(packet.id)}" data-state="${result.state}"><h2>${lead(actions[packet.kind])}</h2>
-      <p role="status" class="state ${refunded ? "draft" : result.state}">${icon(states[state] ?? "alert")}${state} · ${html(result.text)}</p><p class="copy">${html(packet.body)}</p>
+      `<div><dt>${html(words(name.replace(cents, "")))}</dt><dd>${html(figure(name, value))}</dd></div>`).join("")}</dl>` : "";
+    const mark = marks[actions[packet.kind] ?? ""];
+    return `<article data-id="${html(packet.id)}" data-state="${result.state}"><h2>${mark ? icon(mark) : ""}${html(subject(packet.kind))}</h2>
+      <p role="status" class="state ${refunded ? "draft" : result.state}">${glyph(states[state] ?? "alert", words(state))}${html(result.text)}</p><p class="copy">${html(packet.body)}</p>
       ${site.section === "Mail" ? `<p class="row"><span class="stat" title="Subject">${html(packet.subject ?? "")}</span><span class="stat" title="Recipient">${icon("send")}${html(packet.target)}</span></p>${result.reply ? `<blockquote>${html(result.reply)}</blockquote>` : ""}` : ""}
       ${outcome(entry)}
       ${showAsset(site, packet.asset)}${preview}<output aria-label="Receipt" title="Receipt">${html(result.receipt ?? "")}</output>
