@@ -10,10 +10,11 @@ import { tmpdir } from "node:os";
 import { basename, isAbsolute, join, resolve } from "node:path";
 import { collapsedSearch, journeys, researchSteps, validControl } from "./practice-actions.mjs";
 
-const apps = {
-  alpha: { id: "ai.alphacompute.native.browser.twins", entry: "ai.alphacompute.nativeapp.browser.BrowserActivity" },
-  grace: { id: "technology.graceful.grace", entry: ".MainActivity" },
+const modes = {
+  link: { device: "pixel_6", offline: true },
+  browser: { device: "pixel_tablet", offline: false },
 };
+const component = /^([A-Za-z]\w*(?:\.[A-Za-z]\w*)+)\/((?:[A-Za-z]\w*)?(?:\.[A-Za-z]\w*)+)$/;
 
 const sha256 = bytes => createHash("sha256").update(bytes).digest("hex");
 function smallFile(file) {
@@ -81,23 +82,19 @@ function readApk(sdk, apk, app, session) {
   const result = tool("aapt","dump","badging",apk);
   assert.equal(/^package: name='([^']+)'/m.exec(result)?.[1],app.id);
   assert.match(result,/^application-debuggable$/m);
-  const resource = app === apps.grace ? "network_security" : "twins_network_security";
   const manifest = tool("aapt","dump","xmltree",apk,"AndroidManifest.xml");
   const table = tool("aapt2","dump","resources",apk);
   const policy = /android:networkSecurityConfig\([^)]+\)=@(0x[\da-f]+)/.exec(manifest)?.[1];
-  const config = /^ {4}resource (0x[\da-f]+) xml\/(twins_network_security|network_security)\n((?: {6}[^\n]+\n)*)/gm;
-  const entries = [...table.matchAll(config)].filter(row => row[2] === resource);
-  assert.equal(entries.length,1);
-  assert.ok(policy && entries[0][1] === policy && entries[0][3].trim() === "() (file) res/xml/" + resource + ".xml type=XML");
+  const config = /^ {4}resource (0x[\da-f]+) xml\/(\w+)\n((?: {6}[^\n]+\n)*)/gm;
+  const entries = [...table.matchAll(config)].filter(row => row[1] === policy);
+  assert.ok(policy && entries.length === 1, "Missing network security config");
+  const resource = entries[0][2];
+  assert.equal(entries[0][3].trim(),"() (file) res/xml/" + resource + ".xml type=XML");
   const issuer = /^ {4}resource (0x[\da-f]+) raw\/twins_test_ca\n((?: {6}[^\n]+\n)*)/m.exec(table);
   assert.ok(issuer && issuer[2].trim() === "() (file) res/raw/twins_test_ca.pem", "Missing simulator CA resource");
   const ca = issuer[1];
   const xml = tool("aapt","dump","xmltree",apk,"res/xml/" + resource + ".xml").trim().replace(/ \(line=\d+\)$/gm,"");
-  assert.equal(xml,[
-    "E: network-security-config",
-    "  E: base-config",
-    "    A: cleartextTrafficPermitted=(type 0x12)0x0",
-    ...(app === apps.grace ? ["    E: trust-anchors"] : []),
+  const local = [
     "  E: domain-config",
     "    A: cleartextTrafficPermitted=(type 0x12)0x0",
     "    E: domain",
@@ -106,7 +103,10 @@ function readApk(sdk, apk, app, session) {
     "    E: trust-anchors",
     "      E: certificates",
     "        A: src=@" + ca,
-  ].join("\n"),"Unexpected simulator trust or cleartext policy");
+  ];
+  const base = ["E: network-security-config","  E: base-config","    A: cleartextTrafficPermitted=(type 0x12)0x0"];
+  assert.ok([[...base,...local],[...base,"    E: trust-anchors",...local]].some(lines => lines.join("\n") === xml),
+    "Unexpected simulator trust or cleartext policy");
   const bytes = execFileSync("unzip",["-p",apk,"res/raw/twins_test_ca.pem"],{maxBuffer:8192});
   assert.ok(bytes.equals(Buffer.from(session.cert.toString())),"APK belongs to a different simulator");
 }
@@ -212,8 +212,8 @@ async function page(port, expected, signal, visit = {}) {
   return { evaluate,tap,send,signal,close:() => ws.close() };
 }
 
-async function graceInternet(port, entry, signal) {
-  process.stderr.write("Locating the Grace WebView.\n");
+async function browserShell(port, entry, signal) {
+  process.stderr.write("Locating the app's browser shell.\n");
   const shell = await page(port,"https://localhost/",signal);
   try {
     let status = "", postponed = false;
@@ -239,12 +239,12 @@ async function graceInternet(port, entry, signal) {
         postponed = true;
       }
       return state.ready && state.visible && state.setup === 0 && (!postponed || state.resume) && state.home && state.enabled === 1;
-    },signal,() => "Grace Home " + status);
-    process.stderr.write("Opening Internet from Grace Home " + status + "\n");
+    },signal,() => "the app's Home " + status);
+    process.stderr.write("Opening Internet from the app's Home " + status + "\n");
     await shell.tap('button[aria-label="Internet"]:enabled');
     await shell.tap('input[aria-label="Address"]');
     await until(() => shell.evaluate('document.activeElement.matches(\'input[aria-label="Address"]\')'),signal,"the focused address bar");
-    process.stderr.write("Entering the local directory in the Grace address bar.\n");
+    process.stderr.write("Entering the local directory in the app's address bar.\n");
     await shell.send("Input.insertText",{text:entry});
     await until(async () => await shell.evaluate('document.querySelector(\'input[aria-label="Address"]\').value') === entry,signal,"the local address");
     process.stderr.write("Opening the local directory with Go.\n");
@@ -409,8 +409,8 @@ async function freeConsole() {
   throw new Error("No available emulator port");
 }
 
-async function device(sdk, apk, name, session, run, sites, hold) {
-  const app = apps[name];
+async function device(sdk, apk, name, app, session, run, sites, hold) {
+  const mode = modes[name];
   const entry = session.origin + "/?run=" + run;
   const abi = process.arch === "arm64" ? "arm64-v8a" : "x86_64";
   const image = ["system-images","android-35","default",abi];
@@ -436,7 +436,7 @@ async function device(sdk, apk, name, session, run, sites, hold) {
   try {
     mkdirSync(env.ANDROID_AVD_HOME);
     mkdirSync(env.ANDROID_USER_HOME);
-    command("cmdline-tools/latest/bin/avdmanager",["create","avd","-n",avd,"-k",image.join(";"),"-d",name === "grace" ? "pixel_tablet" : "pixel_6"],90000);
+    command("cmdline-tools/latest/bin/avdmanager",["create","avd","-n",avd,"-k",image.join(";"),"-d",mode.device],90000);
     adb("start-server");
     server = true;
     emulator = spawn(join(sdk,"emulator/emulator"),["-avd",avd,"-port",String(port),"-no-snapshot",...(hold ? [] : ["-no-window"]),"-no-boot-anim",
@@ -452,7 +452,7 @@ async function device(sdk, apk, name, session, run, sites, hold) {
     assert.equal(exec("emu","avd","name").split(/\r?\n/)[0],avd);
     assert.equal(exec("shell","getprop","ro.kernel.qemu"),"1");
     await until(() => exec("shell","getprop","sys.boot_completed") === "1",signal,"Android boot");
-    if (name === "alpha") {
+    if (mode.offline) {
       exec("shell","cmd","connectivity","airplane-mode","enable");
       assert.equal(exec("shell","settings","get","global","airplane_mode_on"),"1");
       exec("shell","svc","wifi","disable");
@@ -464,7 +464,7 @@ async function device(sdk, apk, name, session, run, sites, hold) {
     process.stderr.write("Installing the checked debug build in the disposable simulator.\n");
     assert.match(exec("install","-t",apk),/Success/);
     const activity = ["shell","am","start","-n",app.id + "/" + app.entry];
-    if (name === "alpha") activity.push("-a","android.intent.action.VIEW","-d",entry);
+    if (name === "link") activity.push("-a","android.intent.action.VIEW","-d",entry);
     const launch = exec(...activity);
     assert.match(launch,/^Starting: Intent /m);
     assert.doesNotMatch(launch,/^Error/m);
@@ -479,7 +479,7 @@ async function device(sdk, apk, name, session, run, sites, hold) {
     const forward = exec("forward","tcp:0","localabstract:" + socket);
     assert.match(forward,/^\d+$/);
     const browsing = AbortSignal.any([controller.signal,AbortSignal.timeout(1200000)]);
-    const shell = name === "grace" ? await graceInternet(forward,entry,AbortSignal.any([browsing,AbortSignal.timeout(180000)])) : undefined;
+    const shell = name === "browser" ? await browserShell(forward,entry,AbortSignal.any([browsing,AbortSignal.timeout(180000)])) : undefined;
     try {
       process.stderr.write("Checking all local website entries in the app WebView.\n");
       await tour(forward,entry,sites,browsing,hold ? undefined : session);
@@ -508,18 +508,20 @@ async function device(sdk, apk, name, session, run, sites, hold) {
 }
 
 export async function androidCommand(args) {
-  const [name,file,apk,hold,...extra] = args;
-  assert.ok((Object.hasOwn(apps,name) || name === "--certificate") && file && !extra.length &&
-    (name === "--certificate" ? args.length === 2 : apk && (args.length === 3 || hold === "--hold" && process.stdin.isTTY)),
-    "Usage: node qa/android.mjs --certificate SESSION | alpha|grace SESSION DEBUG.apk [--hold]");
+  const [name,file,apk,target,hold,...extra] = args;
+  const launch = component.exec(target ?? "");
+  assert.ok((Object.hasOwn(modes,name) || name === "--certificate") && file && !extra.length &&
+    (name === "--certificate" ? args.length === 2 : apk && launch && (args.length === 4 || hold === "--hold" && process.stdin.isTTY)),
+    "Usage: node qa/android.mjs --certificate SESSION | link|browser SESSION DEBUG.apk PACKAGE/ACTIVITY [--hold]");
   const session = deviceSession(file);
   if (name === "--certificate") return session.cert.raw.toString("base64");
   const sdk = process.env.ANDROID_HOME;
   assert.ok(sdk && isAbsolute(sdk),"Set ANDROID_HOME to the Android SDK");
   const run = "testing-" + name + "-" + randomUUID();
-  readApk(sdk,resolve(apk),apps[name],session);
+  const app = { id:launch[1], entry:launch[2] };
+  readApk(sdk,resolve(apk),app,session);
   const sites = await checkServer(session,run,!hold);
-  return JSON.stringify(await device(sdk,resolve(apk),name,session,run,sites,hold));
+  return JSON.stringify(await device(sdk,resolve(apk),name,app,session,run,sites,hold));
 }
 
 if (import.meta.main) process.stdout.write(await androidCommand(process.argv.slice(2)) + "\n");

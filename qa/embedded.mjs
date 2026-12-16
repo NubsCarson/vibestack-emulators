@@ -8,8 +8,8 @@ import { discoverWebsiteTwins } from "./consumer.mjs"
 import { exerciseWebsite, openWebsiteResult } from "./consumer-browser.mjs"
 import { closeBrowser } from "./close-browser.ts"
 
-export async function testGrace(app) {
-  const run = "grace-" + randomUUID()
+export async function testEmbeddedBrowser(app) {
+  const run = "embedded-" + randomUUID()
   const server = await startFrameTwins(app,run)
   let browser
   try {
@@ -67,7 +67,7 @@ export async function testGrace(app) {
         await follow("All websites",directory)
         verified.push(site.id)
       } catch (cause) {
-        throw new Error(site.id+" in Grace after "+verified.length+" verified sites",{cause})
+        throw new Error(site.id+" in the embedded browser after "+verified.length+" verified sites",{cause})
       }
     }
     assert.deepEqual(errors,[])
@@ -78,6 +78,6 @@ export async function testGrace(app) {
 }
 
 if (import.meta.main) {
-  if (process.argv.length !== 3) throw new Error("Usage: pnpm test:grace http://127.0.0.1:5196")
-  process.stdout.write(JSON.stringify(await testGrace(process.argv[2]))+"\n")
+  if (process.argv.length !== 3) throw new Error("Usage: pnpm test:embedded http://127.0.0.1:5196")
+  process.stdout.write(JSON.stringify(await testEmbeddedBrowser(process.argv[2]))+"\n")
 }
