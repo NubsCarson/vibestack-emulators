@@ -519,9 +519,13 @@ function responseShape(value) {
 async function youtubeList(youtube, id) {
   const list = (query, expected) => youtube("/youtube/v3/videos?" + query, {}, expected);
   const full = (await list("id=" + id + "&part=snippet,status,statistics")).items[0];
+  const rehearsalOf = item => Object.fromEntries(Object.entries(item).filter(([key]) => key.startsWith("rehearsal_")));
+  const hashes = rehearsalOf(full);
+  assert.deepEqual(hashes, rehearsalOf(await youtube("/_rehearsal/videos?id=" + id)));
+  assert.notDeepEqual(hashes, {});
   const reordered = await list("part=status,snippet&id=" + id);
-  assert.deepEqual(reordered.items, [{ kind: full.kind, etag: full.etag, id, snippet: full.snippet, status: full.status }]);
-  assert.deepEqual((await list("part=id&id=" + id)).items, [{ kind: full.kind, etag: full.etag, id }]);
+  assert.deepEqual(reordered.items, [{ kind: full.kind, etag: full.etag, id, ...hashes, snippet: full.snippet, status: full.status }]);
+  assert.deepEqual((await list("part=id&id=" + id)).items, [{ kind: full.kind, etag: full.etag, id, ...hashes }]);
   assert.deepEqual((await list("part=statistics&id=missing0001," + id + "," + id)).items.map(item => item.id), [id]);
   const missing = await list("part=snippet&id=missing0001");
   assert.deepEqual([missing.kind, missing.items, missing.pageInfo], ["youtube#videoListResponse", [], { totalResults: 0, resultsPerPage: 0 }]);
@@ -581,7 +585,9 @@ async function youtubeRecording(video) {
   const wrong = await session("wrong-bytes");
   try {
     await wrong.publish();
-    assert.equal(responseShape(await wrong.lookup()), recorded("youtube/wrong-bytes", "GET", read).response);
+    const wrongList = await wrong.lookup();
+    assert.equal(responseShape(wrongList), recorded("youtube/wrong-bytes", "GET", read).response);
+    assert.equal(wrongList.items[0].rehearsal_video_sha256, "0".repeat(64));
     assert.equal((await wrong.youtube("/_rehearsal/videos?id=" + wrong.resource.id)).rehearsal_video_sha256, "0".repeat(64));
   } finally { await wrong.emulator.close(); }
 }
@@ -623,7 +629,7 @@ async function youtubeUploads(as, origin, request) {
   assert.equal(listed.items[0].etag, inserted.etag);
   assert.deepEqual(listed.items[0].snippet, inserted.snippet);
   assert.equal(listed.items[0].statistics.favoriteCount, "0");
-  assert.deepEqual(Object.keys(listed.items[0]).filter(key => key.startsWith("rehearsal_")), []);
+  assert.equal(listed.items[0].rehearsal_video_sha256, createHash("sha256").update(video).digest("hex"));
   assert.equal((await youtube("/_rehearsal/videos?id=" + inserted.id)).rehearsal_video_sha256, createHash("sha256").update(video).digest("hex"));
   await youtube("/_rehearsal/videos?id=missing", {}, 404);
   await youtubeList(youtube, inserted.id);

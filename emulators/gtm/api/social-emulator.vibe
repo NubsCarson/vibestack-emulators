@@ -626,7 +626,8 @@ effect function youtubeList(state: State, url: URL, res: ServerResponse) {
   const {scenario} = state;
   if (scenario === "read-auth" && found.length) return json(res, {}, 401);
   const { views, likes, comments } = counts;
-  const items = found.map(({ upload, proof }) => {
+  const items = found.map((entry) => {
+    const { upload, proof } = entry;
     const video = youtubeVideo(state, upload);
     const published = state.posts.get(upload.id) === "youtube";
     const privacy = published && upload.privacy !== "unlisted" ? "public" : upload.privacy;
@@ -634,7 +635,7 @@ effect function youtubeList(state: State, url: URL, res: ServerResponse) {
     const audience = scenario === "missing-audience" || proof.selfDeclaredMadeForKids === undefined ? undefined :
       scenario === "wrong-audience" ? !proof.selfDeclaredMadeForKids : proof.selfDeclaredMadeForKids;
     const resource = {
-      kind: video.kind, etag: video.etag, id: scenario === "wrong-video" ? "wrong_00001" : upload.id,
+      kind: video.kind, etag: video.etag, id: scenario === "wrong-video" ? "wrong_00001" : upload.id, ...rehearsalHashes(state, entry),
       snippet: { ...video.snippet, publishedAt: at ? new Date(at).toISOString() : undefined,
         channelId: scenario === "wrong-owner" ? "UC" + "x".repeat(22) : video.snippet.channelId,
         ...(upload.title === undefined ? {} : {
@@ -653,16 +654,16 @@ effect function youtubeList(state: State, url: URL, res: ServerResponse) {
   json(res, typeof shown === "object" && shown ? shown : {});
 }
 
+const rehearsalHashes = (state: State, { upload, proof }: NonNullable<ReturnType<typeof listed>>) => ({
+  ...(upload.title === undefined && upload.description === undefined ? { rehearsal_redacted_snippet_sha256: proof.snippetHash } : {}),
+  rehearsal_request_sha256: state.scenario === "wrong-request" ? "0".repeat(64) : proof.requestHash,
+  rehearsal_video_sha256: state.scenario === "wrong-bytes" ? "0".repeat(64) : proof.assetHash });
+
 function youtubeProof(state: State, url: URL, res: ServerResponse) {
   const id = url.searchParams.get("id") ?? "";
   const entry = url.searchParams.size === 1 ? listed(state, id) : undefined;
   if (!entry) return json(res, {}, 404);
-  const { upload, proof } = entry;
-  const {scenario} = state;
-  json(res, { id,
-    ...(upload.title === undefined && upload.description === undefined ? { rehearsal_redacted_snippet_sha256: proof.snippetHash } : {}),
-    rehearsal_request_sha256: scenario === "wrong-request" ? "0".repeat(64) : proof.requestHash,
-    rehearsal_video_sha256: scenario === "wrong-bytes" ? "0".repeat(64) : proof.assetHash });
+  json(res, { id, ...rehearsalHashes(state, entry) });
 }
 
 effect function putVideo(state: State, url: URL, bytes: Uint8Array, req: IncomingMessage, res: ServerResponse) {
