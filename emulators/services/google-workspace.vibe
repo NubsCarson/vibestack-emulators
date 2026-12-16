@@ -173,11 +173,11 @@ function rpcError(res: ServerResponse, code: number, status: string, message: st
   return true;
 }
 
-function allowed(req: ParsedRequest, res: ServerResponse, bearer: Bearer, alias: string, scopes: readonly string[], rpc: boolean) {
+function allowed(req: ParsedRequest, res: ServerResponse, bearer: Bearer, scopes: readonly string[], rpc: boolean) {
   const token = bearer(req, res);
   if (!token) return false;
   const granted = token.scope.split(/\s+/);
-  if (granted.includes(alias) || scopes.some((s) => granted.includes(SCOPE + s))) return true;
+  if (scopes.some((s) => granted.includes(SCOPE + s))) return true;
   const message = "Request had insufficient authentication scopes.";
   sendJson(res, 403, { error: { code: 403, message, status: "PERMISSION_DENIED",
     ...(rpc ? {} : { errors: [{ message: "Insufficient Permission", domain: "global", reason: "insufficientPermissions" }] }),
@@ -382,7 +382,7 @@ function handleDrive(req: ParsedRequest, res: ServerResponse, getState: (ns?: st
   const state = owner.workspace;
   const origin = `http://${req.headers.host ?? "127.0.0.1"}`;
   const writing = req.method !== "GET";
-  if (!resumable && !allowed(req, res, bearer, "drive", writing ? DRIVE_WRITE : DRIVE_READ, false)) return true;
+  if (!resumable && !allowed(req, res, bearer, writing ? DRIVE_WRITE : DRIVE_READ, false)) return true;
   const notFound = (id: string) => googleError(res, 404, `File not found: ${id}.`, "notFound", "fileId");
   const invalid = (message: string, location?: string) => googleError(res, 400, message, "invalid", location);
   const fieldsParam = req.query.fields;
@@ -663,7 +663,7 @@ function handlePeople(req: ParsedRequest, res: ServerResponse, owner: Owner, bea
   const connections = req.pathname === "/v1/people/me/connections";
   const single = /^\/v1\/(people\/(?:c\d+|me))$/.exec(req.pathname)?.[1];
   if (req.method !== "GET" || (!search && !other && !connections && !single)) return false;
-  if (!allowed(req, res, bearer, "contacts", other ? ["contacts.other.readonly"] : ["contacts", "contacts.readonly"], true)) return true;
+  if (!allowed(req, res, bearer, other ? ["contacts.other.readonly"] : ["contacts", "contacts.readonly"], true)) return true;
   const invalid = (message: string) => rpcError(res, 400, "INVALID_ARGUMENT", message);
   const maskName = search || other ? "readMask" : "personFields";
   const raw = req.query[maskName] ?? req.query[`${maskName === "readMask" ? "read_mask" : "person_fields"}`] ?? req.query.fields;
@@ -717,7 +717,7 @@ function handleMeet(req: ParsedRequest, res: ServerResponse, owner: Owner, beare
   const state = owner.workspace;
   const creating = req.method === "POST" && req.pathname === "/v2/spaces";
   const scopes = creating ? ["meetings.space.created"] : req.method === "GET" ? ["meetings.space.created", "meetings.space.readonly"] : ["meetings.space.created", "meetings.space.settings"];
-  if (!allowed(req, res, bearer, "meet", scopes, true)) return true;
+  if (!allowed(req, res, bearer, scopes, true)) return true;
   const invalid = (message: string) => rpcError(res, 400, "INVALID_ARGUMENT", message);
   const notFound = () => rpcError(res, 404, "NOT_FOUND", "Requested entity was not found.");
   const accessTypes = ["OPEN", "TRUSTED", "RESTRICTED"];

@@ -12,6 +12,7 @@ import {
   escapeHtml,
   ownGet,
   paginateSlice,
+  pruneRecordCap,
   randomToken,
   sendHtml,
   sendJson,
@@ -74,6 +75,7 @@ import { createWorkspaceState, handleWorkspaceControl, handleWorkspaceRoutes, ty
 import { Base64Url, Hex } from "effect/encoding";
 import { decodeBase64, decodeBase64Text, rsaKeyPair, signRsaSha256, verifyRsaSha256 } from "./google.host.ts";
 import { digest, sha256 } from "./shared.host.ts";
+import { FCM_TEST_ACCOUNT, JWT_BEARER, SERVICE_ACCOUNT_EMAIL, TOKEN_AUDIENCES, fcmTestAccount, generatedServiceAccount, readServiceAccountToken, serviceAccountAccessToken, serviceAccountFile, verifyAssertion, type ServiceAccountKey } from "./google-service-account.vibe";
 
 export type { GoogleEmailMessage, GoogleMessageAttachment, GoogleMessageSuspicion } from "./google-mime.vibe";
 
@@ -230,10 +232,11 @@ export interface GoogleGrant {
   readonly clientId: string;
   readonly nonce?: string;
   readonly grant?: string;
+  readonly azp?: string;
 }
 
 export interface GoogleAuthCodeRecord extends GoogleGrant {
-  readonly redirectUri: string;
+  readonly redirectUri?: string;
   readonly codeChallenge?: string;
   readonly codeChallengeMethod?: string;
 }
@@ -261,6 +264,7 @@ export interface GoogleEmulatorState {
   authCodes: Record<string, GoogleAuthCodeRecord>;
   tokens: Record<string, GoogleTokenRecord>;
   refreshTokens: Record<string, GoogleGrant>;
+  serviceAccounts: Record<string, ServiceAccountKey>;
   messages: GoogleEmailMessage[];
   history: GoogleHistoryRecord[];
   drafts: GoogleDraftRecord[];
@@ -282,7 +286,7 @@ export interface GoogleEmulatorOptions extends EmulatorOptions {
 const TEST_CLIENT_ID = markerValue("google", "client_id") ?? "";
 const TEST_CLIENT_SECRET = markerValue("google", "client_secret") ?? "";
 const TEST_REFRESH_TOKEN = markerValue("google", "refresh_token") ?? "";
-const SEEDED_SCOPE = ["openid", ...["userinfo.email", "userinfo.profile", "gmail.modify", "calendar", "drive", "contacts", "meetings.space.created"].map((scope) => `https://www.googleapis.com/auth/${scope}`)].join(" ");
+const SEEDED_SCOPE = ["openid", ...["userinfo.email", "userinfo.profile", "gmail.modify", "calendar", "drive", "contacts", "contacts.other.readonly", "meetings.space.created"].map((scope) => `https://www.googleapis.com/auth/${scope}`)].join(" ");
 const SYSTEM_LABELS = ["INBOX", "SENT", "DRAFT", "TRASH", "SPAM", "STARRED", "UNREAD", "IMPORTANT"] as const;
 const HISTORY_ID_RE = /^[1-9][0-9]{0,19}$/;
 const HISTORY_RETAINED = 500;
@@ -366,9 +370,10 @@ function defaultGoogleState(options: GoogleEmulatorOptions): GoogleEmulatorState
     clockOffsetMs: 0,
     authCodes: {},
     tokens: {
-      "ya29.emu-default-token": { email, scope: "openid email profile gmail calendar drive contacts meet", revoked: false },
+      "ya29.emu-default-token": { email, scope: SEEDED_SCOPE, revoked: false },
     },
     refreshTokens: { [TEST_REFRESH_TOKEN]: { email, scope: SEEDED_SCOPE, clientId: "", grant: "seeded" } },
+    serviceAccounts: {},
     messages,
     history: [],
     drafts,
@@ -606,6 +611,15 @@ async function tokenInfo(req: ParsedRequest, state: GoogleEmulatorState): Promis
     return claims && { ...Object.fromEntries(Object.entries(claims).map(([key, value]) => [key, String(value)])), alg: "RS256", kid: googleSigningKey().jwk.kid ?? "", typ: "JWT" };
   }
   const token = params.access_token ?? bearerToken(req.headers);
+  const now = Math.floor(Date.now() / 1000);
+  const minted = readServiceAccountToken(token, now);
+  if (minted) {
+    return {
+      azp: minted.uniqueId, aud: minted.uniqueId, scope: minted.scope, exp: String(minted.exp), expires_in: String(minted.exp - now),
+      ...(grantedScopes(minted.scope).has("email") ? { email: minted.email, email_verified: "true" } : {}),
+      access_type: "online",
+    };
+  }
   const record = token ? ownGet(state.tokens, token) : undefined;
   const expiresIn = record?.expiresAt === undefined ? 3599 : Math.floor((record.expiresAt - Date.now()) / 1000);
   if (!record || record.revoked || expiresIn <= 0) return undefined;
@@ -621,34 +635,36 @@ async function tokenInfo(req: ParsedRequest, state: GoogleEmulatorState): Promis
   };
 }
 
+async function idToken(req: ParsedRequest, state: GoogleEmulatorState, grant: GoogleGrant, iat: number, accessToken?: string): Promise<string> {
+  const scopes = grantedScopes(grant.scope);
+  const profile = await googleProfile(state, grant.email, originOf(req));
+  return signJwt({
+    iss: ISSUER,
+    azp: grant.azp ?? grant.clientId,
+    aud: grant.clientId,
+    sub: profile.sub,
+    ...(profile.hd ? { hd: profile.hd } : {}),
+    ...(scopes.has("email") ? { email: profile.email, email_verified: true } : {}),
+    ...(accessToken ? { at_hash: Base64Url.encode(sha256(accessToken).subarray(0, 16)) } : {}),
+    ...(grant.nonce ? { nonce: grant.nonce } : {}),
+    ...(scopes.has("profile") ? { name: profile.name, picture: profile.picture, given_name: profile.givenName, family_name: profile.familyName } : {}),
+    iat,
+    exp: iat + 3600,
+  });
+}
+
 async function sendTokens(req: ParsedRequest, res: ServerResponse, state: GoogleEmulatorState, grant: GoogleGrant, refreshToken?: string): Promise<void> {
   const accessToken = randomToken("ya29.emu", 16);
   const iat = Math.floor(Date.now() / 1000);
   state.tokens[accessToken] = { email: grant.email, scope: grant.scope, revoked: false, clientId: grant.clientId, expiresAt: (iat + 3600) * 1000, ...(grant.grant ? { grant: grant.grant } : {}) };
-  const scopes = grantedScopes(grant.scope);
-  const profile = await googleProfile(state, grant.email, originOf(req));
-  const idToken = scopes.has("openid")
-    ? signJwt({
-        iss: ISSUER,
-        azp: grant.clientId,
-        aud: grant.clientId,
-        sub: profile.sub,
-        ...(profile.hd ? { hd: profile.hd } : {}),
-        ...(scopes.has("email") ? { email: profile.email, email_verified: true } : {}),
-        at_hash: Base64Url.encode(sha256(accessToken).subarray(0, 16)),
-        ...(grant.nonce ? { nonce: grant.nonce } : {}),
-        ...(scopes.has("profile") ? { name: profile.name, picture: profile.picture, given_name: profile.givenName, family_name: profile.familyName } : {}),
-        iat,
-        exp: iat + 3600,
-      })
-    : undefined;
+  const id = grantedScopes(grant.scope).has("openid") ? await idToken(req, state, grant, iat, accessToken) : undefined;
   sendJson(res, 200, {
     access_token: accessToken,
     expires_in: 3600,
     ...(refreshToken ? { refresh_token: refreshToken } : {}),
     scope: grant.scope,
     token_type: "Bearer",
-    ...(idToken ? { id_token: idToken } : {}),
+    ...(id ? { id_token: id } : {}),
   });
 }
 
@@ -723,6 +739,14 @@ async function handleToken(req: ParsedRequest, res: ServerResponse, state: Googl
   const params = readFormOrJson(req.body, req.rawBody);
   const fail = (status: number, error: string, description: string) => sendJson(res, status, { error, error_description: description });
   const grantType = params.grant_type ?? "";
+  if (grantType === JWT_BEARER) {
+    const origin = originOf(req);
+    const lookup = (email: string) => (email === FCM_TEST_ACCOUNT ? fcmTestAccount().key : ownGet(state.serviceAccounts, email));
+    const now = Math.floor(Date.now() / 1000);
+    const outcome = verifyAssertion(params.assertion, lookup, [...TOKEN_AUDIENCES, `${origin}/token`, `${origin}/o/oauth2/token`], now);
+    if (!outcome.ok) return fail(400, outcome.error, outcome.description);
+    return sendJson(res, 200, { access_token: serviceAccountAccessToken(outcome.account, outcome.scope, now), expires_in: 3599, token_type: "Bearer" });
+  }
   if (grantType !== "authorization_code" && grantType !== "refresh_token") return fail(400, "unsupported_grant_type", `Invalid grant_type: ${grantType}`);
   const [basicId, basicSecret] = await basicCredentials(req.headers.authorization);
   const clientId = params.client_id ?? basicId ?? "";
@@ -739,7 +763,7 @@ async function handleToken(req: ParsedRequest, res: ServerResponse, state: Googl
     const grant = ownGet(state.refreshTokens, params.refresh_token);
     if (!grant) return fail(400, "invalid_grant", "Token has been expired or revoked.");
     if (grant.clientId && grant.clientId !== clientId) return fail(400, "unauthorized_client", "Unauthorized");
-    await sendTokens(req, res, state, { email: grant.email, scope: grant.scope, clientId, ...(grant.grant ? { grant: grant.grant } : {}) });
+    await sendTokens(req, res, state, { email: grant.email, scope: grant.scope, clientId, ...(grant.grant ? { grant: grant.grant } : {}), ...(grant.azp ? { azp: grant.azp } : {}) });
     return;
   }
   const code = params.code ?? "";
@@ -747,8 +771,12 @@ async function handleToken(req: ParsedRequest, res: ServerResponse, state: Googl
   const codeEntry = ownGet(state.authCodes, code);
   if (!codeEntry) return fail(400, "invalid_grant", "Malformed auth code.");
   if (codeEntry.clientId !== clientId) return fail(400, "invalid_grant", "Bad Request");
-  if (!params.redirect_uri) return fail(400, "invalid_request", "Missing parameter: redirect_uri");
-  if (params.redirect_uri !== codeEntry.redirectUri) return fail(400, "redirect_uri_mismatch", "Bad Request");
+  if (codeEntry.redirectUri === undefined) {
+    if (params.redirect_uri && !client.redirectUris?.includes(params.redirect_uri)) return fail(400, "redirect_uri_mismatch", "Bad Request");
+  } else {
+    if (!params.redirect_uri) return fail(400, "invalid_request", "Missing parameter: redirect_uri");
+    if (params.redirect_uri !== codeEntry.redirectUri) return fail(400, "redirect_uri_mismatch", "Bad Request");
+  }
   if (codeEntry.codeChallenge) {
     const verifier = params.code_verifier ?? "";
     const method = (codeEntry.codeChallengeMethod ?? "S256").toUpperCase();
@@ -762,9 +790,10 @@ async function handleToken(req: ParsedRequest, res: ServerResponse, state: Googl
     clientId,
     grant: randomToken("grant", 8),
     ...(codeEntry.nonce ? { nonce: codeEntry.nonce } : {}),
+    ...(codeEntry.azp ? { azp: codeEntry.azp } : {}),
   };
   const refreshToken = randomToken("1//emu", 16);
-  state.refreshTokens[refreshToken] = { email: grant.email, scope: grant.scope, clientId, ...(grant.grant ? { grant: grant.grant } : {}) };
+  state.refreshTokens[refreshToken] = { email: grant.email, scope: grant.scope, clientId, ...(grant.grant ? { grant: grant.grant } : {}), ...(grant.azp ? { azp: grant.azp } : {}) };
   await sendTokens(req, res, state, grant, refreshToken);
 }
 
@@ -787,7 +816,7 @@ async function handleOAuthRoutes(req: ParsedRequest, res: ServerResponse, state:
     return true;
   }
 
-  if (req.method === "POST" && req.pathname === "/token") {
+  if (req.method === "POST" && (req.pathname === "/token" || req.pathname === "/o/oauth2/token")) {
     await handleToken(req, res, state);
     return true;
   }
@@ -815,7 +844,7 @@ async function handleOAuthRoutes(req: ParsedRequest, res: ServerResponse, state:
       token_endpoint_auth_methods_supported: ["client_secret_post", "client_secret_basic"],
       claims_supported: ["aud", "email", "email_verified", "exp", "family_name", "given_name", "hd", "iat", "iss", "name", "picture", "sub"],
       code_challenge_methods_supported: ["plain", "S256"],
-      grant_types_supported: ["authorization_code", "refresh_token"],
+      grant_types_supported: ["authorization_code", "refresh_token", JWT_BEARER],
     });
     return true;
   }
@@ -1606,6 +1635,41 @@ function handleGoogleControl(
   return false;
 }
 
+async function handleIdentityControl(req: ParsedRequest, res: ServerResponse, state: GoogleEmulatorState): Promise<boolean> {
+  const refuse = (error: string) => {
+    sendJson(res, 400, { ok: false, error });
+    return true;
+  };
+  if (req.method === "POST" && req.pathname === "/__control/service-accounts") {
+    const body = asRecord(req.body) ?? {};
+    const clientEmail = asString(body.client_email) ?? `sim-sa-${Hex.encode(sha256(randomToken("sa", 8))).slice(0, 8)}@sim-google-project.iam.gserviceaccount.com`;
+    if (!SERVICE_ACCOUNT_EMAIL.test(clientEmail)) return refuse("client_email must look like name@project.iam.gserviceaccount.com");
+    if (clientEmail === FCM_TEST_ACCOUNT) return refuse("client_email names the built-in FCM test account");
+    if (Object.keys(state.serviceAccounts).length >= 100 && !ownGet(state.serviceAccounts, clientEmail)) return refuse("A namespace holds at most 100 service accounts");
+    const { key, privateKeyPem } = generatedServiceAccount(clientEmail);
+    state.serviceAccounts[clientEmail] = key;
+    sendJson(res, 200, serviceAccountFile(key, privateKeyPem, originOf(req)));
+    return true;
+  }
+  if (req.method === "POST" && req.pathname === "/__control/device-grant") {
+    const body = asRecord(req.body) ?? {};
+    const [clientId, androidClientId, loginHint, scope, nonce] = ["client_id", "android_client_id", "login_hint", "scope", "nonce"].map((key) => asString(body[key])?.trim());
+    if (!clientId || clientId.length > 256 || !oauthClient(state, clientId)) return refuse("client_id must name a known OAuth client");
+    if (androidClientId !== undefined && (!androidClientId || androidClientId.length > 256)) return refuse("android_client_id must be a client ID");
+    const account = loginHint ? googleAccounts(state).find((a) => a.email.toLowerCase() === loginHint.toLowerCase()) : undefined;
+    if (!account) return refuse("login_hint must name a known account");
+    if (!scope || scope.length > 4096) return refuse("scope is required");
+    if (nonce !== undefined && nonce.length > 512) return refuse("nonce is too long");
+    const grant: GoogleGrant = { email: account.email, scope, clientId, ...(androidClientId ? { azp: androidClientId } : {}), ...(nonce ? { nonce } : {}) };
+    const code = randomToken("4/0emu", 16);
+    state.authCodes[code] = grant;
+    pruneRecordCap(state.authCodes, 1000);
+    sendJson(res, 200, { server_auth_code: code, id_token: await idToken(req, state, grant, Math.floor(Date.now() / 1000)) });
+    return true;
+  }
+  return false;
+}
+
 export async function createGoogleEmulator(
   options: GoogleEmulatorOptions = {},
 ): Promise<RunningEmulator<GoogleEmulatorState>> {
@@ -1620,7 +1684,7 @@ export async function createGoogleEmulator(
         state.drafts = [];
       }
     },
-    onControl: handleGoogleControl,
+    onControl: async (req, res, ctx) => handleGoogleControl(req, res, ctx) || await handleIdentityControl(req, res, ctx.getState()),
     onRequest: async (req, res, ctx) => {
       const state = ctx.getState();
       if (await handleOAuthRoutes(req, res, state)) return;
