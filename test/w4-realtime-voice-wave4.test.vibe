@@ -228,13 +228,13 @@ it.live("Telnyx Call Control transcribes and bridges calls with signed call.tran
     try control({ call_control_id:id, event:"answered" })
     try next(1)
   }
-  try refused(try action(third,"bridge",{ call_control_id:second }),"90018")
+  try refused(try action(third,"bridge",{ call_control_id:second }),"90071")
   try assert(try action(third,"bridge",{ call_control_id:fourth, park_after_unbridge:"self" }), (actual) => expect(actual.status).toBe(200))
   try next(2)
   const fifth = try dial("+15555550122")
   try control({ call_control_id:fifth, event:"answered" })
   try next(1)
-  try refused(try action(fifth,"bridge",{ call_control_id:fourth, prevent_double_bridge:true }),"10015")
+  try refused(try action(fifth,"bridge",{ call_control_id:fourth, prevent_double_bridge:true }),"90071")
   try assert(try control({ call_control_id:fourth, event:"hangup" }), (actual) => expect(actual.status).toBe(200))
   try assert(try next(1), (actual) => expect(actual.map(e => e.event_type)).toEqual(["call.hangup"]))
   const alive = effect (id:string) => ((try readJson(try http(telnyx.origin + "/v2/calls/" + encodeURIComponent(id),{ headers:{ authorization:bearer } }))) as { data:{ is_alive:boolean } }).data.is_alive
