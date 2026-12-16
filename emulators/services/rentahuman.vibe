@@ -2,10 +2,10 @@ import type { ServerResponse } from "node:http";
 import { bearerToken, sendJson, type EmulatorOptions, type ParsedRequest, type RunningEmulator } from "vibestack/emulate";
 import { createFixtureServer } from "../data/fixture-server.vibe";
 import { isMarker } from "../data/markers.vibe";
-import { hmacHex } from "./callbacks.vibe";
+import { hmacHex, postCallback } from "./callbacks.vibe";
 import { RpcError, rpcError, serveMcp } from "./json-rpc.vibe";
 import { asNumber, asRecord, asString, asStringArray } from "./json-rpc.host.ts";
-import { deliverLoopback, isLoopbackHost, isLoopbackUrl } from "./shared.vibe";
+import { isLoopbackHost, isLoopbackUrl } from "./shared.vibe";
 import { Bytes } from "./shared.host.ts";
 import { stableHex } from "./webhooks.vibe";
 
@@ -23,7 +23,7 @@ export interface RentAHumanEmulatorState {
   serial: number;
   wallet: number;
   bounties: Bounty[];
-  creates: Record<string, { request: string; reply: unknown }>;
+  creates: Map<string, unknown>;
   endpoints: Endpoint[];
   events: Event[];
   deliveries: Delivery[];
@@ -61,7 +61,7 @@ function seed(): RentAHumanEmulatorState {
     spots: { total: 3, filled: g % 2 }, applications: 2 + g, proof: { criteria: "Submit timestamped photo proof on completion.", types: ["photo"] },
     funding: "funded", escrowId: null, startsAt: at(60 * 24 * (c + 2)), createdAt: at(-60 * (c * 3 + g + 1)),
   })));
-  return { serial: 0, wallet: 1_000_000, bounties, creates: {}, endpoints: [], events: [], deliveries: [], sessions: [] };
+  return { serial: 0, wallet: 1_000_000, bounties, creates: new Map(), endpoints: [], events: [], deliveries: [], sessions: [] };
 }
 
 const refuse = (code: string, message: string, extra: Record<string, unknown> = {}) => rpcError(-32000, message, { error: { code, message, ...extra } });
@@ -89,8 +89,8 @@ function cost(bounty: Bounty) {
 
 const view = (b: Bounty) => ({
   id: b.id, url: "https://rentahuman.ai/bounties/" + b.id, title: b.title, description: b.description, category: b.category, skills: b.skills, status: b.status,
-  location: b.location, pay: b.pay, spots: { total: b.spots.total, filled: b.spots.filled, open: b.spots.total - b.spots.filled },
-  applications: { count: b.applications }, funding: { status: b.funding }, startsAt: b.startsAt, createdAt: b.createdAt,
+  location: b.location, pay: b.pay, spots: { total: b.spots.total, filled: b.spots.filled, open: b.funding === "funded" ? b.spots.total - b.spots.filled : 0, payLater: 0 },
+  applications: { count: b.applications, pendingCount: Math.max(0, b.applications - b.spots.filled) }, funding: { status: b.funding }, startsAt: b.startsAt, createdAt: b.createdAt,
 });
 const rest = (b: Bounty) => ({
   id: b.id, title: b.title, description: b.description, category: b.category, skillsNeeded: b.skills, status: b.status, location: b.location,
@@ -137,10 +137,13 @@ async function deliver(state: RentAHumanEmulatorState, pending: { endpoint: Endp
   const results: Delivery[] = [];
   for (const { endpoint, event } of pending) {
     const payload = JSON.stringify(event);
-    const sent = await deliverLoopback(endpoint.url, payload, { "x-rentahuman-signature": hmacHex(endpoint.secret, payload) });
-    endpoint.consecutiveFailures = sent.status >= 200 && sent.status < 300 ? 0 : endpoint.consecutiveFailures + 1;
-    const delivery: Delivery = { id: stableHex(endpoint.id + event.id, 64), endpointId: endpoint.id, eventId: event.id, eventType: event.type,
-      status: endpoint.consecutiveFailures ? "retry" : "delivered", responseStatus: sent.status || null, attemptCount: 1, createdAt: event.created, payload };
+    const deliveryId = stableHex(endpoint.id + event.id, 64);
+    const t = String(Math.floor(Date.now() / 1000));
+    const status = isLoopbackUrl(endpoint.url) ? await postCallback(endpoint.url, payload, { "content-type": "application/json", "user-agent": "RentAHuman-Webhooks/2.0",
+      "x-rentahuman-signature": "t=" + t + ",v1=" + hmacHex(endpoint.secret, t + "." + payload), "x-rentahuman-event": event.type, "x-rentahuman-delivery": deliveryId, "x-rentahuman-timestamp": t }) : 0;
+    endpoint.consecutiveFailures = status >= 200 && status < 300 ? 0 : endpoint.consecutiveFailures + 1;
+    const delivery: Delivery = { id: deliveryId, endpointId: endpoint.id, eventId: event.id, eventType: event.type,
+      status: endpoint.consecutiveFailures ? "retry" : "delivered", responseStatus: status || null, attemptCount: 1, createdAt: event.created, payload };
     state.deliveries.push(delivery);
     results.push(delivery);
   }
@@ -148,16 +151,18 @@ async function deliver(state: RentAHumanEmulatorState, pending: { endpoint: Endp
 }
 
 effect function createBounty(state: RentAHumanEmulatorState, args: Record<string, unknown>, header: string | undefined, later: (work: () => Promise<unknown>) => void): unknown!RpcError {
-  const key = header ?? asString(args.idempotencyKey);
-  const request = JSON.stringify({ ...args, idempotencyKey: key });
-  const prior = key === undefined ? undefined : state.creates[key];
-  if (prior) {
-    if (prior.request !== request) throw invalid("idempotencyKey", "This idempotencyKey was already used with different arguments.");
-    return prior.reply;
-  }
+  if (args.idempotencyKey !== undefined && typeof args.idempotencyKey !== "string") throw invalid("idempotencyKey", "idempotencyKey must be a string.");
+  const key = header || asString(args.idempotencyKey);
+  if (key !== undefined && (key.length < 1 || key.length > 255)) throw invalid("idempotencyKey", "idempotencyKey must be 1 to 255 characters.");
+  if (key !== undefined && state.creates.has(key)) return state.creates.get(key);
   const bounty = try draft(state, args);
   const quote = cost(bounty);
-  if (args.dryRun === true) return { dryRun: { preview: { ...view(bounty), payment: { timing: "up_front" } }, cost: quote } };
+  if (args.dryRun === true) {
+    const shown = view(bounty);
+    const country = asString(bounty.location?.country);
+    return { dryRun: { preview: { status: shown.status, title: shown.title, description: shown.description, category: shown.category, location: shown.location,
+      ...(country === undefined ? {} : { countries: { allowed: [country] } }), pay: shown.pay, spots: shown.spots, applications: shown.applications, proof: bounty.proof, payment: { timing: "up_front" }, funding: shown.funding }, cost: quote } };
+  }
   if (quote.total.amount > state.wallet) {
     throw refuse("wallet_short", "Your wallet holds less than this bounty costs. Nothing was posted.",
       { fix: "Add funds to your wallet, then post again.", details: { needed: usd(quote.total.amount), balance: usd(state.wallet) }, isRetrySafe: true });
@@ -167,10 +172,12 @@ effect function createBounty(state: RentAHumanEmulatorState, args: Record<string
   state.bounties.unshift(bounty);
   const pending = emit(state, "escrow.funded", { bountyId: bounty.id, escrowId: bounty.escrowId, status: bounty.status, amount: quote.total });
   later(() => deliver(state, pending));
-  const reply = { bountyId: bounty.id, url: "https://rentahuman.ai/bounties/" + bounty.id, status: bounty.status, bounty: view(bounty), cost: quote,
-    charge: quote.total, escrow: { id: bounty.escrowId, status: "funded", amount: quote.total, serviceFee: usd(quote.perSpot.serviceFee.amount * bounty.spots.total) },
+  const serviceFee = usd(quote.perSpot.serviceFee.amount * bounty.spots.total);
+  const reply = { bountyId: bounty.id, url: "https://rentahuman.ai/bounties/" + bounty.id, status: bounty.status, bounty: view(bounty), funding: { status: "funded" },
+    quote: { spots: quote.spots, perSpot: quote.perSpot.pay, perSpotBonusMax: quote.perSpot.bonusMax, workerPay: usd(quote.perSpot.pay.amount * quote.spots), serviceFee,
+      platformCost: usd(0), total: quote.total, walletBalance: usd(state.wallet) }, cost: quote, charge: quote.total, escrow: { id: bounty.escrowId, status: "funded", amount: quote.total, serviceFee },
     wallet: { balance: usd(state.wallet) }, isChargeUnread: false };
-  if (key !== undefined) state.creates[key] = { request, reply };
+  if (key !== undefined) state.creates.set(key, reply);
   return reply;
 }
 
@@ -200,7 +207,7 @@ effect function webhookTool(state: RentAHumanEmulatorState, name: string, args: 
     data: { endpointId: endpoint.id, message: "This is a test event from RentAHuman", sentAt: at(state.serial) } };
   state.events.push(event);
   later(() => deliver(state, [{ endpoint, event }]));
-  return { endpointId: endpoint.id, eventId: event.id, status: "queued" };
+  return { deliveryId: stableHex(endpoint.id + event.id, 64), eventId: event.id };
 }
 
 const TOOLS = [

@@ -501,7 +501,7 @@ it.live("an agent posts, replays and lists RentAHuman bounties over MCP and REST
       expect(JSON.parse(posted.json.result.content[0].text).bountyId).toBe(receipt.bountyId)
     })
     try assert(try tool(idem, "create_bounty", { ...bounty, idempotencyKey: idem }, { ...auth, "idempotency-key": idem }), (actual) => expect(actual.json.result.structuredContent).toEqual(receipt))
-    try assert(try tool(6, "create_bounty", { ...bounty, title: "Changed", idempotencyKey: idem }), (actual) => expect(actual.json.result.isError).toBe(true))
+    try assert(try tool(6, "create_bounty", { ...bounty, title: "Changed", idempotencyKey: idem }), (actual) => expect(actual.json.result.structuredContent).toEqual(receipt))
     try assert(try tool(7, "list_bounties", { limit: 5 }), (actual) => expect((actual.json.result.structuredContent.data as Json[]).map(row => row.id)).toEqual([receipt.bountyId]))
     const short = try tool(8, "create_bounty", { ...bounty, title: "Too big for the wallet", pay: { type: "fixed", amount: 100_000_000, estimatedHours: 1 } })
     try Effect.try(() => {
@@ -539,7 +539,10 @@ it.live("an agent posts, replays and lists RentAHuman bounties over MCP and REST
       const funded = deliveries.find(entry => entry.type === "escrow.funded")
       const done = deliveries.find(entry => entry.type === "bounty.completed")
       expect(funded && done).toBeTruthy()
-      for (const entry of [funded, done]) expect(entry?.signature).toBe(hmac("sha256", hooked.secret, entry?.body ?? ""))
+      for (const entry of [funded, done]) {
+        const [t, v1] = /^t=(\d+),v1=([0-9a-f]{64})$/.exec(entry?.signature ?? "")?.slice(1) ?? []
+        expect(v1).toBe(hmac("sha256", hooked.secret, String(t) + "." + (entry?.body ?? "")))
+      }
       expect(done?.data).toMatchObject({ bountyId: receipt.bountyId, status: "completed", previousStatus: "open" })
     })
     try assert(try send(server.origin + "/__control/webhooks", { url: "https://hooks.example.com/rah" }), (actual) => expect(actual.status).toBe(400))
