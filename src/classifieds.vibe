@@ -1,8 +1,8 @@
 // spec/index.md, "Story: Participate on a site"
-import { isListing, listingCategories, listingCities, type Entry } from "../gen/index.ts"
+import { codeCategory, isListing, isListingReply, listingCategories, listingCities, type Entry } from "../gen/index.ts"
 import { repoText } from "./platform.host.ts"
 import { raise } from "./workspace.host.ts"
-import { esc, field, icon, tip } from "./ui.vibe"
+import { choice, esc, field, icon, tip } from "./ui.vibe"
 
 export type Section = { node:number, icon:string, title:string, heading:string, links:string[][] }
 export type RegionGroup = { name:string, tag:"a" | "button", items:string[] } | { name:string, tag:"div", items:RegionGroup[] }
@@ -14,12 +14,18 @@ export const directory = research<Directory>("classified-directory.json")
 type PhoneDirectory = { source:string, sections:[string,[string,string][]][] }
 export const phoneDirectory = research<PhoneDirectory>("classified-mobile.json")
 export type City = { id: string, name: string, areas: string[], nearby: string[] }
-export type Listing = { city: string, title: string, category: string, dollars: number }
+export type Contact = { postal: string, privacy: string, phone: string }
+export type Listing = Contact & { city: string, title: string, category: string, dollars: number, area: string }
 const regions: Record<string, Omit<City,"id">> = {
   sfbay: { name:"SF bay area", areas:directory.areas, nearby:directory.nearby },
   seattle: { name:"seattle-tacoma", areas:["see","est","tac"], nearby:["bellingham","olympic pen","skagit","wenatchee","yakima"] },
   portland: { name:"portland", areas:["mlt","wsc","clk"], nearby:["bend","corvallis","eugene","salem","east oregon"] },
-  austin: { name:"austin", areas:[], nearby:["college station","killeen","san antonio","san marcos","waco"] }
+  austin: { name:"austin", areas:[], nearby:["college station","killeen","san antonio","san marcos","waco"] },
+  newyork: { name:"new york city", areas:["mnh","brk","que","brx","stn","jsy","lgi","wch","fct"], nearby:["albany","catskills","central NJ","hudson valley","north jersey"] },
+  losangeles: { name:"los angeles", areas:["wst","sfv","lac","sgv","lgb","ant"], nearby:["bakersfield","inland empire","orange co","santa barbara","ventura"] },
+  chicago: { name:"chicago", areas:["chc","nch","wcl","sox","nwi"], nearby:["bloomington","champaign urbana","milwaukee","northwest IN","rockford"] },
+  boston: { name:"boston", areas:["gbs","nwb","bmw","nos","sob"], nearby:["cape cod","new hampshire","providence","south coast","worcester"] },
+  denver: { name:"denver", areas:[], nearby:["boulder","colorado springs","fort collins","high rockies","pueblo"] }
 }
 export const cities: City[] = listingCities.map(id => {
   const region = regions[id]
@@ -29,18 +35,74 @@ export const cities: City[] = listingCities.map(id => {
 export const city = (id: string) => cities.find(c => c.id === id)
 export const cityPath = (base: string, id: string, posting = false) =>
   id === "sfbay" && !posting ? base : base + id + (posting ? "/post" : "/")
+export const searchPath = (base: string, id: string, code: string) => cityPath(base, id) + "search/" + code
 
-export function listingEntry(text: string, detail: string, city: string, category: string, compensation: string) {
+// spec/index.md, "Story: Find and select / A category search lists only that category"
+const sectionCodes: Record<string,string> = {
+  community:"ccc act ats kid cls eve com grp vnn laf mis muc pet pol rnr rid vol",
+  services:"bbb aos bts cms cps crs cys evs fgs fns hws hss lbs lgs lss mas pas rts sks biz trv wet",
+  housing:"hhh apa swp off prk rea roo sha sub vac hou rew sbw",
+  autos:"cta sna pta ava bpa boo cta hva mpa mca rva tra wta",
+  "for sale":"sss ata ppa ara baa bar haa bip bia bka bfa ema moa cla cba syp sya ela gra zip fua gms foa hsa jwa maa msa pha sga tia tla taa vga waa",
+  jobs:"jjj acc ofc egr med sci bus csr edu etc fbh lab gov hum lgl mnu mar hea npo rej ret sls spa sec trd sof sad tch trp tfr web wri",
+  gigs:"ggg cpg crg cwg dmg evg lbg tlg wrg",
+  resumes:"rrr"
+}
+export function sectionCode(section: Section) {
+  const name = section.title.trim().toLowerCase()
+  const codes = sectionCodes[name]?.split(" ")
+  if (!codes) return undefined
+  if (codes.length !== section.links.flat().length + 1 || !codes.every(code => codeCategory(code) === name)) return raise(new Error("Unmatched category codes for " + section.title))
+  return codes
+}
+export const classifiedArea = (part: string) =>
+  /^(?:(?!search(?:\/|$))([a-z]+)(?:\/|$))?(?:(post)\/?|search\/([a-z]{3})\/?)?$/.exec(part)
+export function hostCity(host: string, path: string) {
+  const id = host.split(".")[0]
+  if (/^\/messages(?:\/|$)/.test(path)) return ""
+  return id !== "sfbay" && listingCities.includes(id) ? id + "/" : /^\/post\/?$/.test(path) ? "sfbay/" : ""
+}
+
+// spec/index.md, "Story: Participate on a site / A classified listing names a local city, a category and a bounded compensation"
+export function listingEntry(text: string, title: string, city: string, category: string, compensation: string, f: Record<string,string | undefined>) {
   const dollars = /^\d{1,6}$/.test(compensation) ? Number(compensation) : -1
-  if (!isListing(city, category, dollars)) return undefined
-  return { refId:city, text, detail:[detail,category,String(dollars)].join(" · ") }
+  const area = (f.geographic_area ?? "").trim()
+  const postal = (f.postal ?? "").trim()
+  const flag = f.show_phone_ok ?? ""
+  const showPhone = ["on","true","1"].includes(flag)
+  const typed = (f.contact_phone ?? "").trim()
+  const phone = showPhone ? typed : ""
+  const privacy = f.Privacy ?? "C"
+  if (!isListing(city, category, dollars)) return "Choose a category and a compensation in whole dollars up to 999999."
+  if (area.length > 40 || area.includes("·") || !/^(?:\d{5})?$/.test(postal)) return "Use a neighborhood of up to 40 characters and a five-digit ZIP code."
+  if (!isListingReply(privacy, showPhone, phone) || !["","false","0"].includes(flag) && !showPhone || !/^(?:\(?\d{3}\)?[ .-]?\d{3}[ .-]?\d{4})?$/.test(typed))
+    return "Choose an email privacy option and enter a ten-digit phone number to show it."
+  const ad: Omit<Listing,"city"> = { title, category, dollars, area, postal, privacy, phone }
+  return { refId:city, text, detail:JSON.stringify(ad) }
+}
+
+function parseDetail(text: string): unknown {
+  try { return JSON.parse(text) } catch (error) { return raise(error) }
 }
 
 export function listing(entry: Entry): Listing {
-  const parts = entry.detail.split(" · ")
-  const dollars = Number(parts.pop())
-  const category = parts.pop() ?? ""
-  return { city:entry.target, title:parts.join(" · "), category, dollars:Number.isSafeInteger(dollars) ? dollars : 0 }
+  const malformed = () => raise(new Error("Malformed listing " + entry.detail))
+  const parsed = parseDetail(entry.detail)
+  const fields = new Map<string,unknown>(typeof parsed === "object" && parsed !== null ? Object.entries(parsed) : [])
+  const text = (key: string) => {
+    const value = fields.get(key)
+    return typeof value === "string" ? value : malformed()
+  }
+  const dollars = fields.get("dollars")
+  if (typeof dollars !== "number" || !isListing(entry.target, text("category"), dollars)) return malformed()
+  return { city:entry.target, title:text("title"), category:text("category"), dollars, area:text("area"), postal:text("postal"), privacy:text("privacy"), phone:text("phone") }
+}
+
+const relays: Record<string,string> = { "for sale":"sale", autos:"sale", housing:"hous", services:"serv", community:"comm", gigs:"gigs", jobs:"job", resumes:"res" }
+export function relayAddress(id: string, category: string) {
+  const token = [0,1,2,3].map(seed => [...id].reduce((hash,c) => Math.imul(hash ^ c.charCodeAt(0),16777619) >>> 0,2166136261 + seed)
+    .toString(16).padStart(8,"0")).join("")
+  return token + "@" + (relays[category] ?? "sale") + ".craigslist.example.test"
 }
 
 // spec/index.md, "Story: Find and select"
@@ -61,5 +123,21 @@ export function postingFields() {
   return field("tag","category",`<select name="category" required>${options}</select>`)
     + field("compose","posting title",'<input name="detail" required maxlength="160" placeholder="posting title" autofocus>')
     + field("card","compensation",'<input name="compensation" required inputmode="numeric" pattern="[0-9]{1,6}" maxlength="6" placeholder="compensation">')
+    + field("target","city or neighborhood",'<input name="geographic_area" maxlength="40" placeholder="city or neighborhood">')
+    + field("target","ZIP code",'<input name="postal" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" placeholder="ZIP code" autocomplete="postal-code">')
     + `<label><span class="sr-only">posting body</span><textarea name="text" required maxlength="1500" rows="5" placeholder="posting body"></textarea></label>`
+    + choice("inbox","email privacy options","Privacy",[["C","CL mail relay (recommended)"],["A","show my real email address"],["P","no replies to this email"]])
+    + `<label class="check"><input type="checkbox" name="show_phone_ok">show my phone number</label>`
+    + field("phone","phone number",'<input name="contact_phone" type="tel" maxlength="14" placeholder="phone number" autocomplete="tel">')
+}
+
+export function postingInfo(id: string, category: string, area: string, contact: Contact, email: string) {
+  return `<div class="cl-posting-info"><p class="cl-location">${icon("target")}${esc(area)}${contact.postal ? ` <span class="postal">${esc(contact.postal)}</span>` : ""}</p>${replyOptions(id,category,contact,email)}</div>`
+}
+
+function replyOptions(id: string, category: string, contact: Contact, email: string) {
+  const mail = contact.privacy === "A" ? email : contact.privacy === "C" ? relayAddress(id, category) : ""
+  const rows = [mail ? `<li>reply by email: <a href="mailto:${esc(mail)}">${esc(mail)}</a></li>` : "<li>no replies by email</li>",
+    contact.phone ? `<li>call or text: <a href="tel:${esc(contact.phone.replace(/[^\d]/g,""))}">${esc(contact.phone)}</a></li>` : ""]
+  return `<details class="reply-info"><summary data-story='spec/index.md, "Story: Participate on a site"'>reply</summary><ul>${rows.join("")}</ul></details>`
 }

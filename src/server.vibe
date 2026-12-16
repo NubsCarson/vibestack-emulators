@@ -12,8 +12,8 @@ import { taskFor } from "./tasks.vibe"
 import { directory, documentPage, page } from "./page.vibe"
 import { calendarProduct, gmailProduct } from "./productivity.vibe"
 import { cloudflareHome, dnsOverview, docsAsset } from "./cloudflare.vibe"
-import { cityPath } from "./classifieds.vibe"
-import { listingCities, servesHost } from "../gen/index.effect.vibe"
+import { cityPath, classifiedArea, hostCity, searchPath } from "./classifieds.vibe"
+import { codeCategory, listingCities, servesHost, showsCategory } from "../gen/index.effect.vibe"
 import { type Fields, type Workspace, Workspaces, Refusal, refuse, snapshot, results, records, locate, location, mailbox, videoId } from "./workspace.vibe"
 import { listen, requestBody, sourceBytes, sourceText, type Tls } from "./server.host.ts"
 
@@ -24,7 +24,7 @@ const controls = sourceText(["controls","music","suggestions","social","tools","
 const loopback = new Set(["127.0.0.1", "::1", "::ffff:127.0.0.1"])
 const wikiRoute = /^\/(?:w\/index\.php|wiki\/(?:Special:Search|[a-zA-Z0-9_-]+_\([a-zA-Z0-9_-]+\)))\/?$/
 const addressed = /^\/(?!(?:sites|api|guide|registry|references|health)(?:\/|$))(?:[a-zA-Z0-9@_-]+\/)*[a-zA-Z0-9@_-]*$/
-const allowed = new Set(["action", "version", "item", "approved", "q", "text", "detail", "position", "tier", "pickup", "date", "time", "slot", "hours", "category", "compensation", "keywords", "email", "phone", "resume"])
+const allowed = new Set(["action", "version", "item", "approved", "q", "text", "detail", "position", "tier", "pickup", "date", "time", "slot", "hours", "category", "compensation", "keywords", "email", "phone", "resume", "geographic_area", "postal", "Privacy", "show_phone_ok", "contact_phone"])
 effect function requestText(req: IncomingMessage, html: boolean) {
   const type = req.headers["content-type"]?.split(";")[0].trim()
   if (type !== (html ? "application/x-www-form-urlencoded" : "application/json"))
@@ -110,7 +110,8 @@ effect function route(req: IncomingMessage, res: ServerResponse, { runs, restric
   if (url.origin !== base || (req.headers.origin && req.headers.origin !== base) ||
       (req.method === "POST" && req.headers["sec-fetch-site"] === "cross-site"))
     throw refuse("Local requests only.", 403)
-  const path = mapped && (addressed.test(url.pathname) || (mapped.id === "wikipedia" && wikiRoute.test(url.pathname))) ? mapped.path + url.pathname.slice(1) : url.pathname
+  const path = mapped && (addressed.test(url.pathname) || (mapped.id === "wikipedia" && wikiRoute.test(url.pathname)))
+    ? mapped.path + (mapped.id === "craigslist" ? hostCity(name, url.pathname) : "") + url.pathname.slice(1) : url.pathname
   const scope = req.headers["x-vibestack-namespace"]
   if (scope !== undefined && (typeof scope !== "string" || (url.searchParams.has("run") && url.searchParams.get("run") !== scope)))
     throw refuse("Ambiguous run.")
@@ -205,11 +206,18 @@ effect function route(req: IncomingMessage, res: ServerResponse, { runs, restric
   if (!match || !target) throw refuse("Unknown site.", 404)
   const operation = match[4]
   const classified = target.id === "craigslist" && !/^messages(?:\/|$)/.test(match[2] ?? "")
-  const area = classified ? /^(?:([a-z]+)(\/post)?\/?)?$/.exec(match[2] ?? "") : null
+  const area = classified ? classifiedArea(match[2] ?? "") : null
   // spec/index.md, "Story: Participate on a site"
   const city = area?.[1] ?? (classified && !html ? url.searchParams.get("city") : null) ?? "sfbay"
   const posting = !!area?.[2]
   if (!listingCities.includes(city) || (classified && !area)) throw refuse("Unknown city.", 404)
+  // spec/index.md, "Story: Find and select / A category search lists only that category"
+  const code = area?.[3] ?? ""
+  const category = codeCategory(code)
+  if (code && !category) throw refuse("Unknown category.", 404)
+  if (code && url.searchParams.getAll("query").length > 1) throw refuse("Ambiguous address.")
+  const typed = code ? (url.searchParams.get("query") ?? "").trim() : null
+  if (typed !== null && (typed.length > 1600 || typed.includes("\u0000"))) throw refuse("Invalid field length.")
   const posted = req.method === "POST" && operation !== "state" ? try fields(req, html, target) : undefined
   const site = scopedSite(target,restrictions.get(run))
   const key = site.id + ":" + run
@@ -227,12 +235,14 @@ effect function route(req: IncomingMessage, res: ServerResponse, { runs, restric
   if (field === "search" && (url.searchParams.getAll("title").length > 1 ||
     url.searchParams.has("title") && url.searchParams.get("title") !== "Special:Search"))
     throw refuse("Expected Special:Search.")
-  const {sub,events = []} = html && !classified ? try locate(site, before, part, q) : {sub:""}
-  const resume = !classified && part && !sub && before.phase !== "Active"
-    ? site.path + part + "?" + new URLSearchParams(field ? {[field]:q.trim(),run} : {run}) : undefined
-  const currentAddress = before.phase === "Active" && html && !classified && part && url.searchParams.has("run") &&
+  const {sub,events = []} = html && !classified ? try locate(site, before, part, q)
+    : typed !== null && before.phase === "Active" && !showsCategory(before, typed) ? {sub:"",events:[{type:"search" as const,q:typed}]} : {sub:""}
+  const resume = (!classified && part && !sub || typed !== null) && before.phase !== "Active"
+    ? site.path + part + "?" + new URLSearchParams(field ? {[field]:q.trim(),run} : typed ? {query:typed,run} : {run}) : undefined
+  const currentAddress = before.phase === "Active" && html && url.searchParams.has("run") && (!classified && part &&
     [...url.searchParams.keys()].every(key => key === "run" || Boolean(field) && key === field || field === "search" && ["title","fulltext"].includes(key))
-  const place = { city, posting, sub, origin:base, resume:currentAddress ? url.pathname + url.search : resume,
+    || typed !== null && [...url.searchParams.keys()].every(key => key === "run" || key === "query"))
+  const place = { city, posting, sub, origin:base, code, category, resume:currentAddress ? url.pathname + url.search : resume,
     ...(site.id === "chase" ? {section:url.searchParams.get("section") ?? ""} : {}) }
   if (req.method === "GET" && html) {
     for (const event of events) {
@@ -251,8 +261,10 @@ effect function route(req: IncomingMessage, res: ServerResponse, { runs, restric
     throw refused
   }
   if (!html) return send(res, 200, snapshot(site, run, current(), city))
-  const destination = classified ? cityPath(site.path, city, posting && payload.action !== "post") : site.path + (mailbox(site, part) || location(site, before, current().state, sub, payload))
-  return redirect(res, resume ?? destination + "?run=" + run)
+  const listed = code ? current().state.query : ""
+  const destination = classified ? code ? searchPath(site.path, city, code) : cityPath(site.path, city, posting && payload.action !== "post") : site.path + (mailbox(site, part) || location(site, before, current().state, sub, payload))
+  const searched = listed ? new URLSearchParams({query:listed}) + "&" : ""
+  return redirect(res, resume ?? destination + "?" + searched + "run=" + run)
 }
 
 function secure(res: ServerResponse) {

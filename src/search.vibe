@@ -1,6 +1,6 @@
 import { controlIndex, controlText, refuse, sha256Hex } from "./search.host.ts"
 import { esc, glyph, icon, tip } from "./ui.vibe"
-import { citySwitcher, cityPath, cities, directory, phoneDirectory, type RegionGroup, type City, type Section } from "./classifieds.vibe"
+import { citySwitcher, cityPath, cities, directory, phoneDirectory, searchPath, sectionCode, type RegionGroup, type City, type Section } from "./classifieds.vibe"
 
 type Graphic = { key: string, file: string, sha256: string }
 const icons = new Map<string,string>()
@@ -166,17 +166,24 @@ export function googleSource(domain: string) {
 export function classifiedDirectory(nav: string, search: string, post: boolean, form: Form, control: Control, run:string, base:string, city:City) {
   const holder = form("search","Browse",'<input type="hidden" name="q">')
     .replace("<form ",'<form id="cl-browse" hidden ').replace(control("search","Browse"),"")
-  const labels:Record<string,string> = {bikes:"bicycle",furniture:"desk",sporting:"camp", "apts / housing":"housing", "cars + trucks":"autos",
-    "software / qa / dba":"software", "food / bev / hosp":"coffee", "farm + garden":"garden", "arts + crafts":"prints", "photo + video":"photo",
-    "cds / dvd / vhs":"records", "marketing / pr / ad":"marketing", "event":"events", "creative":"design", "lessons":"classes"}
+  const labels:Record<string,string> = {bikes:"bicycle"}
   function link(name:string,query=name,cls="cl-app-anchor text-only",body='<span class="label">'+esc(name)+'</span>') {
     return control("search",name)
       .replace('<button type="submit"',() => `<a tabindex="0"${cls ? ' class="'+esc(cls)+'"' : ""} href="#results" data-submit="cl-browse" data-query="${esc(query)}"`)
       .replace(">"+esc(name)+"</button>",() => ">"+body+"</a>")
   }
-  function group({node,icon,title,heading,links}: Section) {
-    const intro = link(title,title,heading,`<span class="emoji">${esc(icon)}</span><span class="label">${esc(title)}</span>`)
-    const columns = links.map(items => '<div class="column">'+items.map(text => link(text,labels[text] ?? text)).join("")+'</div>')
+  function coded(name:string,code:string,cls="cl-app-anchor text-only",body='<span class="label">'+esc(name)+'</span>') {
+    return control("search",name)
+      .replace('<button type="submit"',() => `<a tabindex="0" class="${esc(cls)}" href="${esc(searchPath(base,city.id,code))}?run=${run}"`)
+      .replace(">"+esc(name)+"</button>",() => ">"+body+"</a>")
+  }
+  function group(section: Section) {
+    const {node,icon,title,heading,links} = section
+    const codes = sectionCode(section)
+    const emoji = `<span class="emoji">${esc(icon)}</span><span class="label">${esc(title)}</span>`
+    const intro = codes ? coded(title,codes[0],heading,emoji) : link(title,title,heading,emoji)
+    let index = 0
+    const columns = links.map(items => '<div class="column">'+items.map(text => codes ? coded(text,codes[++index]) : link(text,labels[text] ?? text)).join("")+'</div>')
     return `<div class="cl-link-table" data-section="${node}">${intro}<div class="link-container">${columns.join("")}</div></div>`
   }
   const index = directory.sections.map((sections,i) => `<div class="${["left","center","right"][i]}">${sections.map(group).join("")}</div>`).join("")
@@ -268,7 +275,7 @@ export function classifiedDirectory(nav: string, search: string, post: boolean, 
     })
     return '<tr class="week">'+cells.join("")+'</tr>'
   })
-  const calendar = `<div class="calendar">${link("event calendar","events")}<div>
+  const calendar = `<div class="calendar">${coded("event calendar","eee")}<div>
     <table class="cl-date-picker" aria-label="Events in December 2026 and January 2027"><tbody>
     <tr class="day-header">${[..."SMTWTFS"].map(d=>"<th>"+d+"</th>").join("")}</tr>${days.join("")}</tbody></table></div></div>`
   return `<div class="cl-desktop-homepage mast">

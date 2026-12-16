@@ -46,6 +46,7 @@ effect function projection(fields: string, row: Record<string, string | number>,
 }
 
 const places = new Map([["94103","sfbay"],["78701","austin"],["97205","portland"],["98101","seattle"]])
+const metros = new Map([...places,["10001","newyork"],["90012","losangeles"],["60601","chicago"],["02108","boston"],["80202","denver"]])
 const member = "urn:li:person:riley"
 const brand = "00000000-0000-4000-8000-000000000001"
 const shareId = (n:number) => "urn:li:share:" + (1000000 + n)
@@ -252,7 +253,7 @@ export effect function providerReply(url: URL, method: string, run: string, work
   if (method === "GET" && site.id === "craigslist") {
     const zip = /^\/(\d{5})\/area$/.exec(tail)?.[1]
     if (!zip) throw refuse("Use a five-digit ZIP code.")
-    const area = city(places.get(zip) ?? "")
+    const area = city(metros.get(zip) ?? "")
     if (!area) throw refuse("No demo area for this ZIP code.",404)
     return ok({accountMessages:[],apiVersion:1,data:{abbreviation:area.id,description:area.name},errors:[]})
   }
