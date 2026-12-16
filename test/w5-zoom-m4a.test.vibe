@@ -1,0 +1,90 @@
+// spec/index.md, "Story: Enter a simulation"
+import { expect, it } from "@effect/vitest"
+import { assert, http, readBuffer, readJson, readText } from "./journeys.vibe"
+import { blob, formData, toBytes, toText } from "./journeys.host.ts"
+import { m4aLayout } from "./w5-zoom-m4a.host.ts"
+import { startProvider } from "../emulators/providers.vibe"
+
+type Json = ReturnType<typeof JSON.parse>
+
+const cueEnd = (vtt: string) => {
+  const [h = "0", m = "0", s = "0"] = [...vtt.matchAll(/--> (\d\d):(\d\d):(\d\d\.\d{3})/g)].at(-1)?.slice(1) ?? []
+  return Number(h) * 3600 + Number(m) * 60 + Number(s)
+}
+
+const frameCount = (layout: ReturnType<typeof m4aLayout>) => layout.stsz?.sizes.length ?? 0
+
+it.live("a Zoom M4A recording file is ISO-BMFF AAC audio that lasts as long as its transcript", () => effect {
+  const zoom = try tryPromise(() => startProvider("zoom"))
+  const openai = try tryPromise(() => startProvider("openai"))
+  try ensuring(effect {
+    const token = (try readJson(try http(zoom.origin + "/oauth/token", { method: "POST",
+      headers: { authorization: "Basic " + toText(toBytes("sim-zoom-client-id:sim-zoom-client-secret"), "base64"), "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ grant_type: "account_credentials", account_id: "sim-zoom-account-id" }) }))).access_token as string
+    const auth = { authorization: "Bearer " + token }
+    const uuid = encodeURIComponent(encodeURIComponent("4444AAAiAAAAAiAiAiiAii=="))
+    const recording = (try readJson(try http(zoom.origin + "/v2/meetings/" + uuid + "/recordings", { headers: auth }))) as Json
+    const files = recording.recording_files as Json[]
+    const meta = files.find((f) => f.file_type === "M4A")
+    try Effect.try(() => expect(meta).toMatchObject({ file_extension: "M4A", recording_type: "audio_only", status: "completed" }))
+    const response = try http(String(meta.download_url), { headers: auth })
+    try Effect.try(() => {
+      expect(response.status).toBe(200)
+      expect(response.headers.get("content-type")).toContain("audio/mp4")
+      expect(response.headers.get("content-disposition")).toContain(".m4a")
+    })
+    const bytes = new Uint8Array(try readBuffer(response))
+    const vtt = try readText(try http(String(files.find((f) => f.file_type === "TRANSCRIPT").download_url), { headers: auth }))
+    const layout = try Effect.try(() => m4aLayout(bytes))
+    try Effect.try(() => {
+      expect(bytes.length).toBe(meta.file_size)
+      expect(recording.total_size).toBe(files.reduce((sum: number, f) => sum + Number(f.file_size), 0))
+      expect(layout.order).toEqual(["ftyp", "moov", "mdat"])
+      expect(layout.brands).toEqual(["M4A ", "M4A ", "mp42", "isom"])
+      expect(layout.tracks).toBe(1)
+      expect(layout.handler).toBe("soun")
+      expect(layout.entry).toEqual({ type: "mp4a", channels: 1, rate: 16000 })
+      expect(layout.decoder).toEqual({ objectType: 0x40, streamType: 5 })
+      expect(layout.config).toEqual([0x14, 0x08])
+      expect(layout.sl).toEqual([2])
+      const frames = layout.stsz?.sizes ?? []
+      expect(layout.stsz?.uniform).toBe(0)
+      expect(frames.length).toBeGreaterThan(0)
+      expect(layout.stts).toEqual([[frames.length, 1024]])
+      expect(layout.stsc).toEqual([[1, frames.length, 1]])
+      expect(layout.stco).toEqual([layout.mdat?.start])
+      expect(layout.mdat?.length).toBe(frames.reduce((sum, n) => sum + n, 0))
+      expect(((layout.mdat?.head[0] ?? 0) << 4) | ((layout.mdat?.head[1] ?? 0) >> 4)).not.toBe(0xfff)
+      expect(layout.media).toEqual({ timescale: 16000, duration: frames.length * 1024 })
+      const seconds = frames.length * 1024 / 16000
+      expect(cueEnd(vtt)).toBe(23)
+      expect(seconds).toBeGreaterThanOrEqual(cueEnd(vtt))
+      expect(seconds - cueEnd(vtt)).toBeLessThan(1024 / 16000)
+      expect(layout.movie).toEqual({ timescale: 1000, duration: Math.round(seconds * 1000) })
+      expect(layout.lyrics).toContain("The onboarding redesign ships in two weeks.")
+    })
+    const upload = formData([["file", blob([bytes], { type: "audio/mp4" }), "meeting.m4a"], ["model", "whisper-1"], ["response_format", "verbose_json"]])
+    const heard = (try readJson(try http(openai.origin + "/v1/audio/transcriptions", { method: "POST", headers: { authorization: "Bearer sim-openai-api-key" }, body: upload }))) as Json
+    try Effect.try(() => {
+      expect(heard.text).toBe("Thanks for joining. Let's review the plan for next quarter. The onboarding redesign ships in two weeks. Support volume dropped twelve percent after the help center refresh. Great. Jordan owns the launch checklist and Priya the support follow-up.")
+      expect(heard.duration).toBeCloseTo(frameCount(layout) * 1024 / 16000, 3)
+    })
+
+    try assert(try http(String(meta.download_url)), (actual) => expect(actual.status).toBe(401))
+    try assert(try http(zoom.origin + "/rec/download/" + String(meta.id) + "x", { headers: auth }), (actual) => expect(actual.status).toBe(404))
+    const short = (try readJson(try http(zoom.origin + "/__control/meetings", { method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ id: 81000000123, topic: "Stand-up", start_time: "2026-11-03T16:00:00Z", transcript: [{ speaker: "Mina Park", text: "Shipping today." }] }) }))) as Json
+    const shortFiles = (try readJson(try http(zoom.origin + "/v2/meetings/" + encodeURIComponent(encodeURIComponent(String(short.uuid))) + "/recordings", { headers: auth }))).recording_files as Json[]
+    const shortAudio = shortFiles.find((f) => f.file_type === "M4A")
+    const shortBytes = new Uint8Array(try readBuffer(try http(String(shortAudio.download_url), { headers: auth })))
+    const shortLayout = try Effect.try(() => m4aLayout(shortBytes))
+    try Effect.try(() => {
+      expect(shortBytes.length).toBe(shortAudio.file_size)
+      expect(shortLayout.stts).toEqual([[Math.ceil(5 * 16000 / 1024), 1024]])
+      expect(shortLayout.lyrics).toBe("Shipping today.")
+    })
+  }, orDie(effect {
+    try tryPromise(() => zoom.stop())
+    try tryPromise(() => openai.stop())
+  }))
+})

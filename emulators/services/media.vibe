@@ -129,6 +129,64 @@ function aac(seconds: number, transcript: string, sampleRate: number): Buffer {
   return Bytes.concat([id3(transcript), ...Array.from({ length: Math.max(1, Math.ceil((seconds * sampleRate) / 1024)) }, () => frame)]);
 }
 
+const descriptor = (tag: number, ...parts: readonly Buffer[]) => {
+  const body = Bytes.concat(parts);
+  const n = body.length;
+  return Bytes.concat([Bytes.from([tag, 0x80 | ((n >> 21) & 0x7f), 0x80 | ((n >> 14) & 0x7f), 0x80 | ((n >> 7) & 0x7f), n & 0x7f]), body]);
+};
+
+function adtsFrames(adts: Buffer) {
+  const skip = adts.toString("latin1", 0, 3) === "ID3" && adts.length >= 10
+    ? 10 + (((adts[6] ?? 0) & 0x7f) << 21 | ((adts[7] ?? 0) & 0x7f) << 14 | ((adts[8] ?? 0) & 0x7f) << 7 | ((adts[9] ?? 0) & 0x7f)) : 0;
+  const frames: Buffer[] = [];
+  let config = { profile: 1, index: 8, channels: 1 };
+  for (let at = skip; at + 7 <= adts.length && adts.readUInt16BE(at) >>> 4 === 0xfff;) {
+    const head = (adts[at + 1] ?? 0) & 1 ? 7 : 9;
+    const length = (((adts[at + 3] ?? 0) & 3) << 11) | ((adts[at + 4] ?? 0) << 3) | ((adts[at + 5] ?? 0) >> 5);
+    if (length <= head || at + length > adts.length) break;
+    if (!frames.length) config = { profile: (adts[at + 2] ?? 0) >> 6, index: ((adts[at + 2] ?? 0) >> 2) & 15, channels: (((adts[at + 2] ?? 0) & 1) << 2) | ((adts[at + 3] ?? 0) >> 6) };
+    frames.push(adts.subarray(at + head, at + length));
+    at += length;
+  }
+  return { frames, ...config };
+}
+
+function m4a(adts: Buffer, transcript: string): Buffer {
+  const { frames, profile, index, channels } = adtsFrames(adts);
+  const rate = aacRates[index] ?? 16000;
+  const ticks = frames.length * 1024;
+  const millis = Math.round((ticks * 1000) / rate);
+  const payload = frames.reduce((sum, frame) => sum + frame.length, 0);
+  const bitrate = Math.round((payload * 8 * rate) / Math.max(1, ticks));
+  const config = u16(((profile + 1) << 11) | (index << 7) | (channels << 3));
+  const largest = frames.reduce((max, frame) => Math.max(max, frame.length), 0);
+  const esds = full("esds", 0, 0, descriptor(3, u16(1), Bytes.from([0]),
+    descriptor(4, Bytes.from([0x40, 0x15]), u32(largest).subarray(1), u32(Math.round((largest * 8 * rate) / 1024)), u32(bitrate), descriptor(5, config)),
+    descriptor(6, Bytes.from([2]))));
+  const mp4a = box("mp4a", Bytes.alloc(6), u16(1), Bytes.alloc(8), u16(channels), u16(16), u16(0), u16(0), u32(rate < 65536 ? rate * 65536 : 0), esds);
+  const lyrics = box("udta", full("meta", 0, 0, full("hdlr", 0, 0, u32(0), Bytes.from("mdir"), Bytes.from("appl"), Bytes.alloc(8), Bytes.alloc(1)),
+    box("ilst", box("\u00a9lyr", box("data", u32(1), u32(0), Bytes.from(transcript))))));
+  const moov = (offset: number) => box("moov",
+    full("mvhd", 0, 0, u32(0), u32(0), u32(1000), u32(millis), u32(0x10000), u16(0x100), Bytes.alloc(10), matrix, Bytes.alloc(24), u32(2)),
+    box("trak",
+      full("tkhd", 0, 3, u32(0), u32(0), u32(1), u32(0), u32(millis), Bytes.alloc(8), u16(0), u16(1), u16(0x100), u16(0), matrix, u32(0), u32(0)),
+      box("mdia",
+        full("mdhd", 0, 0, u32(0), u32(0), u32(rate), u32(ticks), u16(0x55c4), u16(0)),
+        full("hdlr", 0, 0, u32(0), Bytes.from("soun"), Bytes.alloc(12), Bytes.from("SoundHandler\0")),
+        box("minf",
+          full("smhd", 0, 0, u16(0), u16(0)),
+          box("dinf", full("dref", 0, 0, u32(1), full("url ", 0, 1))),
+          box("stbl",
+            full("stsd", 0, 0, u32(1), mp4a),
+            full("stts", 0, 0, u32(1), u32(frames.length), u32(1024)),
+            full("stsc", 0, 0, u32(1), u32(1), u32(frames.length), u32(1)),
+            full("stsz", 0, 0, u32(0), u32(frames.length), ...frames.map((f) => u32(f.length))),
+            full("stco", 0, 0, u32(1), u32(offset)))))),
+    lyrics);
+  const ftyp = box("ftyp", Bytes.from("M4A ", "latin1"), u32(512), Bytes.from("M4A mp42isom", "latin1"));
+  return Bytes.concat([ftyp, moov(ftyp.length + moov(0).length + 8), box("mdat", ...frames)]);
+}
+
 export const audioTypes: Readonly<Record<string, string>> = {
   mp3: "audio/mpeg", wav: "audio/wav", opus: "audio/ogg", aac: "audio/aac", flac: "audio/flac", pcm: "audio/pcm",
   ulaw: "audio/basic", alaw: "audio/basic",
@@ -142,6 +200,7 @@ export function speech(container: string, words: readonly Word[], transcript: st
   if (container === "opus") return opus(seconds, transcript, sampleRate);
   if (container === "flac") return flac(seconds, transcript, sampleRate);
   if (container === "aac") return aac(seconds, transcript, sampleRate);
+  if (container === "m4a") return m4a(aac(seconds, transcript, sampleRate), transcript);
   return synthesize(words, format(container === "ulaw" ? "pcm_mulaw" : container === "alaw" ? "pcm_alaw" : "pcm_s16le"));
 }
 
@@ -232,7 +291,36 @@ function mp3Seconds(audio: Buffer, from: number) {
   return length ? round((Math.floor((audio.length - from) / length) * (mpeg1 ? 1152 : 576)) / rate) : undefined;
 }
 
+function child(bytes: Buffer, from: number, to: number, type: string): readonly [number, number] | undefined {
+  for (let at = from; at + 8 <= to;) {
+    const size = bytes.readUInt32BE(at);
+    if (size < 8 || at + size > to) return undefined;
+    if (bytes.toString("latin1", at + 4, at + 8) === type) return [at + 8, at + size];
+    at += size;
+  }
+  return undefined;
+}
+
+function boxPath(bytes: Buffer, path: readonly (readonly [string, number])[]): readonly [number, number] | undefined {
+  let range: readonly [number, number] | undefined = [0, bytes.length];
+  for (const [type, skip] of path) {
+    const found: readonly [number, number] | undefined = range && child(bytes, range[0], range[1], type);
+    range = found && found[0] + skip <= found[1] ? [found[0] + skip, found[1]] : undefined;
+  }
+  return range;
+}
+
+function isoAudio(audio: Buffer): { readonly transcript?: string; readonly seconds?: number } {
+  const mvhd = boxPath(audio, [["moov", 0], ["mvhd", 0]]);
+  const lyrics = boxPath(audio, [["moov", 0], ["udta", 0], ["meta", 4], ["ilst", 0], ["\u00a9lyr", 0], ["data", 8]]);
+  const header = mvhd && mvhd[0] + 20 <= mvhd[1] ? (audio[mvhd[0]] === 1 && mvhd[0] + 32 <= mvhd[1] ? [audio.readUInt32BE(mvhd[0] + 20), Number(audio.readBigUInt64BE(mvhd[0] + 24))]
+    : [audio.readUInt32BE(mvhd[0] + 12), audio.readUInt32BE(mvhd[0] + 16)]) : [0, 0];
+  const [scale = 0, duration = 0] = header;
+  return { ...(lyrics ? { transcript: audio.toString("utf8", lyrics[0], lyrics[1]) } : {}), ...(scale ? { seconds: round(duration / scale) } : {}) };
+}
+
 export function inspectAudio(audio: Buffer): { readonly transcript?: string; readonly seconds?: number } {
+  if (audio.toString("latin1", 4, 8) === "ftyp") return isoAudio(audio);
   if (audio.toString("latin1", 0, 4) === "RIFF") {
     let byteRate = 0;
     for (let at = 12; at + 8 <= audio.length;) {
