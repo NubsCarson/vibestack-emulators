@@ -93,8 +93,9 @@ const analytics = /^\/rest\/memberCreatorPostAnalytics\?q=entity&entity=\((share
 
 type Item = typeof item.Type;
 const invitationStates = S.Literals(["UNSENT", "ABORTED", "PENDING", "BOUNCED", "ACCEPTED", "IGNORED", "REJECTED", "WITHDRAWN", "EXPIRED", "BLOCKED"]);
+const invitationSources = S.Literals(["ABI", "PYMK", "PROFILE", "OTHER"]);
 type Invitation = {
-  id: string; inviter: string; invitee: string; message?: string; state: typeof invitationStates.Type;
+  id: string; inviter: string; invitee: string; message?: string; state: typeof invitationStates.Type; source: typeof invitationSources.Type;
   created: number; sentAt: number; lastModified: number; validationToken: string;
 };
 const people = [
@@ -176,7 +177,8 @@ function log(state: State, step: string) {
 
 effect function readJson(req: IncomingMessage) {
   const size = Number(req.headers["content-length"]);
-  if (req.headers["content-type"] !== "application/json" || !Number.isInteger(size) || size < 2 || size > 16384) {
+  const media = (req.headers["content-type"] ?? "").split(";")[0].trim().toLowerCase();
+  if (media !== "application/json" || !Number.isInteger(size) || size < 2 || size > 16384) {
     throw refuse(400, "ILLEGAL_ARGUMENT", "Request body could not be converted to data map");
   }
   const bytes = try tryPromise({ try: () => readBody(req, size), catch: () => new InvalidRequest() });
@@ -328,10 +330,16 @@ const invitationView = (row: Invitation) => ({ id: row.id, inviter: row.inviter,
   state: row.state, created: row.created, sentAt: row.sentAt, lastModified: row.lastModified, validationToken: row.validationToken });
 const illegal = (message: string) => refuse(400, "ILLEGAL_ARGUMENT", message);
 
+const unescape = (raw: string) => new URLSearchParams("v=" + raw).get("v") ?? "";
+const rawParameter = (url: URL, name: string) => url.search.slice(1).split("&").flatMap(pair => {
+  const at = pair.indexOf("=");
+  return unescape(at < 0 ? pair : pair.slice(0, at)) === name ? [at < 0 ? "" : pair.slice(at + 1)] : [];
+});
+
 effect function listParameter<T>(url: URL, name: string, schema: S.Decoder<T>) {
-  const raw = url.searchParams.getAll(name);
+  const raw = rawParameter(url, name);
   const listed = raw.length === 1 ? /^List\((.*)\)$/.exec(raw[0]) : null;
-  const values = listed ? listed[1].split(",").filter(value => value !== "") : raw;
+  const values = (listed ? listed[1].split(",").filter(value => value !== "") : raw).map(unescape);
   if (values.length > 100) throw illegal(name + " accepts at most 100 values");
   const decoded = S.decodeUnknownOption(S.Array(schema))(values);
   if (decoded._tag === "None") throw illegal(name + " has an invalid value");
@@ -339,11 +347,25 @@ effect function listParameter<T>(url: URL, name: string, schema: S.Decoder<T>) {
 }
 
 effect function timeFrame(url: URL) {
-  const tuple = url.searchParams.get("timeFrame");
-  const parts = tuple === null ? undefined : /^\((?:start:(\d{1,15}))?,?(?:end:(\d{1,15}))?\)$/.exec(tuple);
-  if (tuple !== null && !parts) throw illegal("timeFrame must be (start:{epoch ms},end:{epoch ms})");
-  const start = parts?.[1] ?? url.searchParams.get("timeFrame.start") ?? "0";
-  const end = parts?.[2] ?? url.searchParams.get("timeFrame.end") ?? String(Number.MAX_SAFE_INTEGER);
+  const records = rawParameter(url, "timeFrame");
+  const dotted = new Map((["start", "end"] as const).map(key => [key, url.searchParams.getAll("timeFrame." + key)]));
+  const bounds = new Map<string, string>();
+  for (const [key, values] of dotted) {
+    if (values.length > 1 || (values.length === 1 && records.length > 0)) throw illegal("timeFrame." + key + " is set more than once");
+    if (values.length === 1) bounds.set(key, values[0]);
+  }
+  if (records.length > 1) throw illegal("timeFrame is set more than once");
+  const record = records.length === 1 ? /^\((.*)\)$/.exec(records[0]) : null;
+  if (records.length === 1 && !record) throw illegal("timeFrame must be (start:{epoch ms},end:{epoch ms})");
+  for (const field of record && record[1] !== "" ? record[1].split(",") : []) {
+    const pair = /^([^:]*):(.*)$/.exec(field);
+    const key = pair ? unescape(pair[1]) : "";
+    if (!pair || (key !== "start" && key !== "end")) throw illegal("timeFrame must be (start:{epoch ms},end:{epoch ms})");
+    if (bounds.has(key)) throw illegal("timeFrame." + key + " is set more than once");
+    bounds.set(key, unescape(pair[2]));
+  }
+  const start = bounds.get("start") ?? "0";
+  const end = bounds.get("end") ?? String(Number.MAX_SAFE_INTEGER);
   if (!/^\d{1,16}$/.test(start) || !/^\d{1,16}$/.test(end)) throw illegal("timeFrame bounds must be epoch milliseconds");
   return { start: Number(start), end: Number(end) };
 }
@@ -351,7 +373,9 @@ effect function timeFrame(url: URL) {
 effect function findInvitations(state: State, url: URL) {
   const finder = url.searchParams.get("q");
   if (finder !== "inviter" && finder !== "invitee") throw illegal("GET /v2/invitations requires the finder q=inviter or q=invitee");
-  const states = try listParameter(url, "states", invitationStates);
+  if (url.searchParams.has("state") && url.searchParams.has("states")) throw illegal("Send states or state, not both");
+  const states = try listParameter(url, url.searchParams.has("state") ? "state" : "states", invitationStates);
+  const sources = finder === "inviter" ? try listParameter(url, "sources", invitationSources) : [];
   const invitees = finder === "inviter" ? try listParameter(url, "invitees", inviteeUrn) : [];
   const invitations = finder === "inviter" ? try listParameter(url, "invitations", invitationUrn) : [];
   const inviters = finder === "invitee" ? try listParameter(url, "inviters", personUrn) : [];
@@ -364,14 +388,15 @@ effect function findInvitations(state: State, url: URL) {
     throw illegal("start and count must be non-negative integers and count at most 100");
   }
   const rows = [...state.invitations.values()].toReversed().filter(row => row[finder] === owner &&
-    (states.length === 0 || states.includes(row.state)) && (invitees.length === 0 || invitees.includes(row.invitee)) &&
+    (states.length === 0 || states.includes(row.state)) && (sources.length === 0 || sources.includes(row.source)) && (invitees.length === 0 || invitees.includes(row.invitee)) &&
     (invitations.length === 0 || invitations.includes(row.id)) && (inviters.length === 0 || inviters.includes(row.inviter)) &&
     (customized === null || String(row.message !== undefined) === customized) && row.created >= from && row.created < until).map(invitationView);
   return answer(200, { elements: rows.slice(start, start + count), paging: { start, count, total: rows.length, links: [] } });
 }
 
-effect function closeInvitations(state: State, side: "inviter" | "invitee", next: Invitation["state"],
+effect function closeInvitations(state: State, side: "inviter" | "invitee", action: keyof typeof closing,
   data: readonly { invitationId: string; validationToken?: string }[]) {
+  const from = action === "ABORT" ? "UNSENT" : "PENDING";
   if (new Set(data.map(entry => entry.invitationId)).size !== data.length) throw illegal("inviteActionData names an invitation more than once");
   const rows = Array<Invitation>();
   for (const { invitationId, validationToken } of data) {
@@ -380,11 +405,11 @@ effect function closeInvitations(state: State, side: "inviter" | "invitee", next
       throw new Refusal({ status: 404, body: { status: 404, serviceErrorCode: 0, message: "Invitation " + invitationId + " not found" } });
     }
     if (side === "invitee" && validationToken !== row.validationToken) throw illegal("validationToken does not match " + invitationId);
-    if (row.state !== "PENDING") throw refuse(422, "UNPROCESSABLE_ENTITY", invitationId + " is " + row.state + ", not PENDING");
+    if (row.state !== from) throw refuse(422, "UNPROCESSABLE_ENTITY", invitationId + " is " + row.state + ", not " + from);
     rows.push(row);
   }
   const now = Date.now();
-  for (const row of rows) Object.assign(row, { state: next, lastModified: now });
+  for (const row of rows) Object.assign(row, { state: closing[action], lastModified: now });
   log(state, side === "inviter" ? "withdraw" : "respond");
   return { status: 200, headers: { "Cache-Control": "no-store" } } satisfies Answer;
 }
@@ -392,11 +417,11 @@ effect function closeInvitations(state: State, side: "inviter" | "invitee", next
 effect function invitationAction(state: State, req: IncomingMessage, action: string) {
   if (action === "inviterClosingInvitation") {
     const input = try decodeWith(inviterAction, try readJson(req));
-    return try closeInvitations(state, "inviter", closing[input.inviterActionType], input.inviteActionData);
+    return try closeInvitations(state, "inviter", input.inviterActionType, input.inviteActionData);
   }
   if (action === "inviteeClosingInvitation") {
     const input = try decodeWith(inviteeAction, try readJson(req));
-    return try closeInvitations(state, "invitee", closing[input.inviteeActionType], input.inviteActionData);
+    return try closeInvitations(state, "invitee", input.inviteeActionType, input.inviteActionData);
   }
   throw illegal("Action " + action + " is not supported by invitations");
 }
@@ -404,7 +429,7 @@ effect function invitationAction(state: State, req: IncomingMessage, action: str
 function addInvitation(state: State, inviter: string, invitee: string, message: string | undefined) {
   const id = "urn:li:invitation:" + String(7_100_000_000 + state.invitations.size + 1);
   const now = Date.now();
-  state.invitations.set(id, { id, inviter, invitee, message, state: "PENDING", created: now, sentAt: now, lastModified: now,
+  state.invitations.set(id, { id, inviter, invitee, message, state: "PENDING", source: "OTHER", created: now, sentAt: now, lastModified: now,
     validationToken: randomText(6, "base64url") });
   log(state, "invitation");
   return id;
