@@ -2,10 +2,9 @@ import type { ServerResponse } from "node:http";
 import { asNumber, asRecord, asString, sendJson, type EmulatorOptions, type RunningEmulator } from "vibestack/emulate";
 import { isMarker } from "../data/markers.vibe";
 import { body, createLoopbackService, deliver, digest, isLoopbackUrl, type Delivery, type Json } from "./commerce.vibe";
+import { printfulCatalog, type CatalogProduct, type CatalogVariant } from "./printful-catalog.vibe";
 
 type Variant = { id: number | null; external_id: string | null; product: number; variant_id: number; catalog_product: number; name: string; cost: number; retail: number; sku: string | null; image?: string };
-type CatalogVariant = { id: number; name: string; size: string; color: string | null; price: string };
-type CatalogProduct = { id: number; type: string; type_name: string; title: string; brand: string | null; model: string; image: string; variants: CatalogVariant[] };
 type Config = { url: string; types: string[]; params: unknown[] };
 export interface PrintfulEmulatorState {
   seq: number;
@@ -24,12 +23,6 @@ const VARIANTS: Variant[] = [
     name: `Fictional Trail Tee / ${size}`, cost: 12.95, retail: 24, sku: `TT-${size}` })),
   { id: 401010, external_id: "harbor-poster-18x24", product: 301002, variant_id: 1349, catalog_product: 1, name: "Harbor Lights Poster / 18x24", cost: 9.25, retail: 18, sku: "HLP-1824" },
 ];
-const CATALOG: CatalogProduct[] = [
-  { id: 71, type: "T-SHIRT", type_name: "T-Shirt", title: "Unisex Staple T-Shirt | Bella + Canvas 3001", brand: "Bella + Canvas", model: "3001",
-    image: "https://files.example.test/printful/catalog/71.png", variants: ["S", "M", "L"].map((size, i) => ({ id: 4011 + i, name: `Unisex Staple T-Shirt | Bella + Canvas 3001 (White / ${size})`, size, color: "White", price: "12.95" })) },
-  { id: 1, type: "POSTER", type_name: "Poster", title: "Enhanced Matte Paper Poster (in)", brand: null, model: "Enhanced Matte Paper Poster (in)",
-    image: "https://files.example.test/printful/catalog/1.png", variants: [{ id: 1349, name: "Enhanced Matte Paper Poster (in) (18″×24″)", size: "18″×24″", color: null, price: "9.25" }] },
-];
 const TYPES = ["package_shipped", "package_returned", "order_created", "order_updated", "order_failed", "order_canceled", "order_put_hold", "order_remove_hold", "product_synced", "product_updated", "product_deleted"];
 const STATES_REQUIRED = ["US", "CA", "AU"];
 const money = (n: number) => n.toFixed(2);
@@ -39,10 +32,18 @@ const ok = (res: ServerResponse, result: unknown, extra: Json = {}) => sendJson(
 const unix = () => Math.floor(Date.now() / 1000);
 const storeOf = (namespace: string) => 10_000_000 + (Number.parseInt(digest(`printful:${namespace}`, 6), 16) % 9_000_000);
 
-const catalogOf = (state: PrintfulEmulatorState) => [...state.catalog, ...CATALOG.filter((p) => !state.catalog.some((s) => s.id === p.id))];
-const catalogVariant = (state: PrintfulEmulatorState, id: number | undefined) =>
-  catalogOf(state).flatMap((product) => product.variants.map((variant) => ({ product, variant }))).find(({ variant }) => variant.id === id);
-const productView = (p: CatalogProduct) => ({ id: p.id, main_category_id: 24, type: p.type, type_name: p.type_name, title: p.title, brand: p.brand, model: p.model, image: p.image,
+const catalogOf = (state: PrintfulEmulatorState) => [...state.catalog, ...printfulCatalog().products.filter((p) => !state.catalog.some((s) => s.id === p.id))];
+const catalogProduct = (state: PrintfulEmulatorState, id: number) => state.catalog.find((p) => p.id === id) ?? printfulCatalog().product.get(id);
+function catalogVariant(state: PrintfulEmulatorState, id: number | undefined) {
+  for (const product of state.catalog) {
+    const variant = product.variants.find((v) => v.id === id);
+    if (variant) return { product, variant };
+  }
+  const found = id === undefined ? undefined : printfulCatalog().variant.get(id);
+  return found && !state.catalog.some((p) => p.id === found.product.id) ? found : undefined;
+}
+const CATALOG_PATH = /^\/products(?:\/\d+|\/variant\/\d+)?$/;
+const productView = (p: CatalogProduct) => ({ id: p.id, main_category_id: p.main_category_id, type: p.type, type_name: p.type_name, title: p.title, brand: p.brand, model: p.model, image: p.image,
   variant_count: p.variants.length, currency: "USD", options: [], dimensions: null, is_discontinued: false, avg_fulfillment_time: null, description: `${p.title}.`, techniques: [], files: [], origin_country: null });
 const variantView = (p: CatalogProduct, v: CatalogVariant) => ({ id: v.id, product_id: p.id, name: v.name, size: v.size, color: v.color, color_code: null, color_code2: null, image: p.image,
   price: v.price, in_stock: true, availability_regions: { US: "United States" }, availability_status: [{ region: "US", status: "in_stock" }], material: [] });
@@ -73,7 +74,9 @@ function seedCatalog(input: Json): CatalogProduct[] | string {
       const color = asString(v.color) ?? null;
       list.push({ id: vid, size, color, price: money(price), name: asString(v.name) ?? `${title} (${[color, size].filter(Boolean).join(" / ")})` });
     }
-    seeded.push({ id, title, type: asString(p.type) ?? "T-SHIRT", type_name: asString(p.type_name) ?? "Catalog product", brand: asString(p.brand) ?? null, model: asString(p.model) ?? title,
+    const category = asNumber(p.main_category_id) ?? 24;
+    if (!Number.isInteger(category) || category < 1) return `products[${String(index)}] main_category_id must be a positive integer`;
+    seeded.push({ id, title, main_category_id: category, categories: [category], type: asString(p.type) ?? "T-SHIRT", type_name: asString(p.type_name) ?? "Catalog product", brand: asString(p.brand) ?? null, model: asString(p.model) ?? title,
       image: asString(p.image) ?? `https://files.example.test/printful/catalog/${String(id)}.png`, variants: list });
   }
   return seeded;
@@ -131,6 +134,7 @@ export async function createPrintfulEmulator(options: EmulatorOptions = {}): Pro
     },
     onRequest: async (req, res, ctx) => {
       const auth = req.headers.authorization;
+      if (auth === undefined && req.method === "GET" && CATALOG_PATH.test(req.pathname)) return catalog(req.pathname, req.query, res, ctx.getState());
       if (!auth?.startsWith("Bearer ")) return fail(res, 401, "Malformed Authorization header.");
       if (!isMarker("printful", req.method, req.pathname, "authorization", auth)) return fail(res, 401, "The access token provided is invalid.");
       const state = ctx.getState();
@@ -164,20 +168,7 @@ export async function createPrintfulEmulator(options: EmulatorOptions = {}): Pro
             files: [], options: [], main_category_id: 24, warehouse_product_variant_id: null, availability_status: "active" })),
         });
       }
-      if (path === "/products" && method === "GET") {
-        const category = query.category_id === undefined ? undefined : query.category_id.split(",").map(Number);
-        return ok(res, catalogOf(state).filter(() => !category || category.includes(24)).map(productView));
-      }
-      const catalogProduct = /^\/products\/(\d+)$/.exec(path);
-      if (catalogProduct && method === "GET") {
-        const found = catalogOf(state).find((p) => p.id === Number(catalogProduct[1]));
-        return found ? ok(res, { product: productView(found), variants: found.variants.map((v) => variantView(found, v)) }) : fail(res, 404, "Product not found");
-      }
-      const variantPath = /^\/products\/variant\/(\d+)$/.exec(path);
-      if (variantPath && method === "GET") {
-        const found = catalogVariant(state, Number(variantPath[1]));
-        return found ? ok(res, { variant: variantView(found.product, found.variant), product: productView(found.product) }) : fail(res, 404, "Variant not found");
-      }
+      if (method === "GET" && CATALOG_PATH.test(path)) return catalog(path, query, res, state);
       if (path === "/shipping/rates" && method === "POST") {
         const input = body(req);
         const recipient = asRecord(input.recipient);
@@ -274,6 +265,20 @@ export async function createPrintfulEmulator(options: EmulatorOptions = {}): Pro
       return fail(res, 404, "Not found");
     },
   });
+}
+
+function catalog(path: string, query: Record<string, string | undefined>, res: ServerResponse, state: PrintfulEmulatorState) {
+  if (path === "/products") {
+    const ids = query.category_id ? new Set(query.category_id.split(",").map(Number)) : undefined;
+    return ok(res, catalogOf(state).filter((p) => !ids || p.categories.some((c) => ids.has(c))).map(productView));
+  }
+  const variant = /^\/products\/variant\/(\d+)$/.exec(path);
+  if (variant) {
+    const found = catalogVariant(state, Number(variant[1]));
+    return found ? ok(res, { variant: variantView(found.product, found.variant), product: productView(found.product) }) : fail(res, 404, "Not Found");
+  }
+  const found = catalogProduct(state, Number(path.slice("/products/".length)));
+  return found ? ok(res, { product: productView(found), variants: found.variants.map((v) => variantView(found, v)) }) : fail(res, 404, "Not Found");
 }
 
 async function send(state: PrintfulEmulatorState, namespace: string, type: string, data: Json) {

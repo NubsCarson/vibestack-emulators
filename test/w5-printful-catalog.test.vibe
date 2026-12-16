@@ -1,0 +1,73 @@
+// spec/index.md, "Story: Enter a simulation"
+import { expect, it } from "@effect/vitest"
+import { assert, http, parse, readJson, readText } from "./journeys.vibe"
+import { startProvider } from "../emulators/providers.vibe"
+
+type Provider = Awaited<ReturnType<typeof startProvider>>
+type Product = { id: number; main_category_id: number; variant_count: number }
+
+function client(origin: string, base: Record<string, string>, ns = "wave5") {
+  return effect (method: string, path: string, data?: unknown) => {
+    const response = try http(origin + path, { method,
+      headers: { "x-vibestack-namespace": ns, ...(data === undefined ? {} : { "content-type": "application/json" }), ...base },
+      ...(data === undefined ? {} : { body: JSON.stringify(data) }) })
+    const text = try readText(response)
+    return { status: response.status, body: text ? try parse(text) : text }
+  }
+}
+
+effect function control(origin: string, path: string, body: unknown) {
+  const response = try http(origin + path, { method: "POST", headers: { "content-type": "application/json", "x-vibestack-namespace": "wave5" }, body: JSON.stringify(body) })
+  return { status: response.status, body: try readJson(response) }
+}
+
+effect function run<E>(journey: (provider: Provider) => void!E!Scope) {
+  try scoped(effect {
+    const provider = try acquireRelease(tryPromise(() => startProvider("printful")), (provider) => promise(() => provider.stop()))
+    try journey(provider)
+  })
+}
+
+const notFound = { code: 404, result: "Not Found", error: { reason: "NotFound", message: "Not Found" } }
+
+it.live("Printful serves the public v1 catalog snapshot keyless, filters by real category and 404s ids outside it", () => run(effect (provider) => {
+  const open = client(provider.origin, {})
+  const call = client(provider.origin, { authorization: "Bearer sim-printful-token" })
+  const products: Product[] = (try open("GET", "/products")).body.result
+  try Effect.try(() => expect([products.length, products.reduce((n, p) => n + p.variant_count, 0)]).toEqual([605, 13981]))
+  try Effect.try(() => expect(products.find((p) => p.id === 71)).toMatchObject({ main_category_id: 24, title: "Unisex Staple T-Shirt | Bella + Canvas 3001", brand: "Bella + Canvas", model: "3001", type: "T-SHIRT" }))
+  try assert(try open("GET", "/products/variant/4011"), (actual) => expect(actual).toMatchObject({ status: 200, body: { code: 200, result: {
+    variant: { id: 4011, product_id: 71, name: "Bella + Canvas 3001 Unisex Short Sleeve Jersey T-Shirt with Tear Away Label (White / S)", size: "S", color: "White", price: "11.92" },
+    product: { id: 71, main_category_id: 24 } } } }))
+  try assert(try call("GET", "/products/71"), (actual) => expect([actual.body.result.variants.length, actual.body.result.variants[0].id]).toEqual([628, 4025]))
+  try assert(try open("GET", "/products/variant/13490"), (actual) => expect(actual).toEqual({ status: 404, body: notFound }))
+  try assert(try open("GET", "/products/99999999"), (actual) => expect(actual).toEqual({ status: 404, body: notFound }))
+  try assert(try client(provider.origin, { authorization: "Bearer live-printful-token" })("GET", "/products/variant/4011"),
+    (actual) => expect(actual).toMatchObject({ status: 401, body: { result: "The access token provided is invalid." } }))
+  try assert(try open("GET", "/orders"), (actual) => expect(actual.status).toBe(401))
+  const tees: Product[] = (try open("GET", "/products?category_id=24")).body.result
+  try Effect.try(() => expect([tees.length, tees.slice(0, 3).map((p) => p.id)]).toEqual([61, [679, 918, 1367]]))
+  try Effect.try(() => expect(tees.filter((p) => p.main_category_id !== 24).length).toBeGreaterThan(0))
+  try assert(try open("GET", "/products?category_id=24,32"), (actual) => expect(actual.body.result).toHaveLength(75))
+  try assert(try open("GET", "/products?category_id=abc"), (actual) => expect(actual.body.result).toEqual([]))
+  try assert(try open("GET", "/products?category_id="), (actual) => expect(actual.body.result).toHaveLength(605))
+  const recipient = { name: "Avery Example", address1: "100 Example Street", city: "Springfield", state_code: "CA", country_code: "US", zip: "90001" }
+  try assert(try call("POST", "/orders", { recipient, items: [{ variant_id: 4025, quantity: 2 }] }),
+    (actual) => expect(actual.body.result).toMatchObject({ status: "draft", items: [{ variant_id: 4025, price: "13.92", product: { product_id: 71 } }], costs: { subtotal: "27.84" } }))
+  try assert(try call("POST", "/orders", { recipient, items: [{ variant_id: 13490 }] }), (actual) => expect(actual.body.result).toBe("Item 0: Variant not found"))
+}), 60000)
+
+it.live("Printful seeded catalog products override snapshot products for their namespace only", () => run(effect (provider) => {
+  const call = client(provider.origin, { authorization: "Bearer sim-printful-token" })
+  const other = client(provider.origin, { authorization: "Bearer sim-printful-token" }, "elsewhere")
+  try assert(try control(provider.origin, "/__control/catalog", { products: [{ id: 71, title: "Example Tee", main_category_id: 0, variants: [{ id: 4011, price: "9.99" }] }] }),
+    (actual) => expect(actual.status).toBe(400))
+  try assert(try control(provider.origin, "/__control/catalog", { products: [{ id: 71, title: "Example Tee", main_category_id: 9001, variants: [{ id: 4011, size: "S", color: "White", price: "9.99" }] }] }),
+    (actual) => expect(actual.body).toEqual({ ok: true, products: 1, variants: 1 }))
+  try assert(try call("GET", "/products/variant/4011"), (actual) => expect(actual.body.result).toMatchObject({ variant: { name: "Example Tee (White / S)", price: "9.99" }, product: { id: 71, main_category_id: 9001 } }))
+  try assert(try call("GET", "/products/variant/4025"), (actual) => expect(actual.status).toBe(404))
+  try assert(try call("GET", "/products?category_id=9001"), (actual) => expect(actual.body.result.map((p: Product) => p.id)).toEqual([71]))
+  try assert(try call("GET", "/products?category_id=24"), (actual) => expect(actual.body.result).toHaveLength(60))
+  try assert(try other("GET", "/products/variant/4011"), (actual) => expect(actual.body.result.variant).toMatchObject({ price: "11.92", color: "White" }))
+  try assert(try other("GET", "/products/variant/4025"), (actual) => expect(actual.status).toBe(200))
+}), 60000)

@@ -25,6 +25,7 @@
     "upstream": "node --import vibelang/register emulators/catalog.mjs",
     "provider": "node --import vibelang/register emulators/providers.vibe",
     "manifest": "node --import vibelang/register emulators/manifest.mjs",
+    "printful:catalog": "node --import vibelang/register emulators/services/printful-catalog.vibe",
     "bundle": "node --import vibelang/register qa/bundle.mjs",
     "bundle:full": "node --import vibelang/register qa/bundle.mjs --full",
     "platform:provider": "node --import vibelang/register emulators/platform/serve.mjs --service",

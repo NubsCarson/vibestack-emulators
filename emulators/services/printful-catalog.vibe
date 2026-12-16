@@ -1,0 +1,78 @@
+import { Schema as S } from "effect"
+import { getJson, print, snapshotText, writeSnapshot } from "./printful-catalog.host.ts"
+
+export type CatalogVariant = { id: number; name: string; size: string | null; color: string | null; price: string }
+export type CatalogProduct = { id: number; main_category_id: number; categories: number[]; type: string; type_name: string; title: string; brand: string | null; model: string; image: string; variants: CatalogVariant[] }
+export type Catalog = { products: CatalogProduct[]; product: Map<number, CatalogProduct>; variant: Map<number, { product: CatalogProduct; variant: CatalogVariant }> }
+
+const API = "https://api.printful.com"
+const id = S.Int.check(S.isGreaterThan(0))
+const text = S.String.check(S.isMaxLength(4096))
+const optional = S.NullOr(text)
+const product = { id, main_category_id: id, type: text, type_name: text, title: text, brand: optional, model: text, image: text }
+const row = S.Union([S.Tuple([id, optional, optional, text]), S.Tuple([id, optional, optional, text, text])])
+const snapshot = S.Struct({
+  source: text,
+  products: S.Array(S.Struct({ ...product, categories: S.Array(id).check(S.isMaxLength(1000)), variant_name: text, variants: S.Array(row).check(S.isMaxLength(5000)) })).check(S.isMaxLength(5000)),
+})
+const listing = S.Struct({ result: S.Array(S.Struct(product)).check(S.isMaxLength(5000)) })
+const detail = S.Struct({ result: S.Struct({ product: S.Struct(product),
+  variants: S.Array(S.Struct({ id, name: text, size: optional, color: optional, price: text })).check(S.isMaxLength(5000)) }) })
+const categories = S.Struct({ result: S.Struct({ categories: S.Array(S.Struct({ id })).check(S.isMaxLength(1000)) }) })
+
+const suffix = (size: string | null, color: string | null) => ` (${[color, size].filter(Boolean).join(" / ")})`
+
+let loaded: Catalog | undefined
+
+export function printfulCatalog(): Catalog {
+  if (loaded) return loaded
+  const products = S.decodeUnknownSync(S.fromJsonString(snapshot))(snapshotText()).products.map((p): CatalogProduct => ({
+    id: p.id, main_category_id: p.main_category_id, categories: [...p.categories], type: p.type, type_name: p.type_name, title: p.title, brand: p.brand, model: p.model, image: p.image,
+    variants: p.variants.map(([id, size, color, price, name]) => ({ id, size, color, price, name: name ?? p.variant_name + suffix(size, color) })),
+  }))
+  loaded = { products, product: new Map(products.map((p) => [p.id, p])), variant: new Map(products.flatMap((p) => p.variants.map((v) => [v.id, { product: p, variant: v }]))) }
+  return loaded
+}
+
+function compact(p: S.Schema.Type<typeof detail>["result"], categories: number[]) {
+  const counts = new Map<string, number>()
+  for (const v of p.variants) {
+    const end = suffix(v.size, v.color)
+    if (v.name.endsWith(end)) counts.set(v.name.slice(0, -end.length), (counts.get(v.name.slice(0, -end.length)) ?? 0) + 1)
+  }
+  const base = [...counts].reduce<[string, number]>((best, next) => next[1] > best[1] ? next : best, [p.product.title, 0])[0]
+  const { id, main_category_id, type, type_name, title, brand, model, image } = p.product
+  return { id, main_category_id, categories, type, type_name, title, brand, model, image, variant_name: base,
+    variants: p.variants.map((v) => v.name === base + suffix(v.size, v.color) ? [v.id, v.size, v.color, v.price] : [v.id, v.size, v.color, v.price, v.name]) }
+}
+
+error RefreshFailed { url: string; status: number }
+
+effect function fetchJson<A>(path: string, schema: S.Decoder<A>) {
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const response = try tryPromise(() => getJson(API + path))
+    if (response.status === 200) {
+      if (response.remaining === 0) try sleep(Duration.seconds(response.wait))
+      return try S.decodeUnknownEffect(schema)(response.body)
+    }
+    if (response.status !== 429) throw new RefreshFailed({ url: API + path, status: response.status })
+    try sleep(Duration.seconds(response.wait))
+  }
+  throw new RefreshFailed({ url: API + path, status: 429 })
+}
+
+export effect function refreshPrintfulCatalog() {
+  const list = (try fetchJson("/products", listing)).result
+  const membership = new Map<number, number[]>()
+  for (const category of (try fetchJson("/categories", categories)).result.categories) {
+    for (const p of (try fetchJson(`/products?category_id=${String(category.id)}`, listing)).result) membership.set(p.id, [...membership.get(p.id) ?? [], category.id])
+  }
+  const lines: string[] = []
+  for (const p of list) {
+    lines.push(JSON.stringify(compact((try fetchJson(`/products/${String(p.id)}`, detail)).result, (membership.get(p.id) ?? []).toSorted((a, b) => a - b))))
+    try Effect.try(() => print(`${String(lines.length)}/${String(list.length)} ${p.title}\n`))
+  }
+  try Effect.try(() => writeSnapshot(`{"source":"${API}/products","products":[\n${lines.join(",\n")}\n]}\n`))
+}
+
+if (import.meta.main) await runPromise(refreshPrintfulCatalog())

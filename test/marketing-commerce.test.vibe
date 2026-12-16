@@ -172,7 +172,7 @@ it.live("Printful lists store products, quotes shipping, confirms and ships orde
   try assert(try call("POST","/webhooks",{url:hooks.url,types:["order_teleported"]}), (actual) => expect(actual.status).toBe(400))
   try assert(try call("POST","/webhooks",{url:hooks.url,types:["order_created","order_updated","package_shipped"]}), (actual) => expect(actual.body.result).toMatchObject({url:hooks.url}))
   try assert(try call("POST","/orders",{recipient:{...recipient,address1:undefined},items:[{sync_variant_id:401002,quantity:1}]}), (actual) => expect(actual.body.result).toBe("Recipient: Address is missing"))
-  try assert(try call("POST","/orders",{recipient,items:[{variant_id:1}]}), (actual) => expect(actual.body.result).toBe("Item 0: Variant not found"))
+  try assert(try call("POST","/orders",{recipient,items:[{variant_id:13490}]}), (actual) => expect(actual.body.result).toBe("Item 0: Variant not found"))
   const order = try call("POST","/orders",{external_id:"order-1001",recipient,items:[{sync_variant_id:401002,quantity:2},{external_variant_id:"harbor-poster-18x24"}]})
   try Effect.try(() => {
     expect(order.body.result).toMatchObject({external_id:"order-1001",status:"draft",costs:{subtotal:"35.15",currency:"USD"},shipments:[]})
