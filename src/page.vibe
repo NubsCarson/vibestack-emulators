@@ -96,7 +96,7 @@ export function directory(run: string, origin: string, available: Site[], curren
   </main><script src="/controls.js" defer></script>`)
 }
 
-export function page(site: Site, run: string, w: Workspace, error = "", place: { city: string, posting: boolean, sub?: string, resume?: string, section?: string, pwd?: string } = { city:"sfbay", posting:false }) {
+export function page(site: Site, run: string, w: Workspace, error = "", place: { city: string, posting: boolean, sub?: string, resume?: string, section?: string, pwd?: string, root?: string } = { city:"sfbay", posting:false }) {
   const s = w.state
   const supports = (action: string) => site.actions.includes(action)
   const here = city(place.city) ?? cities[0]
@@ -184,9 +184,10 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
   if (call && s.phase !== "Challenge") {
     const control = (action: "join" | "leave", label: string, extra: string) =>
       supports(action) ? localControl(action,label).replace('<button type="submit"',() => '<button type="submit" ' + extra) : ""
-    const view = meetingView({m:call,s,run,path:site.path,url:place.resume ?? url,pwd:place.pwd ?? "",version:w.version,flash,
-      signIn:form("signIn","Sign in"),control})
-    return documentPage(call.kind === "meet" ? "Google Meet" : "Zoom",run,view + '<script src="/controls.js" defer></script>',"meeting-page",task)
+    const view = meetingView({m:call,s,run,path:place.root ?? site.path,url:place.resume ?? url,pwd:place.pwd ?? "",version:w.version,flash,
+      signIn:form("signIn","Sign in"),control,hidden})
+    const meet = call.kind === "meet"
+    return documentPage(meet ? "Google Meet" : "Zoom",run,view + '<script src="/controls.js" defer></script>',"meeting-page",meet ? task : "")
   }
   if (s.phase === "Guest") return shell(`<section class="login">${reset}${heading}<div class="persona"><span class="initials" aria-hidden="true">RP</span><span><strong>Riley Park</strong><small>riley@example.test</small></span></div>
     ${flash}${withIcon(form("signIn","Sign in"),"Sign in","signIn")}</section>`,"")

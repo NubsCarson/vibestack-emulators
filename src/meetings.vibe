@@ -1,5 +1,6 @@
 import type { Session } from "../gen/index.ts"
 import { esc, glyph, icon } from "./ui.vibe"
+import { joinHosts } from "./catalog.vibe"
 
 // spec/index.md, "Story: Participate on a site"
 export type Meeting = { kind: "meet" | "launch" | "join", id: string, ref: string }
@@ -8,6 +9,12 @@ export function meeting(sub: string): Meeting | undefined {
   if (/^[a-z]{3}-[a-z]{4}-[a-z]{3}$/.test(path)) return { kind:"meet", id:path, ref:"meet.google.com/" + path }
   const zoom = /^(j|wc\/join)\/(\d{9,11})$/.exec(path)
   return zoom ? { kind:zoom[1] === "j" ? "launch" : "join", id:zoom[2], ref:"zoom.us/j/" + zoom[2] } : undefined
+}
+// spec/index.md, "Story: Enter a simulation / Only this machine reaches a site, by a loopback name or a hostname the catalog lists"
+export function hostServes(host: string, sub: string) {
+  const kind = meeting(sub)?.kind
+  const own = Object.hasOwn(joinHosts, host)
+  return kind ? own && joinHosts[host].includes(kind) : !own
 }
 export const meetingRef = (ref: string) => /^(?:meet\.google\.com\/[a-z]{3}-[a-z]{4}-[a-z]{3}|zoom\.us\/j\/\d{9,11})$/.test(ref)
 export const devices = ["Microphone on · Camera on","Microphone off · Camera on","Microphone on · Camera off","Microphone off · Camera off"]
@@ -36,9 +43,8 @@ export function conferenceData(uri: string) {
 
 type Call = {
   m: Meeting, s: Session, run: string, path: string, url: string, pwd: string, version: string, flash: string, signIn: string,
-  control: (action: "join" | "leave", label: string, attrs: string) => string
+  control: (action: "join" | "leave", label: string, attrs: string) => string, hidden: (name: string, value: string) => string
 }
-const hidden = (name: string, value: string) => `<input type="hidden" name="${name}" value="${esc(value)}">`
 
 function toggles(zoom: boolean) {
   const toggle = (device: string, on: string, off: string, id = "") =>
@@ -48,7 +54,7 @@ function toggles(zoom: boolean) {
 }
 
 // spec/index.md, "Story: Participate on a site"
-export function meetingView({m,s,run,path,url,pwd,version,flash,signIn,control}: Call) {
+export function meetingView({m,s,run,path,url,pwd,version,flash,signIn,control,hidden}: Call) {
   const guest = s.phase !== "Active"
   const last = guest ? undefined : attendance(s,m.ref)
   const zoom = m.kind !== "meet"

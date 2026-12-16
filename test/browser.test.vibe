@@ -5683,6 +5683,19 @@ layer(TwinsLive, { excludeTestServices: true, timeout: "60 seconds" })((it) => {
     try Effect.try(() => expect(reset).toMatchObject({phase:"guest",query:"",history:[],cart:[]}))
     try verifyTask(false)
     try Effect.try(() => expect([...covered].sort()).toEqual(active.actions.toSorted()))
+    if (id === "gcal") {
+      // spec/index.md, "Story: Participate on a site"
+      const meet = server.origin + "/sites/gcal/xqf-mbrt-kzn?run=" + run
+      try assert(try tryPromise(() => page.goto(meet,{waitUntil:"load"})), (actual) => expect(actual?.status()).toBe(200))
+      try tryPromise(() => page.locator('input[aria-label="Your name"]').fill("Guest"))
+      try assert(try step("Ask to join","join",403,meet), (actual) => expect(actual).toMatchObject({phase:"guest",history:[]}))
+      try assert(try tryPromise(() => body()), (actual) => expect(actual).toContain("Sign in first."))
+      try assert(try step("Sign in","signIn",200,meet), (actual) => expect(actual.phase).toBe("challenge"))
+      try assert(try step("Approve","verify",200,meet), (actual) => expect(actual).toMatchObject({phase:"active",history:[]}))
+      try assert(try tryPromise(() => page.$eval(".meeting-join h1",el => el.textContent)), (actual) => expect(actual).toBe("Ready to join?"))
+      try tryPromise(() => page.goto(root,{waitUntil:"load"}))
+      try assert(try step("Reset run","reset"), (actual) => expect(actual.phase).toBe("guest"))
+    }
     if (id === "instacart") {
       try step("Sign in","signIn")
       try step("Approve","verify")

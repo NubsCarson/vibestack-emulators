@@ -12,7 +12,7 @@ import { directory, documentPage, page } from "./page.vibe"
 import { calendarProduct, gmailProduct } from "./productivity.vibe"
 import { cloudflareHome, dnsOverview, docsAsset } from "./cloudflare.vibe"
 import { cityPath } from "./classifieds.vibe"
-import { meeting } from "./meetings.vibe"
+import { hostServes, meeting } from "./meetings.vibe"
 import { listingCities, servesHost } from "../gen/index.effect.vibe"
 import { type Fields, type Workspace, Workspaces, Refusal, refuse, snapshot, results, records, locate, location } from "./workspace.vibe"
 import { listen, requestBody, sourceBytes, sourceText, type Tls } from "./server.host.ts"
@@ -102,7 +102,7 @@ effect function route(req: IncomingMessage, res: ServerResponse, { runs, restric
   // spec/index.md, "Story: Enter a simulation / Only this machine reaches a site, by a loopback name or a hostname the catalog lists"
   const host = (req.headers.host ?? "").toLowerCase()
   const [, name = "", port = ""] = /^([a-z0-9.-]+)(?::(\d{1,5}))?$/.exec(host) ?? []
-  const mapped = tls || parent ? undefined : sites.find(site => site.hosts.includes(name))
+  const mapped = tls || parent ? undefined : sites.find(site => site.hosts.includes(name) || !!site.joinHosts?.includes(name))
   if (!servesHost(name, port, String(req.socket.localPort), !!mapped, loopback.has(req.socket.remoteAddress ?? "")))
     throw refuse("Loopback host required.", 403)
   const base = protocol + "//" + host
@@ -111,6 +111,8 @@ effect function route(req: IncomingMessage, res: ServerResponse, { runs, restric
       (req.method === "POST" && req.headers["sec-fetch-site"] === "cross-site"))
     throw refuse("Local requests only.", 403)
   const path = mapped && (addressed.test(url.pathname) || (mapped.id === "wikipedia" && wikiRoute.test(url.pathname))) ? mapped.path + url.pathname.slice(1) : url.pathname
+  const joined = path !== url.pathname && !!mapped?.joinHosts?.includes(name)
+  if (path !== url.pathname && mapped?.joinHosts && !hostServes(name, url.pathname.slice(1))) throw refuse("Unknown page.", 404)
   const scope = req.headers["x-vibestack-namespace"]
   if (scope !== undefined && (typeof scope !== "string" || (url.searchParams.has("run") && url.searchParams.get("run") !== scope)))
     throw refuse("Ambiguous run.")
@@ -222,12 +224,13 @@ effect function route(req: IncomingMessage, res: ServerResponse, { runs, restric
   const call = site.id === "gcal" ? meeting(sub) : undefined
   if (call && url.searchParams.getAll("pwd").length > 1) throw refuse("Ambiguous address.")
   const pwd = call?.kind === "meet" ? "" : url.searchParams.get("pwd") ?? ""
-  const resume = call ? site.path + sub + "?" + new URLSearchParams(pwd ? {pwd,run} : {run})
+  const root = joined ? "/" : site.path
+  const resume = call ? root + sub + "?" + new URLSearchParams(pwd ? {pwd,run} : {run})
     : !classified && part && !sub && before.phase !== "Active"
     ? site.path + part + "?" + new URLSearchParams(field ? {[field]:q.trim(),run} : {run}) : undefined
   const currentAddress = before.phase === "Active" && html && !classified && part && url.searchParams.has("run") &&
     [...url.searchParams.keys()].every(key => key === "run" || Boolean(field) && key === field || field === "search" && ["title","fulltext"].includes(key))
-  const place = { city, posting, sub, pwd, resume:currentAddress && !call ? url.pathname + url.search : resume,
+  const place = { city, posting, sub, pwd, root, resume:currentAddress && !call ? url.pathname + url.search : resume,
     ...(site.id === "chase" ? {section:url.searchParams.get("section") ?? ""} : {}) }
   if (req.method === "GET" && html) {
     if (event?.type === "readMessage") try runs.attempt(key,site,{action:event.type,item:event.refId})

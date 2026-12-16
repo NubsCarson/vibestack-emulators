@@ -769,14 +769,25 @@ it.live("Meet and Zoom links open their join pages on their real hostnames and o
     expect(guest.text).toMatch(/<button type="submit" jsname="Qx7uuf" data-story='spec\/index.md, "Story: Participate on a site"' data-quint="participate" data-action="join">Ask to join<\/button>/)
     expect(guest.text).toContain('aria-label="Turn off microphone"')
     expect(guest.text).toContain('aria-label="Turn off camera"')
-    expect(guest.text).toContain(`action="/sites/gcal/xqf-mbrt-kzn?run=${run}"`)
+    expect(guest.text).toContain(`action="/xqf-mbrt-kzn?run=${run}"`)
   })
   for (const path of ["/xqf-mbrt","/XQF-MBRT-KZN","/j/1234","/wc/join/abc"]) try assert(try visit("meet.google.com",path + "?run=" + run), (actual) => expect(actual.status,path).toBe(404))
+  for (const [host,path] of [["meet.google.com","/"],["zoom.us","/"],["zoom.us","/?run=" + run],["app.zoom.us","/"],["meet.google.com","/j/85512345678"],["zoom.us","/xqf-mbrt-kzn"],
+    ["app.zoom.us","/j/85512345678"],["calendar.google.com","/xqf-mbrt-kzn"],["calendar.google.com","/j/85512345678"],["calendar.google.com","/wc/join/85512345678"]])
+    try assert(try visit(host,path), (actual) => {
+      expect(actual.status,host + path).toBe(404)
+      expect(actual.text).not.toContain("Google Calendar")
+    })
+  try assert(try visit("calendar.google.com","/?run=" + run), (actual) => expect(actual.text).toContain("<h1>Google Calendar</h1>"))
+  const {sites} = (try readJson(try http(server.origin + "/api/catalog"))) as {sites:{id:string,hosts:string[],joinHosts?:string[]}[]}
+  try assert(sites.find(site => site.id === "gcal"), (actual) => expect(actual).toMatchObject({hosts:["calendar.google.com"],joinHosts:["meet.google.com","zoom.us","app.zoom.us"]}))
   const launch = try visit("zoom.us","/j/85512345678?pwd=Zx9.1&run=" + run)
   try Effect.try(() => {
     expect(launch.status).toBe(200)
     expect(launch.text).toContain("Meeting ID: 855 1234 5678")
-    expect(launch.text).toContain(`href="/sites/gcal/wc/join/85512345678?pwd=Zx9.1&amp;run=${run}"`)
+    expect(launch.text).toContain("<title>Zoom · Local simulation</title>")
+    expect(launch.text).not.toContain("Google Calendar")
+    expect(launch.text).toContain(`href="/wc/join/85512345678?pwd=Zx9.1&amp;run=${run}"`)
   })
   for (const host of ["app.zoom.us","zoom.us"]) {
     const form = try visit(host,"/wc/join/85512345678?run=" + run)
@@ -801,7 +812,12 @@ it.live("Meet and Zoom links open their join pages on their real hostnames and o
   try assert(try post("gcal",run,{action:"join",item:meet,text:"Riley Park",detail:"Microphone off · Camera off"}), (actual) => expect(actual.status).toBe(200))
   try assert(try post("gcal",run,{action:"join",item:meet,text:"Riley Park"}), (actual) => expect(actual.status).toBe(409))
   try assert(try visit("meet.google.com","/xqf-mbrt-kzn?run=" + run), (actual) => expect(actual.text).toMatch(/Microphone off · Camera off[\s\S]*jsname="CQylAd" aria-label="Leave call"/))
-  try assert(try post("gcal",run,{action:"join",item:zoom,text:"Riley P.",pwd:"Zx9.1"}), (actual) => expect(actual.status).toBe(200))
+  const webClient = "/wc/join/85512345678?pwd=Zx9.1&run=" + run
+  const {version} = try read("gcal",run)
+  try assert(try raw(server.origin,{host:"127.0.0.1",port:new URL(server.origin).port,path:webClient,method:"POST",
+    headers:{host:"zoom.us","content-type":"application/x-www-form-urlencoded"},body:new URLSearchParams({version,operation:"join",item:zoom,detail:"Microphone on · Camera on",text:"Riley P.",pwd:"Zx9.1"}).toString()}),
+    (actual) => expect([actual.status,actual.headers.location]).toEqual([303,webClient]))
+  try assert(try visit("zoom.us",webClient), (actual) => expect(actual.text).toMatch(/Riley P\.[\s\S]*action="\/wc\/join\/85512345678\?pwd=Zx9\.1&amp;run=meetings"[\s\S]*class="footer__leave-btn"/))
   try assert(try post("gcal",run,{action:"leave",item:meet}), (actual) => expect(actual.status).toBe(200))
   try assert(try read("gcal",run), (actual) => expect(actual.history).toEqual([
     {kind:"join",target:meet,text:"Riley Park",detail:"Microphone off · Camera off"},
