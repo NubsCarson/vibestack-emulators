@@ -1,0 +1,71 @@
+// spec/index.md, "Story: Enter a simulation"
+import { expect, it } from "@effect/vitest"
+import { assert, http, parse, readText } from "./journeys.vibe"
+import { startProvider } from "../emulators/providers.vibe"
+
+type Provider = Awaited<ReturnType<typeof startProvider>>
+
+function client(origin: string, ns: string) {
+  return effect (command: unknown[]) => {
+    const response = try http(origin + "/", { method: "POST",
+      headers: { "x-vibestack-namespace": ns, "content-type": "application/json", authorization: "Bearer sim-redis-token" }, body: JSON.stringify(command) })
+    const text = try readText(response)
+    return { status: response.status, body: try parse(text) }
+  }
+}
+
+effect function run<E>(journey: (provider: Provider) => void!E!Scope) {
+  try scoped(effect {
+    const provider = try acquireRelease(tryPromise(() => startProvider("redis-rest")), (provider) => promise(() => provider.stop()))
+    try journey(provider)
+  })
+}
+
+it.live("Upstash Redis REST matches KEYS and SCAN patterns of any length and lets the nesting guard refuse more than 1000 inner stars", () => run(effect (provider) => {
+  const call = client(provider.origin, "wave5-match-length")
+  const long = "k:" + "x".repeat(2000)
+  const [shorter, longer] = ["a".repeat(1001), "a".repeat(1002)]
+  try assert(try call(["MSET", long, "v", shorter, "v", longer, "v", "hello", "v"]), (actual) => expect(actual.body).toEqual({ result: "OK" }))
+  const everything = [shorter, longer, "hello", long]
+  try assert(try call(["KEYS", "*".repeat(1025)]), (actual) => expect(actual).toEqual({ status: 200, body: { result: everything } }))
+  try assert(try call(["KEYS", long]), (actual) => expect(actual).toEqual({ status: 200, body: { result: [long] } }))
+  try assert(try call(["KEYS", "k:" + "x".repeat(1999) + "y"]), (actual) => expect(actual).toEqual({ status: 200, body: { result: [] } }))
+  try assert(try call(["SCAN", 0, "MATCH", "k:" + "?".repeat(2000), "COUNT", 100]), (actual) => expect(actual.body).toEqual({ result: ["0", [long]] }))
+  try assert(try call(["KEYS", "a*".repeat(1000) + "a"]), (actual) => expect(actual.body).toEqual({ result: [shorter, longer] }))
+  try assert(try call(["KEYS", "a*".repeat(1001)]), (actual) => expect(actual.body).toEqual({ result: [shorter, longer] }))
+  try assert(try call(["KEYS", "a*".repeat(1001) + "a"]), (actual) => expect(actual).toEqual({ status: 200, body: { result: [] } }))
+  try assert(try call(["SCAN", 0, "MATCH", "a*".repeat(1001) + "a", "COUNT", 100]), (actual) => expect(actual.body).toEqual({ result: ["0", []] }))
+}), 60000)
+
+it.live("Upstash Redis REST charges the matching budget per key and lets SCAN stop early with the cursor it reached", () => run(effect (provider) => {
+  const call = client(provider.origin, "wave5-match-budget")
+  const needle = "*" + "a".repeat(300) + "b*"
+  const cheap = "x" + "a".repeat(300) + "b"
+  const costly = Array.from({ length: 100 }, (_, i) => "a".repeat(700) + String(i).padStart(3, "0"))
+  try assert(try call(["MSET", ...costly.flatMap((key) => [key, "v"]), cheap, "v", "z" + "a".repeat(100_000) + "b", "v"]), (actual) => expect(actual.body).toEqual({ result: "OK" }))
+  const started = Date.now()
+  try assert(try call(["KEYS", needle]), (actual) => expect(actual).toEqual({ status: 200, body: { result: [cheap] } }))
+  const first = try call(["SCAN", 0, "MATCH", needle, "COUNT", 1000])
+  const [cursor, page]: [string, string[]] = first.body.result
+  try Effect.try(() => {
+    expect(first.status).toBe(200)
+    expect(page).toEqual([])
+    expect(Number(cursor)).toBeGreaterThan(0)
+    expect(Number(cursor)).toBeLessThan(100)
+  })
+  let next = cursor
+  const found: string[] = []
+  for (let calls = 0; calls < 10 && next !== "0"; calls += 1) {
+    const [after, keys]: [string, string[]] = (try call(["SCAN", next, "MATCH", needle, "COUNT", 1000])).body.result
+    try Effect.try(() => expect(Number(after) === 0 || Number(after) > Number(next)).toBe(true))
+    found.push(...keys)
+    next = after
+  }
+  try Effect.try(() => {
+    expect(next).toBe("0")
+    expect(found).toEqual([cheap])
+    expect(Date.now() - started).toBeLessThan(10000)
+  })
+  try assert(try call(["SCAN", 0, "MATCH", "x*", "COUNT", 1000]), (actual) => expect(actual.body).toEqual({ result: ["0", [cheap]] }))
+  try assert(try call(["PING"]), (actual) => expect(actual.body).toEqual({ result: "PONG" }))
+}), 60000)

@@ -26,8 +26,9 @@ export interface CacheBody {
 export const requestLimit = 1024 * 1024;
 const capacity = 8 * requestLimit;
 const scriptCapacity = 256;
-const patternLimit = 1024;
-const globBudget = 1 << 24;
+const nestingLimit = 1000;
+const keyBudget = 1 << 16;
+const scanBudget = 1 << 22;
 
 export function emptyCache(): RedisRestEmulatorState {
   return { store: Object.create(null), hashes: Object.create(null), hashExpiry: Object.create(null), scripts: new Map(), sizes: new Map(), bytes: 0, commands: 0 };
@@ -124,13 +125,13 @@ effect function integer(value: string | null | undefined): number!RedisError {
 type Token = "*" | ((char: string) => boolean);
 type Segment = readonly ((char: string) => boolean)[];
 
-function tokens(pattern: string): Token[] | string {
-  if (pattern.length > patternLimit) return `ERR pattern longer than ${String(patternLimit)} bytes`;
+function tokens(pattern: string): Token[] {
   const out: Token[] = [];
   for (let i = 0; i < pattern.length; i += 1) {
     const char = pattern[i] ?? "";
-    if (char === "*") out.push("*");
-    else if (char === "?") out.push(() => true);
+    if (char === "*") {
+      if (out.at(-1) !== "*") out.push("*");
+    } else if (char === "?") out.push(() => true);
     else if (char === "[") {
       const negate = pattern[i + 1] === "^";
       if (negate) i += 1;
@@ -153,48 +154,39 @@ function tokens(pattern: string): Token[] | string {
   return out;
 }
 
-const fits = (segment: Segment, name: string, at: number) => segment.every((token, index) => token(name[at + index] ?? ""));
-
-function glob(pattern: string): ((name: string) => boolean | undefined) | string {
-  const parsed = tokens(pattern);
-  if (typeof parsed === "string") return parsed;
+function glob(pattern: string): (name: string) => readonly [boolean, number] {
   const segments: ((char: string) => boolean)[][] = [[]];
-  for (const token of parsed) {
+  for (const token of tokens(pattern)) {
     if (token === "*") segments.push([]);
     else segments[segments.length - 1]?.push(token);
   }
   const first = segments[0] ?? [];
   const last = segments.at(-1) ?? [];
-  const middle = segments.slice(1, -1).filter((segment) => segment.length);
-  let budget = globBudget;
+  const middle = segments.slice(1, -1);
+  const nested = segments.length - (last.length ? 1 : 2) > nestingLimit;
   return (name: string) => {
-    if (segments.length === 1) return name.length === first.length && fits(first, name, 0);
+    let spent = 0;
+    const fits = (segment: Segment, at: number) => {
+      for (let index = 0; index < segment.length; index += 1) {
+        spent += 1;
+        if (!segment[index]?.(name[at + index] ?? "")) return false;
+      }
+      return true;
+    };
+    if (segments.length === 1) return [name.length === first.length && fits(first, 0), spent];
     const end = name.length - last.length;
-    if (end < first.length || !fits(first, name, 0) || !fits(last, name, end)) return false;
+    if (nested || end < first.length || !fits(first, 0) || !fits(last, end)) return [false, spent];
     let at = first.length;
     for (const segment of middle) {
-      while (at + segment.length <= end && !fits(segment, name, at)) {
-        budget -= segment.length;
-        if (budget < 0) return undefined;
+      while (at + segment.length <= end && !fits(segment, at)) {
+        if (spent > keyBudget) return [false, spent];
         at += 1;
       }
-      if (at + segment.length > end) return false;
+      if (at + segment.length > end) return [false, spent];
       at += segment.length;
     }
-    return true;
+    return [true, spent];
   };
-}
-
-effect function matching(names: readonly string[], pattern: string): string[]!RedisError {
-  const match = glob(pattern);
-  if (typeof match === "string") throw new RedisError({ message: match });
-  const out: string[] = [];
-  for (const name of names) {
-    const hit = match(name);
-    if (hit === undefined) throw new RedisError({ message: "ERR pattern too complex for the keyspace" });
-    if (hit) out.push(name);
-  }
-  return out;
 }
 
 function remember(state: RedisRestEmulatorState, source: string) {
@@ -355,16 +347,28 @@ effect function command(state: RedisRestEmulatorState, cmd: string, words: reado
     if (Object.keys(hash).length === 0) remove(state, key);
     return removed;
   }
-  if (cmd === "KEYS") return try matching(keyspace(state), key);
+  if (cmd === "KEYS") {
+    const match = glob(key);
+    return keyspace(state).filter((name) => match(name)[0]);
+  }
   if (cmd === "SCAN") {
     const options = new Map<string, string>();
     for (let i = 1; i + 1 < words.length; i += 2) options.set(words[i]?.toUpperCase() ?? "", words[i + 1] ?? "");
     const start = try integer(key);
     const count = try integer(options.get("COUNT") ?? "10");
     const all = keyspace(state);
-    const page = (try matching(all.slice(start, start + count), options.get("MATCH") ?? "*"))
-      .filter((name) => !options.has("TYPE") || options.get("TYPE")?.toLowerCase() === (state.store[name] ? "string" : "hash"));
-    return [start + count >= all.length ? "0" : String(start + count), page];
+    const match = glob(options.get("MATCH") ?? "*");
+    const stop = Math.min(start + count, all.length);
+    const page: string[] = [];
+    let [at, budget] = [start, scanBudget];
+    while (at < stop && budget > 0) {
+      const name = all[at] ?? "";
+      const [hit, spent] = match(name);
+      budget -= spent + 1;
+      at += 1;
+      if (hit && (!options.has("TYPE") || options.get("TYPE")?.toLowerCase() === (state.store[name] ? "string" : "hash"))) page.push(name);
+    }
+    return [at >= all.length ? "0" : String(at), page];
   }
   if (cmd === "DBSIZE") return keyspace(state).length;
   if (cmd === "FLUSHDB") {
