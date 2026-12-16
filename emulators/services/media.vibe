@@ -166,25 +166,27 @@ function m4a(adts: Buffer, transcript: string): Buffer {
   const mp4a = box("mp4a", Bytes.alloc(6), u16(1), Bytes.alloc(8), u16(channels), u16(16), u16(0), u16(0), u32(rate < 65536 ? rate * 65536 : 0), esds);
   const lyrics = box("udta", full("meta", 0, 0, full("hdlr", 0, 0, u32(0), Bytes.from("mdir"), Bytes.from("appl"), Bytes.alloc(8), Bytes.alloc(1)),
     box("ilst", box("\u00a9lyr", box("data", u32(1), u32(0), Bytes.from(transcript))))));
-  const moov = (offset: number) => box("moov",
-    full("mvhd", 0, 0, u32(0), u32(0), u32(1000), u32(millis), u32(0x10000), u16(0x100), Bytes.alloc(10), matrix, Bytes.alloc(24), u32(2)),
-    box("trak",
-      full("tkhd", 0, 3, u32(0), u32(0), u32(1), u32(0), u32(millis), Bytes.alloc(8), u16(0), u16(1), u16(0x100), u16(0), matrix, u32(0), u32(0)),
-      box("mdia",
-        full("mdhd", 0, 0, u32(0), u32(0), u32(rate), u32(ticks), u16(0x55c4), u16(0)),
-        full("hdlr", 0, 0, u32(0), Bytes.from("soun"), Bytes.alloc(12), Bytes.from("SoundHandler\0")),
-        box("minf",
-          full("smhd", 0, 0, u16(0), u16(0)),
-          box("dinf", full("dref", 0, 0, u32(1), full("url ", 0, 1))),
-          box("stbl",
-            full("stsd", 0, 0, u32(1), mp4a),
-            full("stts", 0, 0, u32(1), u32(frames.length), u32(1024)),
-            full("stsc", 0, 0, u32(1), u32(1), u32(frames.length), u32(1)),
-            full("stsz", 0, 0, u32(0), u32(frames.length), ...frames.map((f) => u32(f.length))),
-            full("stco", 0, 0, u32(1), u32(offset)))))),
-    lyrics);
+  const sizes = Bytes.alloc(frames.length * 4);
+  frames.forEach((frame, i) => sizes.writeUInt32BE(frame.length, i * 4));
+  const mvhd = full("mvhd", 0, 0, u32(0), u32(0), u32(1000), u32(millis), u32(0x10000), u16(0x100), Bytes.alloc(10), matrix, Bytes.alloc(24), u32(2));
+  const trak = box("trak",
+    full("tkhd", 0, 3, u32(0), u32(0), u32(1), u32(0), u32(millis), Bytes.alloc(8), u16(0), u16(1), u16(0x100), u16(0), matrix, u32(0), u32(0)),
+    box("mdia",
+      full("mdhd", 0, 0, u32(0), u32(0), u32(rate), u32(ticks), u16(0x55c4), u16(0)),
+      full("hdlr", 0, 0, u32(0), Bytes.from("soun"), Bytes.alloc(12), Bytes.from("SoundHandler\0")),
+      box("minf",
+        full("smhd", 0, 0, u16(0), u16(0)),
+        box("dinf", full("dref", 0, 0, u32(1), full("url ", 0, 1))),
+        box("stbl",
+          full("stsd", 0, 0, u32(1), mp4a),
+          full("stts", 0, 0, u32(1), u32(frames.length), u32(1024)),
+          full("stsc", 0, 0, u32(1), u32(1), u32(frames.length), u32(1)),
+          full("stsz", 0, 0, u32(0), u32(frames.length), sizes),
+          full("stco", 0, 0, u32(1), u32(0))))));
   const ftyp = box("ftyp", Bytes.from("M4A ", "latin1"), u32(512), Bytes.from("M4A mp42isom", "latin1"));
-  return Bytes.concat([ftyp, moov(ftyp.length + moov(0).length + 8), box("mdat", ...frames)]);
+  const moov = box("moov", mvhd, trak, lyrics);
+  moov.writeUInt32BE(ftyp.length + moov.length + 8, 8 + mvhd.length + trak.length - 4);
+  return Bytes.concat([ftyp, moov, box("mdat", Bytes.concat(frames))]);
 }
 
 export const audioTypes: Readonly<Record<string, string>> = {
@@ -293,9 +295,11 @@ function mp3Seconds(audio: Buffer, from: number) {
 
 function child(bytes: Buffer, from: number, to: number, type: string): readonly [number, number] | undefined {
   for (let at = from; at + 8 <= to;) {
-    const size = bytes.readUInt32BE(at);
-    if (size < 8 || at + size > to) return undefined;
-    if (bytes.toString("latin1", at + 4, at + 8) === type) return [at + 8, at + size];
+    const small = bytes.readUInt32BE(at);
+    const head = small === 1 ? 16 : 8;
+    const size = small === 0 ? to - at : small === 1 ? (at + 16 <= to ? Number(bytes.readBigUInt64BE(at + 8)) : 0) : small;
+    if (size < head || at + size > to) return undefined;
+    if (bytes.toString("latin1", at + 4, at + 8) === type) return [at + head, at + size];
     at += size;
   }
   return undefined;
@@ -310,13 +314,46 @@ function boxPath(bytes: Buffer, path: readonly (readonly [string, number])[]): r
   return range;
 }
 
+const longestSample = 4096 / 8000;
+
+function heldSamples(audio: Buffer, stsz: readonly [number, number] | undefined, room: number) {
+  if (!stsz || stsz[0] + 8 > stsz[1]) return 0;
+  const uniform = audio.readUInt32BE(stsz[0]);
+  const count = audio.readUInt32BE(stsz[0] + 4);
+  if (uniform) return Math.min(count, Math.floor(room / uniform));
+  const listed = Math.min(count, Math.floor((stsz[1] - stsz[0] - 8) / 4));
+  let used = 0;
+  for (let i = 0; i < listed; i += 1) {
+    used += Math.max(1, audio.readUInt32BE(stsz[0] + 8 + i * 4));
+    if (used > room) return i;
+  }
+  return listed;
+}
+
+function sampleSeconds(audio: Buffer, stts: readonly [number, number] | undefined, held: number, scale: number) {
+  if (!stts || stts[0] + 4 > stts[1]) return 0;
+  const entries = Math.min(audio.readUInt32BE(stts[0]), Math.floor((stts[1] - stts[0] - 4) / 8));
+  let seconds = 0;
+  let left = held;
+  for (let i = 0; i < entries && left > 0; i += 1) {
+    const count = Math.min(left, audio.readUInt32BE(stts[0] + 4 + i * 8));
+    seconds += count * Math.min(longestSample, audio.readUInt32BE(stts[0] + 8 + i * 8) / scale);
+    left -= count;
+  }
+  return seconds;
+}
+
 function isoAudio(audio: Buffer): { readonly transcript?: string; readonly seconds?: number } {
-  const mvhd = boxPath(audio, [["moov", 0], ["mvhd", 0]]);
+  const mdia: readonly (readonly [string, number])[] = [["moov", 0], ["trak", 0], ["mdia", 0]];
+  const stbl: readonly (readonly [string, number])[] = [...mdia, ["minf", 0], ["stbl", 0]];
+  const mdhd = boxPath(audio, [...mdia, ["mdhd", 0]]);
+  const mdat = boxPath(audio, [["mdat", 0]]);
   const lyrics = boxPath(audio, [["moov", 0], ["udta", 0], ["meta", 4], ["ilst", 0], ["\u00a9lyr", 0], ["data", 8]]);
-  const header = mvhd && mvhd[0] + 20 <= mvhd[1] ? (audio[mvhd[0]] === 1 && mvhd[0] + 32 <= mvhd[1] ? [audio.readUInt32BE(mvhd[0] + 20), Number(audio.readBigUInt64BE(mvhd[0] + 24))]
-    : [audio.readUInt32BE(mvhd[0] + 12), audio.readUInt32BE(mvhd[0] + 16)]) : [0, 0];
-  const [scale = 0, duration = 0] = header;
-  return { ...(lyrics ? { transcript: audio.toString("utf8", lyrics[0], lyrics[1]) } : {}), ...(scale ? { seconds: round(duration / scale) } : {}) };
+  const at = mdhd && (audio[mdhd[0]] === 1 ? mdhd[0] + 20 : mdhd[0] + 12);
+  const scale = at !== undefined && at + 4 <= (mdhd?.[1] ?? 0) ? audio.readUInt32BE(at) : 0;
+  const held = heldSamples(audio, boxPath(audio, [...stbl, ["stsz", 4]]), mdat ? mdat[1] - mdat[0] : 0);
+  const seconds = scale ? sampleSeconds(audio, boxPath(audio, [...stbl, ["stts", 4]]), held, scale) : 0;
+  return { ...(lyrics ? { transcript: audio.toString("utf8", lyrics[0], lyrics[1]) } : {}), ...(seconds ? { seconds: round(seconds) } : {}) };
 }
 
 export function inspectAudio(audio: Buffer): { readonly transcript?: string; readonly seconds?: number } {
