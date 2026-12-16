@@ -189,4 +189,15 @@ it.live("a CalDAV calendar expands every instance of long and sub-daily series, 
   ]))
   const forever = try busy(home + "edge/", `start="20270101T000000Z"`)
   try Effect.try(() => expect([forever.status, forever.text.includes("DTEND:"), lines(forever.text)]).toEqual([200, false, ["FREEBUSY:20270101T090000Z/99991231T235959Z"]]))
+
+  try assert((try dav(home + "barren/", "MKCALENDAR")).status, (actual) => expect(actual).toBe(201))
+  const barren = [["leap", "RRULE:FREQ=SECONDLY;BYSECOND=60"], ["odd", "RRULE:FREQ=SECONDLY;INTERVAL=2;BYSECOND=1"], ["counted", "RRULE:FREQ=SECONDLY;COUNT=999999999"]]
+  for (const [name = "", rule = ""] of barren) {
+    try assert((try put(`barren/${name}.ics`, event(`${name}@example.com`, ["DTSTART:20200101T090000Z", "DTEND:20200101T090001Z", rule]))).status, (actual) => expect(actual).toBe(201))
+  }
+  const began = try Effect.sync(() => Date.now())
+  const sparse = try expand("barren/", "20270101T000000Z", "20270102T000000Z")
+  const sparseBusy = try busy(home + "barren/", `start="20270101T000000Z" end="20270102T000000Z"`)
+  const spent = try Effect.sync(() => Date.now() - began)
+  try Effect.try(() => expect([sparse.status, sparse.text.includes("leap.ics"), sparse.text.includes("odd.ics"), sparseBusy.status, spent < 15000]).toEqual([207, false, false, 200, true]))
 }), 120000)

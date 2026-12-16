@@ -20,6 +20,7 @@ export interface Rule {
 const DAY = 86_400_000;
 const STEP: Readonly<Record<Rule["freq"], number>> = { secondly: 1000, minutely: 60_000, hourly: 3_600_000, daily: DAY, weekly: 7 * DAY, monthly: 31 * DAY, yearly: 366 * DAY };
 const IDLE = 2 * 146_097 * DAY;
+const BUDGET = 200_000;
 export const LAST = Date.UTC(9999, 11, 31, 23, 59, 59);
 const WEEKDAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
 const ICAL_DAYS = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"];
@@ -98,7 +99,7 @@ export function occurrences(startWall: number, durationMs: number, zone: string,
   const out: number[] = [];
   let seen = 0;
   let found = startWall + skip * span;
-  for (let period = skip; ; period++) {
+  for (let period = skip, work = 0; work < BUDGET; period++, work++) {
     const walls = candidates(rule, startWall, period).filter((wall) => wall >= startWall);
     for (const wall of walls) {
       if (wall > LAST || (rule.until !== undefined && wall > rule.until) || (rule.count !== undefined && seen >= rule.count)) return out;
@@ -110,7 +111,7 @@ export function occurrences(startWall: number, durationMs: number, zone: string,
       if (at + durationMs > from) out.push(wall);
     }
     const reached = startWall + period * span;
-    if (reached - found > IDLE) return out;
+    if (reached - found > IDLE || (span < DAY && rule.until !== undefined && reached - STEP[rule.freq] > rule.until)) return out;
     if (!walls.length && span < DAY) {
       const clock = new Date(reached);
       const unit = !dayMatches(rule, reached - mod(reached, DAY), new Date(startWall)) ? DAY : rule.hours && !rule.hours.includes(clock.getUTCHours()) ? 3_600_000
@@ -118,6 +119,7 @@ export function occurrences(startWall: number, durationMs: number, zone: string,
       if (unit) period = Math.max(period, Math.ceil((reached - mod(reached, unit) + unit - startWall) / span) - 1);
     }
   }
+  return out;
 }
 
 export function graphRule(raw: unknown): Rule | string {
