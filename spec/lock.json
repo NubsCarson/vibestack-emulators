@@ -18,11 +18,11 @@
         "a6f408368cd3"
       ],
       "Story: Enter a simulation / Only this machine reaches a site, by a loopback name or a hostname the catalog lists": [
-        "98f0e3afd5b4",
-        "7bb7047b62f3"
+        "5a53d79b9d1a",
+        "d5c7de56184f"
       ],
       "## Story: Find and select": [
-        "d938c4fc322f"
+        "0370e78d0ce3"
       ],
       "Story: Find and select / Search and navigation require an active account and clear any pending review": [
         "caba3a45b78a",
@@ -30,7 +30,7 @@
         "a6f408368cd3"
       ],
       "Story: Find and select / An address opens what it names unless it is already open": [
-        "97e5490b5ac7",
+        "d9e858b4f9fc",
         "8adfb572d158",
         "a6f408368cd3"
       ],

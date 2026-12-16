@@ -18,7 +18,7 @@ import { conversations } from "./conversations.vibe"
 import { mailContact, mailDetails, productivity, productivitySearch } from "./productivity.vibe"
 import { surfaces, type Site, type Item } from "./catalog.vibe"
 import { listsSignedOut } from "../gen/index.effect.vibe"
-import { records, byId, wikiPath, results, recipients, marked, latest, playing, money, basket, cartTotal, windows, routes, tiers, rideToday, quote, receipts, dnsRecords, type Workspace } from "./workspace.vibe"
+import { records, byId, wikiPath, itemAddress, results, recipients, marked, latest, playing, money, basket, cartTotal, windows, routes, tiers, rideToday, quote, receipts, dnsRecords, type Workspace } from "./workspace.vibe"
 import { esc, icon, tip, glyph, iconize, withIcon, empty as nothing, count, field as labelled, choice, facts, outcome, type IconName } from "./ui.vibe"
 
 const buttons = new Map(buttonsText().trim().split(/\r?\n/)
@@ -96,17 +96,18 @@ export function directory(run: string, origin: string, available: Site[], curren
   </main><script src="/controls.js" defer></script>`)
 }
 
-export function page(site: Site, run: string, w: Workspace, error = "", place: { city: string, posting: boolean, sub?: string, resume?: string, section?: string, query?: string } = { city:"sfbay", posting:false }) {
+export function page(site: Site, run: string, w: Workspace, error = "", place: { city: string, posting: boolean, sub?: string, resume?: string, section?: string, query?: string, home?: string } = { city:"sfbay", posting:false }) {
   const s = w.state
   const supports = (action: string) => site.actions.includes(action)
   const here = city(place.city) ?? cities[0]
   const url = place.resume ? esc(place.resume) : (place.sub ? site.path + place.sub : cityPath(site.path, here.id, place.posting)) + "?run=" + run
   const landing = !s.query && s.view === "home" && !place.posting
   const searchOwner = !landing ? "" : site.id === "uber" ? "ride-search" : site.id === "taskrabbit" ? "tr-search" : ""
-  function localControl(action: string, label: string) {
+  function localControl(action: string, label: string, glyph?: IconName) {
     const template = buttons.get(action) ?? buttons.get("participate")!
-    const control = template.replace("{action}", action).replace("{label}", () => esc(label))
+    const control = template.replace("{action}", action).replace("{label}", () => glyph ? icon(glyph) : esc(label))
     const observed = (extra: string) => control.replace('<button type="submit"',() => '<button ' + extra)
+    if (site.id === "google" && action === "selectItem" && glyph) return observed(`type="submit" class="icon-btn" aria-label="${esc(label)}" title="About this result"`)
     if (site.id === "gmail" && (action === "compose" && label === "Compose" || action === "writeMessage")) {
       const identity = action === "compose" ? 'gh="cm" id="compose-btn" data-testid="compose-btn"' : 'id="composeSendBtn" data-testid="compose-send" aria-label="Send (Ctrl-Enter)"'
       return control.replace('<button type="submit"',`<div role="button" tabindex="0" ${identity} data-submit=""`).replace("</button>","</div>")
@@ -138,9 +139,9 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
     if (site.id === "spotify" && action === "search" && label === "Home") return observed('type="submit" data-testid="home-button" aria-label="Home"')
     return control
   }
-  function form(action: string, label: string, fields = "", style = "inline") {
+  function form(action: string, label: string, fields = "", style = "inline", glyph?: IconName) {
     if (!supports(action)) return ""
-    const control = localControl(action,label)
+    const control = localControl(action,label,glyph)
     const formAttrs = style === "search" ? surfaces[site.id]?.form : undefined
     const youtube = style === "search" && site.id === "youtube"
     const grocerySearch = style === "search" && site.id === "instacart" && landing
@@ -181,8 +182,10 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
   const reset = iconize(form("reset","Reset run"),"Reset run","restore")
   // spec/index.md, "Story: Find and select"
   const signedOut = place.query ?? ""
+  const root = place.home ?? site.path
+  const result = (row: Item, about = "") => googleResult(row, itemAddress(site,row,root,run), about)
   if (listsSignedOut(s, site.id === "google", signedOut))
-    return documentPage(signedOut + " - Google Search", run, googleSignedOut(site.path, run, signedOut, results(site, {...s, query:signedOut}), reset + form("signIn","Sign in"), flash), site.id, task)
+    return documentPage(signedOut + " - Google Search", run, googleSignedOut(root, run, signedOut, results(site, {...s, query:signedOut}).map(row => result(row)).join(""), reset + form("signIn","Sign in"), flash), site.id, task)
   if (s.phase === "Guest") return shell(`<section class="login">${reset}${heading}<div class="persona"><span class="initials" aria-hidden="true">RP</span><span><strong>Riley Park</strong><small>riley@example.test</small></span></div>
     ${flash}${withIcon(form("signIn","Sign in"),"Sign in","signIn")}</section>`,"")
   if (s.phase === "Challenge") {
@@ -283,7 +286,7 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
     const thumb = thumbnail(row)
     const add = site.id === "instacart" ? iconize(button("addToCart","Add " + row.title,row.id),"Add " + row.title,"plus",{caption:"Add"}) : ""
     const select = button("selectItem",row.title,row.id)
-    if (site.id === "google") return googleResult(row,select.replace(">" + esc(row.title) + "</button>",() => ` class="icon-btn" aria-label="${esc(row.title)}" title="About this result">${icon("more")}</button>`))
+    if (site.id === "google") return result(row,form("selectItem",row.title,actionId(row.id),"inline","more"))
     if (site.id === "instacart" && s.view === "home" && s.query) {
       const ref = "ic-item-" + esc(row.id)
       const title = esc(row.title)

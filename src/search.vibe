@@ -164,23 +164,23 @@ export function googleSource(domain: string) {
 }
 
 // spec/index.md, "Story: Find and select"
-export function googleResult(row: Item, about = "") {
+export function googleResult(row: Item, href: string, about = "") {
   const heading = "rso-" + esc(row.id)
-  return `<div class="MjjYud"><div class="g tF2Cxc"><div class="yuRUbf"><div><span><a jsname="UWckNb" href="https://${esc(row.author)}/" aria-labelledby="${heading}"><h3 class="LC20lb MBeuO DKV0Md" id="${heading}">${esc(row.title)}</h3>${googleSource(row.author)}</a></span></div>${about ? `<div class="B6fmyf">${about}</div>` : ""}</div>
+  return `<div class="MjjYud"><div class="g tF2Cxc"><div class="yuRUbf"><div><span><a jsname="UWckNb" href="${esc(href)}" data-story='spec/index.md, "Story: Find and select"' data-quint="selectItem" aria-labelledby="${heading}"><h3 class="LC20lb MBeuO DKV0Md" id="${heading}">${esc(row.title)}</h3>${googleSource(row.author)}</a></span></div>${about ? `<div class="B6fmyf">${about}</div>` : ""}</div>
     <div class="VwiC3b yXK7lf"><span>${esc(row.body)}</span></div></div></div>`
 }
 
 // spec/index.md, "Story: Find and select"
-export function googleSignedOut(path: string, run: string, query: string, rows: Item[], controls: string, alert: string) {
+export function googleSignedOut(path: string, run: string, query: string, results: string, controls: string, alert: string) {
   const none = `<div class="card-section"><p>Your search - <b>${esc(query)}</b> - did not match any documents.</p></div>`
   return `<div class="plsC5e mast google-results google-guest">
     <div id="sI1XGe" class="sI1XGe"><a id="logo" href="${path}?run=${run}" aria-label="Go to Google Home">${graphic("google")}</a></div>
     <div class="Q6KTif"><form class="search" role="search" method="get" action="${path}search"><div class="A8SBwf"><div class="RNNXgb"><div class="SDkEP">
       <textarea class="gLFyf" name="q" aria-label="Search" rows="1" autocomplete="off">${esc(query)}</textarea></div>
-      <button type="submit" class="HZVG1b" aria-label="Search" data-story='spec/index.md, "Story: Find and select"' data-quint="search" data-action="search"><span class="z1asCe">${graphic("google-find")}</span></button>
+      <button type="submit" class="HZVG1b" aria-label="Search" data-story='spec/index.md, "Story: Find and select"'><span class="z1asCe">${graphic("google-find")}</span></button>
       </div></div><input type="hidden" name="run" value="${run}"></form></div>
     <div class="gb_guest">${controls}</div></div>
-    <main>${alert}<div id="search" class="workspace"><h1 class="sr-only">Search Results</h1><div id="rso">${rows.map(row => googleResult(row)).join("") || none}</div></div></main>`
+    <main>${alert}<div id="search" class="workspace"><h1 class="sr-only">Search Results</h1><div id="rso">${results || none}</div></div></main>`
 }
 
 // spec/index.md, "Story: Find and select"

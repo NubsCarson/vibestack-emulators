@@ -13,8 +13,8 @@ import { calendarProduct, gmailProduct } from "./productivity.vibe"
 import { cloudflareHome, dnsOverview, docsAsset } from "./cloudflare.vibe"
 import { cityPath } from "./classifieds.vibe"
 import { redirectNotice } from "./search.vibe"
-import { listingCities, servesHost } from "../gen/index.effect.vibe"
-import { type Fields, type Workspace, Workspaces, Refusal, refuse, snapshot, results, records, locate, location } from "./workspace.vibe"
+import { listingCities, redirectsTo, servesHost } from "../gen/index.effect.vibe"
+import { type Fields, type Workspace, Workspaces, Refusal, refuse, snapshot, results, records, locate, location, resultAddress } from "./workspace.vibe"
 import { listen, requestBody, sourceBytes, sourceText, type Tls } from "./server.host.ts"
 
 import { registry, serviceCatalog, upstream } from "./registry.vibe"
@@ -164,12 +164,14 @@ effect function route(req: IncomingMessage, res: ServerResponse, { runs, restric
       const links = [...url.searchParams.getAll("q"), ...url.searchParams.getAll("url")]
       const link = links.length === 1 ? URL.parse(links[0]) : null
       if (!link || !["http:","https:"].includes(link.protocol) || link.username || link.password) throw refuse("Unknown link.")
-      const listed = !!mapped && sites.some(site => site.hosts.includes(link.hostname))
-      if (link.protocol === protocol && servesHost(link.hostname, link.port, String(req.socket.localPort), listed, true))
-        return redirect(res, link.href, 302)
-      const referer = URL.parse(req.headers.referer ?? "")
-      const back = referer?.origin === base ? referer.pathname + referer.search : "/sites/google/?run=" + run
-      return send(res, 200, documentPage("Redirect Notice", run, redirectNotice(link.href, back), "google"), "text/html")
+      const named = url.searchParams.has("q") && sites.some(site => site.id === "google" && site.items.some(row => resultAddress(row) === links[0]))
+      if (!named) {
+        if (link.protocol === protocol && redirectsTo(link.hostname, link.port, String(req.socket.localPort), mapped ? name : ""))
+          return redirect(res, link.href, 302)
+        const referer = URL.parse(req.headers.referer ?? "")
+        const back = referer?.origin === base ? referer.pathname + referer.search : "/sites/google/?run=" + run
+        return send(res, 200, documentPage("Redirect Notice", run, redirectNotice(link.href, back), "google"), "text/html")
+      }
     }
     if (path === "/api/emulators") return send(res, 200, serviceCatalog)
     if (path === "/api/upstream") return send(res, 200, upstream)
@@ -224,7 +226,8 @@ effect function route(req: IncomingMessage, res: ServerResponse, { runs, restric
   const part = match[2] ?? ""
   const field = site.id === "wikipedia" && /^(?:w\/index\.php|wiki\/Special:Search)\/?$/.test(part) ? "search" :
     site.id === "youtube" && /^watch\/?$/.test(part) ? "v" :
-    site.id === "youtube" && /^results\/?$/.test(part) ? "search_query" : /^search\/?$/.test(part) ? "q" : ""
+    site.id === "youtube" && /^results\/?$/.test(part) ? "search_query" : /^search\/?$/.test(part) ||
+    site.id === "google" && /^url\/?$/.test(part) ? "q" : ""
   if (field && url.searchParams.getAll(field).length > 1) throw refuse("Ambiguous address.")
   const q = field ? url.searchParams.get(field) ?? "" : ""
   if (field === "search" && (url.searchParams.getAll("title").length > 1 ||
@@ -235,8 +238,8 @@ effect function route(req: IncomingMessage, res: ServerResponse, { runs, restric
     ? site.path + part + "?" + new URLSearchParams(field ? {[field]:q.trim(),run} : {run}) : undefined
   const currentAddress = before.phase === "Active" && html && !classified && part && url.searchParams.has("run") &&
     [...url.searchParams.keys()].every(key => key === "run" || Boolean(field) && key === field || field === "search" && ["title","fulltext"].includes(key))
-  const place = { city, posting, sub, resume:currentAddress ? url.pathname + url.search : resume,
-    ...(field && before.phase === "Guest" ? {query:q.trim()} : {}),
+  const place = { city, posting, sub, resume:currentAddress ? url.pathname + url.search : resume, home:mapped === target ? "/" : site.path,
+    ...(/^search\/?$/.test(part) && before.phase === "Guest" ? {query:q.trim()} : {}),
     ...(site.id === "chase" ? {section:url.searchParams.get("section") ?? ""} : {}) }
   if (req.method === "GET" && html) {
     if (event?.type === "readMessage") try runs.attempt(key,site,{action:event.type,item:event.refId})
