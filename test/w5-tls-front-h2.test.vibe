@@ -1,0 +1,92 @@
+// spec/index.md, "Story: Enter a simulation"
+import { beforeAll, expect, it } from "@effect/vitest"
+import { startProvider } from "../emulators/providers.vibe"
+import { createTlsFront } from "../emulators/services/tls-front.vibe"
+import { http, readJson, readText } from "./journeys.vibe"
+import { caDirectory, exchange, startGithub, stopServer, type Stoppable } from "./w4-tls-front-wave4.host.ts"
+import { curlVersion, h2, negotiated, providerToken, startEcho, type H2Call } from "./w5-tls-front-h2.host.ts"
+
+type Front = Awaited<ReturnType<typeof createTlsFront>>
+let front: Front
+let echoFront: Front
+let ca = ""
+let echoCa = ""
+let caFile = ""
+let apns: Stoppable
+
+effect function own(start: () => Promise<Stoppable>) {
+  return try acquireRelease(tryPromise(start), (server) => promise(() => stopServer(server)))
+}
+
+effect function frontFor(upstreams: Record<string, string>) {
+  return try acquireRelease(tryPromise(() => createTlsFront({ upstreams })), (running) => promise(() => running.stop()))
+}
+
+beforeAll(effect () => {
+  const github = try own(startGithub)
+  apns = try own(() => startProvider("apns"))
+  const echo = try own(startEcho)
+  front = try frontFor({ github: github.origin, apns: apns.origin })
+  echoFront = try frontFor({ apns: echo.origin })
+  ca = try readText(try http(front.origin + "/__control/ca.pem"))
+  echoCa = try readText(try http(echoFront.origin + "/__control/ca.pem"))
+  const directory = try acquireRelease(Effect.try(() => caDirectory(ca)), (made) => orDie(Effect.try(() => made.remove())))
+  caFile = directory.file
+}, 120000)
+
+const send = (call: H2Call, host = "api.push.apple.com", port = 443) => tryPromise(() => h2(front.port, ca, host, call, port))
+
+it.live("the front offers h2 and http/1.1 by ALPN and gives REST hosts HTTP/1.1 semantics over h2", () => effect {
+  const preferred = try tryPromise(() => negotiated(front.port, ca, "api.github.com", ["h2", "http/1.1"]))
+  const legacy = try tryPromise(() => negotiated(front.port, ca, "api.github.com", ["http/1.1"]))
+  const curled = try tryPromise(() => curlVersion(front.origin, caFile, "https://api.github.com/rate_limit"))
+  const rest = try send({ path: "/rate_limit", headers: { accept: "application/vnd.github+json" } }, "api.github.com")
+  const misdirected = try send({ path: "/", authority: "unrouted.example.com" }, "api.github.com")
+  try Effect.try(() => {
+    expect([preferred, legacy]).toEqual(["h2", "http/1.1"])
+    expect(curled).toEqual({ version: "2", status: 200 })
+    expect([rest.alpn, rest.status, rest.headers.connection, rest.headers["transfer-encoding"]]).toEqual(["h2", 200, undefined, undefined])
+    expect([JSON.parse(rest.body).resources.core.limit, rest.headers["content-type"]]).toEqual([60, expect.stringContaining("application/json")])
+    expect([misdirected.status, JSON.parse(misdirected.body)]).toEqual([421, { ok: false, error: "misdirected_request", host: "unrouted.example.com" }])
+  })
+}, 60000)
+
+it.live("a client pinned to Apple's APNs hosts sends a notification over h2 through the front", () => effect {
+  const key = (try readJson(try http(apns.origin + "/__control/apns/key"))) as { keyId: string, teamId: string, privateKey: string }
+  const token = try Effect.try(() => providerToken(key.privateKey, key.keyId, key.teamId))
+  const forged = try Effect.try(() => providerToken(key.privateKey, "NOTAKEY000", key.teamId))
+  const device = "b".repeat(64)
+  const notify = (bearer: string): H2Call => ({ method: "POST", path: "/3/device/" + device, body: JSON.stringify({ aps: { alert: "Hi" } }),
+    headers: { authorization: "bearer " + bearer, "apns-topic": "com.example.app", "x-vibestack-namespace": "h2-front" } })
+  const production = try send(notify(token))
+  const sandbox = try send(notify(token), "api.sandbox.push.apple.com")
+  const alternate = try send(notify(token), "api.push.apple.com", 2197)
+  const refused = try send(notify(forged))
+  const offPort = try tryPromise(() => exchange(front.port, "CONNECT api.github.com:2197 HTTP/1.1\r\nHost: api.github.com:2197\r\n\r\n"))
+  const state = (try readJson(try http(apns.origin + "/__control/state", { headers: { "x-vibestack-namespace": "h2-front" } }))) as { state: { deliveries: { token: string, topic: string }[] } }
+  try Effect.try(() => {
+    expect([production.alpn, production.status, sandbox.status, alternate.status]).toEqual(["h2", 200, 200, 200])
+    expect(production.headers["apns-id"]).toMatch(/^[0-9a-f-]{36}$/)
+    expect([refused.status, JSON.parse(refused.body).reason]).toEqual([403, "InvalidProviderToken"])
+    expect(offPort).toMatch(/^HTTP\/1\.1 403 /)
+    expect(state.state.deliveries.map(delivery => [delivery.token, delivery.topic])).toEqual(Array.from({ length: 3 }, () => [device, "com.example.app"]))
+  })
+}, 60000)
+
+it.live("h2 streams to APNs hosts reach the upstream over h2c with :path, headers and trailers kept", () => effect {
+  const reply = try tryPromise(() => h2(echoFront.port, echoCa, "api.sandbox.push.apple.com", {
+    method: "POST", path: "/3/device/abc?probe=1", headers: { "apns-topic": "com.example.app", "x-custom": "kept", "content-type": "application/json" },
+    body: "{\"aps\":{}}", trailers: { "x-request-checksum": "42" }
+  }))
+  const plain = try tryPromise(() => h2(echoFront.port, echoCa, "api.push.apple.com", { path: "/3/device/abc" }))
+  const seen = try Effect.try(() => JSON.parse(reply.body) as { headers: Record<string, string>, trailers: Record<string, string>, body: string })
+  try Effect.try(() => {
+    expect([reply.status, reply.headers["x-echo"]]).toEqual([200, "yes"])
+    expect(seen.headers).toMatchObject({ ":method": "POST", ":path": "/3/device/abc?probe=1", ":scheme": "http", "apns-topic": "com.example.app", "x-custom": "kept",
+      "x-forwarded-host": "api.sandbox.push.apple.com", "x-forwarded-proto": "https" })
+    expect(seen.trailers).toMatchObject({ "x-request-checksum": "42" })
+    expect(seen.body).toBe("{\"aps\":{}}")
+    expect(reply.trailers).toMatchObject({ "x-echo-checksum": "10", "x-echo-trailer-count": "1" })
+    expect([plain.status, plain.trailers["x-echo-trailer-count"]]).toEqual([200, "0"])
+  })
+}, 60000)

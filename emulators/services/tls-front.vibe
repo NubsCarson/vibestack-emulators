@@ -31,8 +31,12 @@ export const frontHosts: Readonly<Record<string, string>> = {
   vercel: "api.vercel.com", zoom: "api.zoom.us zoom.us", rentahuman: "rentahuman.ai", solana: "api.devnet.solana.com",
   evm: "ethereum-sepolia-rpc.publicnode.com rpc.sepolia.org sepolia.base.org/84532 mainnet.base.org/8453 sepolia.optimism.io/11155420 mainnet.optimism.io/10",
   "threat-feeds": "phish.co.za/phish.co.za cdn.jsdelivr.net/cdn.jsdelivr.net hole.cert.pl/hole.cert.pl",
-  social: "graph.facebook.com graph.instagram.com"
+  social: "graph.facebook.com graph.instagram.com",
+  apns: "api.push.apple.com api.sandbox.push.apple.com"
 }
+
+export const h2Services: ReadonlySet<string> = new Set(["apns"])
+export const servicePorts: Readonly<Record<string, readonly number[]>> = { apns: [443, 2197] }
 
 const feedRepo = new RegExp(`^/${threatFeedRepo.replace(/\./g, "\\.")}/`)
 const graphVersion = String.raw`^/(?:v\d{1,2}\.\d{1,2}/)?`
@@ -47,7 +51,10 @@ export const pathRoutes: Readonly<Record<string, readonly { readonly service: st
 }
 
 type Branch = Route & { readonly path: RegExp, readonly owned: boolean }
-export type Route = { readonly host: string, readonly service: string, readonly prefix: string, readonly upstream: URL, readonly inner: string, readonly branches: readonly Branch[] }
+export type Route = {
+  readonly host: string, readonly service: string, readonly prefix: string, readonly upstream: URL, readonly inner: string, readonly branches: readonly Branch[],
+  readonly h2: boolean, readonly ports: readonly number[]
+}
 type Entry = { readonly service: string, readonly baseUrlEnv: string, readonly port: number }
 export type TlsFrontOptions = { readonly host?: string, readonly port?: number, readonly upstreams?: Readonly<Record<string, string>>, readonly routes?: string }
 
@@ -105,11 +112,14 @@ function routeTable(entries: readonly Entry[], upstreams: Readonly<Record<string
   }
   const branches = (host: string) => (pathRoutes[host] ?? []).flatMap(({ service, prefix, path, owned }) => {
     const upstream = originOf(service)
-    return upstream ? [{ host, service, prefix, upstream, inner: upstream.origin, branches: [], path, owned: owned === true }] : []
+    return upstream ? [{ host, service, prefix, upstream, inner: upstream.origin, branches: [], path, owned: owned === true, h2: h2Services.has(service), ports: servicePorts[service] ?? [443] }] : []
   })
   const add = (host: string, service: string, prefix: string) => {
     const upstream = originOf(service)
-    if (upstream && !table.has(host)) table.set(host, { host, service, prefix, upstream, inner: service === "websites" ? "http://" + host : upstream.origin, branches: branches(host) })
+    if (upstream && !table.has(host)) {
+      table.set(host, { host, service, prefix, upstream, inner: service === "websites" ? "http://" + host : upstream.origin, branches: branches(host),
+        h2: h2Services.has(service), ports: servicePorts[service] ?? [443] })
+    }
   }
   for (const [host, service] of Object.entries(extra)) add(host, service, "/" + host)
   for (const [service, hosts] of Object.entries(frontHosts)) {
@@ -165,12 +175,26 @@ function inward(table: ReadonlyMap<string, Route>, value: string, path: boolean)
   return route && url ? route.inner + (path ? route.prefix + url.pathname + url.search : "") : value
 }
 
-const hostOf = (header: string | undefined) => (/^([a-z0-9.-]+)(?::443)?$/i.exec(header ?? "")?.[1] ?? "").toLowerCase()
+export function authorityOf(table: ReadonlyMap<string, Route>, headers: IncomingHttpHeaders) {
+  const value = headers[":authority"] ?? headers.host
+  const [, name = "", port = "443"] = /^([a-z0-9.-]{1,253})(?::(\d{1,5}))?$/i.exec(typeof value === "string" ? value : "") ?? []
+  const host = name.toLowerCase()
+  const route = table.get(host)
+  return { host, route: route?.ports.includes(Number(port)) === true ? route : undefined }
+}
+
+export const tunnels = (table: ReadonlyMap<string, Route>, host: string, port: string) => table.get(host.toLowerCase())?.ports.includes(Number(port)) === true
+
+export function plainHeaders(headers: IncomingHttpHeaders) {
+  const out: Record<string, string | string[]> = {}
+  for (const [key, value] of Object.entries(headers)) if (value !== undefined && !key.startsWith(":") && !hopByHop.has(key) && key !== "host") out[key] = value
+  return out
+}
 
 function forwardHeaders(table: ReadonlyMap<string, Route>, route: Route, host: string, headers: IncomingHttpHeaders, keep: boolean) {
   const out: Record<string, string | string[]> = {}
   for (const [key, value] of Object.entries(headers)) {
-    if (value === undefined || (!keep && hopByHop.has(key))) continue
+    if (value === undefined || key.startsWith(":") || (!keep && hopByHop.has(key))) continue
     out[key] = key === "origin" && typeof value === "string" ? inward(table, value, false)
       : key === "referer" && typeof value === "string" ? inward(table, value, true) : value
   }
@@ -217,7 +241,8 @@ export async function createTlsFront(options: TlsFrontOptions = {}): Promise<Run
   })
   const host = options.host ?? "127.0.0.1"
   const front = await serveFront({
-    table, leafKey: authority.leafKey, leafPem: authority.leafPem, controlPort: control.port, host, port: options.port ?? 0, hostOf, select, unavailable,
+    table, leafKey: authority.leafKey, leafPem: authority.leafPem, controlPort: control.port, host, port: options.port ?? 0, select, unavailable, plainHeaders,
+    authority: headers => authorityOf(table, headers), tunnels: (name, at) => tunnels(table, name, at),
     outward: (current, name) => outward(table, current, name),
     forwardHeaders: (route, name, headers, keep) => forwardHeaders(table, route, name, headers, keep)
   })
