@@ -142,11 +142,26 @@ it.live("ElevenLabs speaks with the public premade voices and still refuses unkn
 it.live("HeyGen lists and renders its public stock avatars and voices", () => run("video", effect (provider) => {
   const call = client(provider.origin, { "x-api-key": "sim-heygen-api-key" })
   try assert(try call("GET", "/v2/avatars"), (actual) => expect(actual.body.data.avatars.map((a: { avatar_id: string }) => a.avatar_id)).toContain("Angela-inblackskirt-20220820"))
-  try assert(try call("GET", "/v2/voices"), (actual) => expect(actual.body.data.voices.map((v: { voice_id: string }) => v.voice_id)).toContain("1bd001e7e50f421d891986aad5158bc8"))
-  const scene = (avatar_id: string) => ({ video_inputs: [{ character: { type: "avatar", avatar_id, avatar_style: "normal" },
-    voice: { type: "text", input_text: "Welcome to the example tour.", voice_id: "1bd001e7e50f421d891986aad5158bc8" } }], dimension: { width: 1280, height: 720 } })
+  try assert(try call("GET", "/v2/voices"), (actual) => expect(actual.body.data.voices.filter((v: { voice_id: string }) => ["1bd001e7e50f421d891986aad5158bc8", "2d5b0e6cf36f460aa7fc47e3eee4ba54"].includes(v.voice_id))
+    .map((v: { voice_id: string, name: string }) => [v.voice_id, v.name])).toEqual([["1bd001e7e50f421d891986aad5158bc8", "Public example voice 1bd001e7"], ["2d5b0e6cf36f460aa7fc47e3eee4ba54", "Public example voice 2d5b0e6c"]]))
+  const scene = (avatar_id: unknown, voice_id: unknown = "1bd001e7e50f421d891986aad5158bc8") => ({ video_inputs: [{ character: { type: "avatar", avatar_id, avatar_style: "normal" },
+    voice: { type: "text", input_text: "Welcome to the example tour.", voice_id } }], dimension: { width: 1280, height: 720 } })
+  const refused = (param: string, message: string) => (actual: { status: number, body: { error: unknown } }) => expect([actual.status, actual.body.error]).toEqual([400, { code: "invalid_parameter", message, param }])
   try assert(try call("POST", "/v2/video/generate", scene("Angela-inblackskirt-20220820")), (actual) => expect(actual.body).toMatchObject({ error: null, data: { video_id: expect.any(String) } }))
+  try assert(try call("POST", "/v2/video/generate", scene("Angela-inblackskirt-20220820", "2d5b0e6cf36f460aa7fc47e3eee4ba54")), (actual) => expect(actual.body).toMatchObject({ error: null, data: { video_id: expect.any(String) } }))
+  try assert(try call("POST", "/v2/video/generate", scene("Angela-inblackskirt-20220820", "2d5b0e6cf36f460aa7fc47e3eee4ba55")), (actual) => expect([actual.status, actual.body.error.code]).toEqual([400, "voice_not_found"]))
   try assert(try call("POST", "/v2/video/generate", scene("Nobody-public-20990101")), (actual) => expect(actual.body).toMatchObject({ error: { code: "avatar_not_found" } }))
+  try assert(try call("POST", "/v2/video/generate", scene("Angela-inblackskirt-20220820", { toString: "x" })), refused("video_inputs[0].voice.voice_id", "video_inputs[0].voice.voice_id must be a string"))
+  try assert(try call("POST", "/v2/video/generate", scene({ toString: 1 })), refused("video_inputs[0].character.avatar_id", "video_inputs[0].character.avatar_id must be a string"))
+  try assert(try call("POST", "/v2/video/generate", scene("Angela-inblackskirt-20220820", null)), refused("video_inputs[0].voice.voice_id", "video_inputs[0].voice.voice_id is required"))
+  try assert(try call("POST", "/v2/video/generate", { video_inputs: [{ character: { type: "avatar", avatar_id: "Angela-inblackskirt-20220820" }, voice: { type: "text", input_text: "Hi." } }] }),
+    refused("video_inputs[0].voice.voice_id", "video_inputs[0].voice.voice_id is required"))
+  try assert(try call("POST", "/v2/video/generate", scene("Angela-inblackskirt-20220820", "a".repeat(64))), (actual) => expect([actual.status, actual.body.error]).toEqual([400, { code: "voice_not_found", message: `Voice ${"a".repeat(64)} not found` }]))
+  try assert(try call("POST", "/v2/video/generate", scene("Angela-inblackskirt-20220820", "a".repeat(65))), refused("video_inputs[0].voice.voice_id", "video_inputs[0].voice.voice_id must be 1-64 characters"))
+  try assert(try call("POST", "/v2/video/generate", "{bad json", { "content-type": "application/json" }), (actual) => expect([actual.status, actual.body]).toEqual([400,
+    { data: null, error: { code: "invalid_parameter", message: "The request body is not valid JSON or is not a JSON object." } }]))
+  try assert(try call("POST", "/v2/voices", {}), (actual) => expect([actual.status, actual.body.error.code]).toEqual([404, "resource_not_found"]))
+  try assert(try call("POST", "/v2/voices", {}, { "x-api-key": "live-heygen-key" }), (actual) => expect([actual.status, actual.body.error.code]).toEqual([401, "unauthorized"]))
 }))
 
 it.live("Google Ads accepts enhanced conversions for leads keyed by hashed identifiers", () => run("google-ads", effect (provider) => {

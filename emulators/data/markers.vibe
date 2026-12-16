@@ -106,7 +106,7 @@ export const markers: readonly Marker[] = [
   { service: "x", route: /^POST \/2\/oauth2\/(?:token|revoke)$/, name: "client_secret", values: ["sim-x-client-secret"] },
   { service: "elevenlabs", route: /^(?:GET|POST) \/v[12]\//, name: "xi-api-key", values: ["sim-elevenlabs-api-key"] },
   bearer("video", /^(?:POST \/v1\/image_to_video|(?:GET|DELETE) \/v1\/tasks\/[\w-]+)$/, "sim-runway-api-key"),
-  { service: "video", route: /^(?:POST \/v2\/video\/generate|GET \/v1\/video_status\.get|GET \/v2\/(?:avatars|voices)|(?:POST|GET|DELETE) \/v1\/webhook\/endpoint\.(?:add|list|delete))$/,
+  { service: "video", route: /^(?:GET|POST|PUT|PATCH|DELETE) \/(?:v2\/(?:video\/generate|avatars|voices)|v1\/video_status\.get|v1\/webhook\/[\w./-]+)$/,
     name: "x-api-key", values: ["sim-heygen-api-key"] },
   { service: "video", route: /^(?:GET|POST) \/web-app\/public\//, name: "x-api-key", values: ["sim-hedra-api-key"] },
   bearer("slack", /^(?:GET|POST) \/(?:api\/|files-pri\/)/, "demo-only"),
