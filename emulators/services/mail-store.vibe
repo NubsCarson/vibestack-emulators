@@ -133,11 +133,27 @@ export function account(state: MailServerState, address: unknown): Account | und
   return state.accounts[key];
 }
 
-export function authenticate(state: MailServerState, protocol: Protocol, user: string, password: string): Account | undefined {
+export interface Namespaces {
+  readonly fallback: string;
+  readonly list: () => readonly string[];
+  readonly state: (namespace: string) => MailServerState;
+}
+
+export interface SignedIn {
+  readonly namespace: string;
+  readonly account: Account;
+}
+
+export function signIn(spaces: Namespaces, protocol: Protocol, user: string, password: string): SignedIn | undefined {
   const key = localAddress(user);
   if (!key) return undefined;
-  const known = state.accounts[key]?.passwords.includes(password) ?? false;
-  return known || isMarker("mail-server", protocol, "/", "password", password) ? account(state, key) : undefined;
+  const issued = spaces.list().find((namespace) => {
+    const accounts = spaces.state(namespace).accounts;
+    return Object.hasOwn(accounts, key) && accounts[key]?.passwords.includes(password);
+  });
+  const namespace = issued ?? (isMarker("mail-server", protocol, "/", "password", password) ? spaces.fallback : undefined);
+  const target = namespace === undefined ? undefined : account(spaces.state(namespace), key);
+  return namespace !== undefined && target ? { namespace, account: target } : undefined;
 }
 
 export function issuePassword(state: MailServerState, address: unknown): string | undefined {

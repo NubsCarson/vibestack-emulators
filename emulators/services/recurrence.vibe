@@ -2,18 +2,25 @@ import { asRecord, asString } from "vibestack/emulate";
 import { clockFor, localInstant, validCalendarZone, wallTimeOffset } from "./calendar.vibe";
 
 export interface Rule {
-  readonly freq: "daily" | "weekly" | "monthly" | "yearly";
+  readonly freq: "secondly" | "minutely" | "hourly" | "daily" | "weekly" | "monthly" | "yearly";
   readonly interval: number;
-  readonly days?: readonly number[];
-  readonly nth?: number;
-  readonly monthDay?: number;
-  readonly month?: number;
+  readonly days?: readonly { readonly n: number; readonly day: number }[];
+  readonly setPos?: readonly number[];
+  readonly monthDays?: readonly number[];
+  readonly yearDays?: readonly number[];
+  readonly months?: readonly number[];
+  readonly hours?: readonly number[];
+  readonly minutes?: readonly number[];
+  readonly seconds?: readonly number[];
   readonly count?: number;
   readonly until?: number;
   readonly weekStart: number;
 }
 
 const DAY = 86_400_000;
+const STEP: Readonly<Record<Rule["freq"], number>> = { secondly: 1000, minutely: 60_000, hourly: 3_600_000, daily: DAY, weekly: 7 * DAY, monthly: 31 * DAY, yearly: 366 * DAY };
+const IDLE = 2 * 146_097 * DAY;
+export const LAST = Date.UTC(9999, 11, 31, 23, 59, 59);
 const WEEKDAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
 const ICAL_DAYS = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"];
 const WINDOWS: Readonly<Record<string, string>> = {
@@ -35,54 +42,82 @@ export const knownZone = (zone: string) => validCalendarZone(WINDOWS[zone] ?? zo
 export const toInstant = (wall: number, zone: string) => (zone === "UTC" ? wall : localInstant(wall, clock(zone)));
 export const toWall = (instant: number, zone: string) => (zone === "UTC" ? instant : instant + wallTimeOffset(instant, clock(zone)));
 
-function monthDays(year: number, month: number, rule: Rule, fallback: number): number[] {
-  const first = Date.UTC(year, month, 1);
-  if (rule.nth !== undefined && rule.days?.length) {
-    const matches: number[] = [];
-    for (let day = first; new Date(day).getUTCMonth() === new Date(first).getUTCMonth(); day += DAY) {
-      if (rule.days.includes(new Date(day).getUTCDay())) matches.push(day);
-    }
-    const pick = rule.nth < 0 ? matches.at(rule.nth) : matches[rule.nth - 1];
-    return pick === undefined ? [] : [pick];
-  }
-  const monthDay = rule.monthDay ?? fallback;
-  const day = monthDay < 0 ? Date.UTC(year, month + 1, monthDay + 1) : Date.UTC(year, month, monthDay);
-  return new Date(day).getUTCMonth() === new Date(first).getUTCMonth() ? [day] : [];
+const mod = (value: number, unit: number) => ((value % unit) + unit) % unit;
+
+function dayMatches(rule: Rule, day: number, origin: Date): boolean {
+  const date = new Date(day);
+  const [year, month, monthDay, weekday] = [date.getUTCFullYear(), date.getUTCMonth() + 1, date.getUTCDate(), date.getUTCDay()];
+  const monthLength = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  const yearDay = (day - Date.UTC(year, 0, 1)) / DAY + 1;
+  const yearLength = (Date.UTC(year + 1, 0, 1) - Date.UTC(year, 0, 1)) / DAY;
+  const plain = !rule.monthDays && !rule.yearDays && !rule.days;
+  const at = (list: readonly number[], value: number, length: number) => list.some((n) => (n > 0 ? n : length + n + 1) === value);
+  if (rule.months ? !rule.months.includes(month) : rule.freq === "yearly" && plain && month !== origin.getUTCMonth() + 1) return false;
+  if (rule.monthDays ? !at(rule.monthDays, monthDay, monthLength) : plain && (rule.freq === "monthly" || rule.freq === "yearly") && monthDay !== origin.getUTCDate()) return false;
+  if (rule.yearDays && !at(rule.yearDays, yearDay, yearLength)) return false;
+  if (!rule.days) return rule.freq !== "weekly" || weekday === origin.getUTCDay();
+  const [position, length] = rule.freq === "monthly" || rule.months ? [monthDay, monthLength] : [yearDay, yearLength];
+  return rule.days.some(({ n, day: wanted }) => wanted === weekday && (n === 0 || n === Math.floor((position - 1) / 7) + 1 || n === -(Math.floor((length - position) / 7) + 1)));
 }
 
-function periodDays(day0: number, rule: Rule, period: number): number[] {
+function candidates(rule: Rule, startWall: number, period: number): number[] {
   const step = period * rule.interval;
-  const origin = new Date(day0);
-  if (rule.freq === "daily") return [day0 + step * DAY];
-  if (rule.freq === "weekly") {
-    const base = day0 - ((origin.getUTCDay() - rule.weekStart + 7) % 7) * DAY + step * 7 * DAY;
-    return (rule.days ?? [origin.getUTCDay()]).map((d) => base + ((d - rule.weekStart + 7) % 7) * DAY);
+  const origin = new Date(startWall);
+  const clock = (wall: number) => [Math.floor(mod(wall, DAY) / 3_600_000), new Date(wall).getUTCMinutes(), new Date(wall).getUTCSeconds()];
+  const [hour, minute, second] = clock(startWall);
+  const sub = rule.freq === "hourly" || rule.freq === "minutely" || rule.freq === "secondly";
+  let days: number[];
+  let times: (readonly number[])[];
+  if (sub) {
+    const base = startWall + step * STEP[rule.freq];
+    const frame = base - mod(base, STEP[rule.freq]);
+    const [h = 0, m = 0, s = 0] = clock(frame);
+    days = [frame - mod(frame, DAY)].filter((day) => dayMatches(rule, day, origin));
+    times = [[h], rule.freq === "hourly" ? rule.minutes ?? [minute] : [m], rule.freq === "secondly" ? [s] : rule.seconds ?? [second]];
+  } else {
+    const day0 = startWall - mod(startWall, DAY);
+    const week = day0 - mod(origin.getUTCDay() - rule.weekStart, 7) * DAY + step * 7 * DAY;
+    const [year, month] = [origin.getUTCFullYear(), origin.getUTCMonth()];
+    const [from, to] = rule.freq === "daily" ? [day0 + step * DAY, day0 + (step + 1) * DAY] : rule.freq === "weekly" ? [week, week + 7 * DAY]
+      : rule.freq === "monthly" ? [Date.UTC(year, month + step, 1), Date.UTC(year, month + step + 1, 1)] : [Date.UTC(year + step, 0, 1), Date.UTC(year + step + 1, 0, 1)];
+    days = [];
+    for (let day = from; day < to; day += DAY) if (dayMatches(rule, day, origin)) days.push(day);
+    times = [rule.hours ?? [hour], rule.minutes ?? [minute], rule.seconds ?? [second]];
   }
-  if (rule.freq === "monthly") {
-    const at = new Date(Date.UTC(origin.getUTCFullYear(), origin.getUTCMonth() + step, 1));
-    return monthDays(at.getUTCFullYear(), at.getUTCMonth(), rule, origin.getUTCDate());
-  }
-  return monthDays(origin.getUTCFullYear() + step, (rule.month ?? origin.getUTCMonth() + 1) - 1, rule, origin.getUTCDate());
+  const [hours = [], minutes = [], seconds = []] = times;
+  const fits = (list: readonly number[] | undefined, value: number) => !list || list.includes(value);
+  const set = [...new Set(days.flatMap((day) => hours.flatMap((h) => minutes.flatMap((m) => seconds.map((s) => day + h * 3_600_000 + m * 60_000 + s * 1000)))))]
+    .filter((wall) => { const [h = 0, m = 0, s = 0] = clock(wall); return fits(rule.hours, h) && fits(rule.minutes, m) && fits(rule.seconds, s); })
+    .sort((a, b) => a - b);
+  return rule.setPos ? [...new Set(rule.setPos.map((p) => set.at(p > 0 ? p - 1 : p)).filter((wall) => wall !== undefined))].sort((a, b) => a - b) : set;
 }
 
-export function occurrences(startWall: number, durationMs: number, zone: string, rule: Rule, from: number, to: number): number[] {
-  const time = ((startWall % DAY) + DAY) % DAY;
-  const day0 = startWall - time;
-  const span = { daily: 1, weekly: 7, monthly: 31, yearly: 366 }[rule.freq] * rule.interval * DAY;
-  const skip = rule.count === undefined ? Math.max(0, Math.floor((from - durationMs - startWall) / span) - 2) : 0;
+export function occurrences(startWall: number, durationMs: number, zone: string, rule: Rule, from: number, to: number, max = Infinity): number[] {
+  const span = STEP[rule.freq] * rule.interval;
+  const skip = rule.count === undefined ? Math.max(0, Math.floor((from - durationMs - startWall - DAY) / span) - 2) : 0;
   const out: number[] = [];
   let seen = 0;
-  for (let period = skip; period < skip + 5000; period++) {
-    for (const day of periodDays(day0, rule, period).filter((d) => d >= day0).sort((a, b) => a - b)) {
-      const wall = day + time;
-      if ((rule.until !== undefined && wall > rule.until) || (rule.count !== undefined && seen >= rule.count)) return out;
+  let found = startWall + skip * span;
+  for (let period = skip; ; period++) {
+    const walls = candidates(rule, startWall, period).filter((wall) => wall >= startWall);
+    for (const wall of walls) {
+      if (wall > LAST || (rule.until !== undefined && wall > rule.until) || (rule.count !== undefined && seen >= rule.count)) return out;
       seen++;
+      found = wall;
+      if (wall + durationMs + DAY <= from) continue;
       const at = toInstant(wall, zone);
-      if (at >= to) return out;
+      if (at >= to || out.length >= max) return out;
       if (at + durationMs > from) out.push(wall);
     }
+    const reached = startWall + period * span;
+    if (reached - found > IDLE) return out;
+    if (!walls.length && span < DAY) {
+      const clock = new Date(reached);
+      const unit = !dayMatches(rule, reached - mod(reached, DAY), new Date(startWall)) ? DAY : rule.hours && !rule.hours.includes(clock.getUTCHours()) ? 3_600_000
+        : rule.minutes && span < 3_600_000 && !rule.minutes.includes(clock.getUTCMinutes()) ? 60_000 : 0;
+      if (unit) period = Math.max(period, Math.ceil((reached - mod(reached, unit) + unit - startWall) / span) - 1);
+    }
   }
-  return out;
 }
 
 export function graphRule(raw: unknown): Rule | string {
@@ -108,8 +143,8 @@ export function graphRule(raw: unknown): Rule | string {
   if (!["endDate", "noEnd", "numbered"].includes(kind ?? "")) return `Invalid recurrence range type '${kind ?? ""}'.`;
   const weekStart = Math.max(0, WEEKDAYS.indexOf(String(pattern.firstDayOfWeek ?? "sunday").toLowerCase()));
   return {
-    freq, interval, weekStart, ...(days.length ? { days } : {}), ...(nth === undefined ? {} : { nth }), ...(monthDay === undefined ? {} : { monthDay }),
-    ...(month === undefined ? {} : { month }), ...(kind === "endDate" ? { until: Date.parse(`${endDate}T23:59:59.999Z`) } : {}),
+    freq, interval, weekStart, ...(days.length ? { days: days.map((day) => ({ n: 0, day })) } : {}), ...(nth === undefined ? {} : { setPos: [nth] }),
+    ...(monthDay === undefined ? {} : { monthDays: [monthDay] }), ...(month === undefined ? {} : { months: [month] }), ...(kind === "endDate" ? { until: Date.parse(`${endDate}T23:59:59.999Z`) } : {}),
     ...(kind === "numbered" && typeof count === "number" ? { count } : {}),
   };
 }
@@ -119,21 +154,39 @@ export const icalWall = (value: string) => {
   return m ? { wall: Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4] ?? 0), Number(m[5] ?? 0), Number(m[6] ?? 0)), utc: m[7] === "Z", date: m[4] === undefined } : undefined;
 };
 
+export const icalUtc = (instant: number) => new Date(instant).toISOString().replace(/[-:]|\.\d{3}/g, "");
+export const icalDate = (instant: number) => icalUtc(instant).slice(0, 8);
+
+const FREQS = { SECONDLY: "secondly", MINUTELY: "minutely", HOURLY: "hourly", DAILY: "daily", WEEKLY: "weekly", MONTHLY: "monthly", YEARLY: "yearly" } as const;
+const PARTS = ["FREQ", "INTERVAL", "COUNT", "UNTIL", "BYSECOND", "BYMINUTE", "BYHOUR", "BYDAY", "BYMONTHDAY", "BYYEARDAY", "BYMONTH", "BYSETPOS", "WKST"];
+
 export function icalRule(text: string, zone: string): Rule | undefined {
-  const parts = new Map(text.split(";").map((p) => [p.split("=")[0]?.toUpperCase() ?? "", p.slice(p.indexOf("=") + 1)]));
-  const freq = ({ DAILY: "daily", WEEKLY: "weekly", MONTHLY: "monthly", YEARLY: "yearly" } as const)[parts.get("FREQ") ?? ""];
-  if (!freq) return undefined;
-  const byDay = (parts.get("BYDAY") ?? "").split(",").filter(Boolean).map((d) => /^([+-]?\d)?([A-Z]{2})$/.exec(d.toUpperCase()));
-  const days = byDay.map((m) => ICAL_DAYS.indexOf(m?.[2] ?? ""));
-  if (days.includes(-1)) return undefined;
-  const nth = byDay.find((m) => m?.[1])?.[1];
-  const until = icalWall(parts.get("UNTIL") ?? "");
-  const count = Number(parts.get("COUNT"));
+  const parts = new Map<string, string>();
+  for (const part of text.toUpperCase().split(";")) {
+    const [name = "", value, extra] = part.split("=");
+    if (!value || extra !== undefined || parts.has(name) || !PARTS.includes(name)) return undefined;
+    parts.set(name, value);
+  }
+  const freq: Rule["freq"] | undefined = (FREQS as Readonly<Record<string, Rule["freq"]>>)[parts.get("FREQ") ?? ""];
+  const whole = (name: string) => (parts.has(name) ? (/^[1-9]\d{0,8}$/.test(parts.get(name) ?? "") ? Number(parts.get(name)) : 0) : undefined);
+  const list = (name: string, low: number, high: number, signed: boolean) => {
+    const items = parts.get(name)?.split(",").map((v) => (/^[+-]?\d{1,3}$/.test(v) ? Number(v) : Number.NaN));
+    return items?.every((n) => Math.abs(n) >= low && Math.abs(n) <= high && (signed || n >= 0)) ? items : items && [];
+  };
+  const byDay = parts.get("BYDAY")?.split(",").map((d) => /^([+-]?\d{1,2})?(SU|MO|TU|WE|TH|FR|SA)$/.exec(d));
+  const lists = { seconds: list("BYSECOND", 0, 60, false), minutes: list("BYMINUTE", 0, 59, false), hours: list("BYHOUR", 0, 23, false), monthDays: list("BYMONTHDAY", 1, 31, true),
+    yearDays: list("BYYEARDAY", 1, 366, true), months: list("BYMONTH", 1, 12, false), setPos: list("BYSETPOS", 1, 366, true) };
+  const days = byDay?.map((m) => ({ n: Number(m?.[1] ?? 0), day: ICAL_DAYS.indexOf(m?.[2] ?? "") }));
+  const until = parts.has("UNTIL") ? icalWall(parts.get("UNTIL") ?? "") : undefined;
+  const [interval, count, weekStart] = [whole("INTERVAL") ?? 1, whole("COUNT"), ICAL_DAYS.indexOf(parts.get("WKST") ?? "MO")];
+  const ordinal = freq === "monthly" || freq === "yearly";
+  if (!freq || !interval || count === 0 || weekStart < 0 || (parts.has("UNTIL") && !until) || Object.values(lists).some((l) => l?.length === 0)
+    || byDay?.some((m) => !m || (m[1] !== undefined && (!ordinal || Number(m[1]) === 0 || Math.abs(Number(m[1])) > 53)))
+    || (lists.monthDays && freq === "weekly") || (lists.yearDays && ["daily", "weekly", "monthly"].includes(freq))) return undefined;
   return {
-    freq, interval: Math.max(1, Number(parts.get("INTERVAL") ?? 1) || 1), weekStart: Math.max(0, ICAL_DAYS.indexOf(parts.get("WKST") ?? "MO")),
-    ...(days.length ? { days } : {}), ...(nth ? { nth: Number(nth) } : {}),
-    ...(parts.has("BYMONTHDAY") ? { monthDay: Number(parts.get("BYMONTHDAY")) } : {}), ...(parts.has("BYMONTH") ? { month: Number(parts.get("BYMONTH")) } : {}),
-    ...(Number.isInteger(count) && count > 0 ? { count } : {}),
+    freq, interval, weekStart, ...(days ? { days } : {}), ...(count === undefined ? {} : { count }), ...(lists.seconds ? { seconds: lists.seconds } : {}),
+    ...(lists.minutes ? { minutes: lists.minutes } : {}), ...(lists.hours ? { hours: lists.hours } : {}), ...(lists.monthDays ? { monthDays: lists.monthDays } : {}),
+    ...(lists.yearDays ? { yearDays: lists.yearDays } : {}), ...(lists.months ? { months: lists.months } : {}), ...(lists.setPos ? { setPos: lists.setPos } : {}),
     ...(until ? { until: until.date ? until.wall + DAY - 1 : until.utc ? toWall(until.wall, zone) : until.wall } : {}),
   };
 }

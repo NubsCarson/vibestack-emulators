@@ -19,8 +19,8 @@ export interface MailServerEmulator extends RunningEmulator<MailServerState> {
 
 export async function createMailServerEmulator(options: EmulatorOptions = {}): Promise<MailServerEmulator> {
   const sessions = new Set<Session>();
-  const notify = () => {
-    for (const session of sessions) session.poke();
+  const notify = (namespace: string) => {
+    for (const session of sessions) if (session.namespace() === namespace) session.poke();
   };
   const ports = { imap: 0, smtp: 0 };
   const http = await createLocalFixtureServer<MailServerState>({
@@ -62,7 +62,7 @@ export async function createMailServerEmulator(options: EmulatorOptions = {}): P
       const added = store(inbox, binary(buildMime({ from: formatAddress(from.name, from.email), to: [formatAddress(target.name, target.address)], subject: body.subject, date: now(),
         messageId: `<${uuid()}@${from.email.split("@")[1] ?? "example.test"}>`, ...(typeof body.html === "string" ? { html: body.html } : {}),
         ...(typeof body.text === "string" || typeof body.html !== "string" ? { text: asString(body.text) ?? "" } : {}) })));
-      notify();
+      notify(ctx.namespace);
       sendJson(res, 200, { ok: true, uid: added.uid });
       return true;
     },
@@ -73,7 +73,7 @@ export async function createMailServerEmulator(options: EmulatorOptions = {}): P
         if (!fictionalDomain(domain)) return sendBytes(res, 404, bytes("Not Found\n"), "text/plain; charset=utf-8");
         return sendBytes(res, 200, bytes(autoconfigXml(domain, ports)), "text/xml; charset=utf-8");
       }
-      if (handleCalDav(req, res, ctx.getState())) return undefined;
+      if (handleCalDav(req, res, { fallback: ctx.namespace, list: () => (req.explicitNamespace === undefined ? ctx.listNamespaces() : [ctx.namespace]), state: (namespace) => ctx.getState(namespace) })) return undefined;
       return sendBytes(res, 404, bytes("Not Found\n"), "text/plain; charset=utf-8");
     },
   }, (req, res) => {
@@ -88,13 +88,14 @@ export async function createMailServerEmulator(options: EmulatorOptions = {}): P
   const host = options.host ?? "127.0.0.1";
   const fixed = (options.port ?? 0) !== 0;
   const { listen, close } = lineListeners(host);
+  const spaces = { fallback: http.defaultNamespace, list: () => http.listNamespaces(), state: (namespace: string) => http.getState(namespace) };
   const stop = async () => {
     await close();
     await http.stop();
   };
   try {
-    ports.imap = await listen(fixed ? autoconfigServers.imap : 0, (socket) => imapSession(socket, () => http.getState(), sessions, notify));
-    ports.smtp = await listen(fixed ? autoconfigServers.smtp : 0, (socket) => smtpSession(socket, () => http.getState(), notify, autoconfigServers.host));
+    ports.imap = await listen(fixed ? autoconfigServers.imap : 0, (socket) => imapSession(socket, spaces, sessions, notify));
+    ports.smtp = await listen(fixed ? autoconfigServers.smtp : 0, (socket) => smtpSession(socket, spaces, notify, autoconfigServers.host));
   } catch (cause) {
     await stop();
     throw cause;
