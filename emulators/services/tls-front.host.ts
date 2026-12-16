@@ -18,6 +18,16 @@ export const ecKeyPair = () => generateKeyPairSync("ec", { namedCurve: "prime256
 /** @throws {never} */
 export const privatePem = (key: KeyObject): string => key.export({ type: "pkcs8", format: "pem" }).toString()
 /** @throws {never} */
+export const probe = (url: string, headers: Record<string, string>): Promise<number> => new Promise(resolve => {
+  const ask = request(url, { method: "GET", headers, agent: false, timeout: 5000 }, reply => {
+    reply.resume()
+    resolve(reply.statusCode ?? 0)
+  })
+  ask.on("timeout", () => ask.destroy())
+  ask.on("error", () => resolve(0))
+  ask.end()
+})
+/** @throws {never} */
 export const sha1 = (data: Uint8Array): Uint8Array => new Uint8Array(createHash("sha1").update(data).digest())
 
 export interface FrontPlan {
@@ -28,6 +38,8 @@ export interface FrontPlan {
   readonly host: string
   readonly port: number
   readonly hostOf: (header: string | undefined) => string
+  readonly select: (route: Route, url: string, headers: IncomingHttpHeaders) => Promise<Route>
+  readonly unavailable: (route: Route, host: string, url: string, method: string) => { readonly status: number, readonly body: unknown }
   readonly outward: (current: Route, host: string) => (text: string) => string
   readonly forwardHeaders: (route: Route, host: string, headers: IncomingHttpHeaders, keep: boolean) => Record<string, string | string[]>
 }
@@ -42,6 +54,10 @@ function proxy(plan: FrontPlan, req: IncomingMessage, res: ServerResponse) {
     req.resume()
     return sendJson(res, 421, { ok: false, error: "misdirected_request", host })
   }
+  void plan.select(route, req.url ?? "/", req.headers).then(chosen => forward(plan, chosen, host, req, res))
+}
+
+function forward(plan: FrontPlan, route: Route, host: string, req: IncomingMessage, res: ServerResponse) {
   const rewrite = plan.outward(route, host)
   const upstream = request({ host: route.upstream.hostname, port: route.upstream.port, method: req.method, path: route.prefix + (req.url ?? "/"),
     agent: false, headers: plan.forwardHeaders(route, host, req.headers, false) }, reply => {
@@ -65,7 +81,10 @@ function proxy(plan: FrontPlan, req: IncomingMessage, res: ServerResponse) {
   })
   upstream.on("error", () => {
     if (res.headersSent) res.destroy()
-    else sendJson(res, 502, { ok: false, error: "upstream_unavailable", service: route.service })
+    else {
+      const failure = plan.unavailable(route, host, req.url ?? "/", req.method ?? "GET")
+      sendJson(res, failure.status, failure.body)
+    }
   })
   res.on("close", () => {
     if (!res.writableFinished) upstream.destroy()

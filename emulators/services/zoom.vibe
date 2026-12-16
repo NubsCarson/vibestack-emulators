@@ -186,6 +186,9 @@ function authorize(req: ParsedRequest, res: ServerResponse, state: ZoomEmulatorS
   return sendRedirect(res, target.toString());
 }
 
+const joinOrigin = (req: ParsedRequest, origin: string) =>
+  req.headers["x-forwarded-proto"] === "https" && /^(?:[a-z0-9-]+\.)*zoom\.us$/.test(req.headers["x-forwarded-host"] ?? "") ? "https://zoom.us" : origin;
+
 const participantView = (p: Participant) => ({ ...p, registrant_id: "", failover: false });
 
 function api(req: ParsedRequest, res: ServerResponse, state: ZoomEmulatorState) {
@@ -220,7 +223,7 @@ function api(req: ParsedRequest, res: ServerResponse, state: ZoomEmulatorState) 
     const unique = [...new Map(state.meetings.map((m) => [m.id, m])).values()];
     const listed = page(req, unique);
     if (!listed) return zoomError(res, 400, 300, "Invalid next_page_token.");
-    return ok({ ...listed.meta, meetings: listed.slice.map((m) => ({ uuid: m.uuid, id: m.id, host_id: HOST.id, topic: m.topic, type: 2, start_time: m.start_time, duration: m.duration, timezone: m.timezone, join_url: `${origin}/j/${String(m.id)}` })) });
+    return ok({ ...listed.meta, meetings: listed.slice.map((m) => ({ uuid: m.uuid, id: m.id, host_id: HOST.id, topic: m.topic, type: 2, start_time: m.start_time, duration: m.duration, timezone: m.timezone, join_url: `${joinOrigin(req, origin)}/j/${String(m.id)}` })) });
   }
   if (a === "users" && b && c === "recordings" && parts.length === 4) {
     const from = req.query.from ?? iso(START - 30 * 86_400_000).slice(0, 10);
@@ -234,7 +237,7 @@ function api(req: ParsedRequest, res: ServerResponse, state: ZoomEmulatorState) 
     const instance = state.meetings.find((m) => String(m.id) === b);
     if (!instance) return zoomError(res, 404, 3001, "Meeting does not exist: " + b + ".");
     return ok({ uuid: instance.uuid, id: instance.id, host_id: HOST.id, host_email: HOST.email, topic: instance.topic, type: 2, status: "waiting", start_time: instance.start_time,
-      duration: instance.duration, timezone: instance.timezone, created_at: instance.start_time, join_url: `${origin}/j/${String(instance.id)}`, settings: { auto_recording: "cloud" } });
+      duration: instance.duration, timezone: instance.timezone, created_at: instance.start_time, join_url: `${joinOrigin(req, origin)}/j/${String(instance.id)}`, settings: { auto_recording: "cloud" } });
   }
   if (a === "meetings" && b && c === "recordings" && parts.length === 4) {
     const instance = instancesOf(b).find((m) => m.recorded);
@@ -296,6 +299,11 @@ export async function createZoomEmulator(options: EmulatorOptions = {}): Promise
       const state = ctx.getState();
       if (req.pathname === "/oauth/token") return req.method === "POST" ? oauth(req, res, state) : sendJson(res, 405, { reason: "Method not allowed", error: "invalid_request" });
       if (req.pathname === "/oauth/authorize") return authorize(req, res, state);
+      const join = /^\/j\/(\d{9,12})\/?$/.exec(req.pathname);
+      if (join && (req.method === "GET" || req.method === "HEAD")) {
+        const query = new URLSearchParams(Object.entries(req.query).filter(([name]) => ["pwd", "uname"].includes(name))).toString();
+        return sendRedirect(res, `https://app.zoom.us/wc/${join[1] ?? ""}/join${query ? "?" + query : ""}`);
+      }
       return api(req, res, state);
     },
   });

@@ -67,6 +67,13 @@ export async function createMetaAdsEmulator(options: EmulatorOptions = {}): Prom
   return createLoopbackService<MetaAdsEmulatorState>({
     options,
     createInitial: () => ({ seq: 0, nodes: [], pixels: {} }),
+    onControl: (req, res, ctx) => {
+      const owns = /^\/__control\/owns\/([^/]{1,64})$/.exec(req.pathname);
+      if (req.method !== "GET" || !owns) return;
+      const id = owns[1] ?? "";
+      const owned = Object.hasOwn(ACCOUNTS, id) || PIXELS.includes(id) || ctx.getState().nodes.some((n) => n.id === id && n.status !== "DELETED");
+      sendJson(res, owned ? 200 : 404, { id, owned });
+    },
     onRequest: (req, res, ctx) => {
       const params = req.params;
       const bearer = /^(?:Bearer|OAuth) (.+)$/.exec(req.headers.authorization ?? "")?.[1];
