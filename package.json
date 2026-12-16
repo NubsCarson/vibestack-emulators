@@ -48,6 +48,7 @@
     "@mtcute/web": "0.32.9",
     "@types/node": "^26.6.12",
     "eslint": "^10.17.0",
+    "livekit-client": "2.26.3",
     "puppeteer-core": "^26.1.0",
     "rolldown": "1.2.19",
     "tar": "7.5.24",

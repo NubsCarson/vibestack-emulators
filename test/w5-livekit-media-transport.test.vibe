@@ -1,0 +1,111 @@
+// spec/index.md, "Story: Enter a simulation"
+import { expect, it } from "@effect/vitest"
+import { assert, http, listen, readJson } from "./journeys.vibe"
+import { enc, jwt, num, signal, str, sub } from "./w4-realtime-voice-wave4.host.ts"
+import { binding, chrome, join, leave, openClient, publish, readStun, udp, waitFor, webhookEvents, type LiveKitEvent } from "./w5-livekit-media-transport.host.ts"
+import { startProvider } from "../emulators/providers.vibe"
+
+const provider = (id:Parameters<typeof startProvider>[0]) => acquireRelease(tryPromise(() => startProvider(id)), (started) => promise(() => started.stop()))
+const b64 = (text:string) => btoa(text)
+
+effect function livekitLab() {
+  const livekit = try provider("livekit")
+  const hooks = try listen(() => ({status:200}))
+  const control = effect (path:string, body:object) => {
+    const reply = try http(livekit.origin + path,{ method:"POST", headers:{ "content-type":"application/json" }, body:JSON.stringify(body) })
+    return reply.status
+  }
+  const admin = jwt({ video:{ roomCreate:true, roomList:true, roomAdmin:true } })
+  const rpc = effect (method:string, body:object) => {
+    const reply = try http(livekit.origin + "/twirp/livekit.RoomService/" + method,{ method:"POST", headers:{ "content-type":"application/json", authorization:"Bearer " + admin }, body:JSON.stringify(body) })
+    return { status:reply.status, body:(try readJson(reply)) as Record<string, unknown> }
+  }
+  const events = effect (ready:(list:LiveKitEvent[]) => boolean) => {
+    const parsed = () => webhookEvents(hooks.hits)
+    try hooks.until(() => ready(parsed()))
+    return parsed()
+  }
+  try assert(try control("/__control/webhooks",{ urls:[hooks.url("/livekit")] }), (status) => expect(status).toBe(200))
+  const token = (identity:string, room:string) => jwt({ sub:identity, video:{ roomJoin:true, room } })
+  return { livekit, ws:livekit.origin.replace(/^http/,"ws"), control, rpc, events, token }
+}
+
+it.live("livekit-client Room.connect() reaches connected through ICE-lite, DTLS and SCTP, and data packets reach their destinations", () => effect {
+  const lab = try livekitLab()
+  const browser = try acquireRelease(tryPromise(() => chrome()), (opened) => promise(() => opened.close()))
+  const page = try tryPromise(() => browser.newPage())
+  try tryPromise(() => openClient(page,lab.livekit.origin))
+
+  const states = try tryPromise(() => page.evaluate(join,lab.ws,{ ada:lab.token("ada","studio"), ben:lab.token("ben","studio"), cy:lab.token("cy","studio") }))
+  try assert(states, (actual) => expect(actual).toEqual({ ada:"connected", ben:"connected", cy:"connected" }))
+  const joined = try lab.events((list) => list.filter(e => e.event === "participant_joined").length === 3)
+  try assert(joined.filter(e => e.event === "participant_joined"), (actual) =>
+    expect(actual.map(e => [e.participant?.identity,e.participant?.state]).sort()).toEqual([["ada","ACTIVE"],["ben","ACTIVE"],["cy","ACTIVE"]]))
+  try assert(try lab.rpc("ListParticipants",{ room:"studio" }), (actual) =>
+    expect((actual.body.participants as { identity:string, state:string }[]).map(p => [p.identity,p.state])).toEqual([["ada","ACTIVE"],["ben","ACTIVE"],["cy","ACTIVE"]]))
+
+  try tryPromise(() => page.evaluate(publish,"ada","hello",{ reliable:true, topic:"chat" }))
+  try tryPromise(() => page.evaluate(publish,"ada","psst",{ reliable:false, destinationIdentities:["cy"] }))
+  try assert(try lab.rpc("SendData",{ room:"studio", data:b64("ops"), kind:"RELIABLE", destination_identities:["ben"], topic:"ops" }), (actual) => expect(actual).toEqual({ status:200, body:{} }))
+  try assert(try lab.rpc("SendData",{ room:"studio", data:b64("ops"), nonce:b64("short") }), (actual) =>
+    expect(actual).toMatchObject({ status:400, body:{ code:"invalid_argument", msg:"nonce should be 16-bytes or not present, got: 5 bytes" } }))
+  try tryPromise(() => page.evaluate(publish,"ben","done",{ reliable:true }))
+
+  try assert(try tryPromise(() => waitFor(page,"ben",2)), (actual) => expect(actual).toEqual([
+    { text:"hello", from:"ada", kind:0, topic:"chat" }, { text:"ops", from:null, kind:0, topic:"ops" }]))
+  try assert(try tryPromise(() => waitFor(page,"cy",3)), (actual) => expect(actual.toSorted((a,b) => a.text.localeCompare(b.text))).toEqual([
+    { text:"done", from:"ben", kind:0, topic:null }, { text:"hello", from:"ada", kind:0, topic:"chat" }, { text:"psst", from:"ada", kind:1, topic:null }]))
+  try assert(try tryPromise(() => waitFor(page,"ada",1)), (actual) => expect(actual).toEqual([{ text:"done", from:"ben", kind:0, topic:null }]))
+
+  try tryPromise(() => page.evaluate(leave,"ada"))
+  try assert(try lab.events((list) => list.some(e => e.event === "participant_left")), (actual) =>
+    expect(actual.filter(e => e.event === "participant_left" || e.event === "participant_connection_aborted")).toMatchObject([
+      { event:"participant_left", participant:{ identity:"ada", state:"DISCONNECTED", disconnectReason:"CLIENT_INITIATED" } }]))
+},90000)
+
+it.live("The LiveKit answer advertises an ice-lite loopback candidate that answers STUN keyed on its ice-pwd, and a participant that never connects is aborted", () => effect {
+  const lab = try livekitLab()
+  const peer = try tryPromise(() => signal(`${lab.ws}/rtc?access_token=${lab.token("ada","lobby")}`))
+  try assert(try tryPromise(() => peer.response(1)), (joinReply) => expect([str(sub(joinReply,2),2),num(sub(joinReply,2),3)]).toEqual(["ada",1]))
+  const offer = ["v=0","o=- 1 2 IN IP4 127.0.0.1","s=-","t=0 0","a=group:BUNDLE 0 1","m=audio 9 UDP/TLS/RTP/SAVPF 111","c=IN IP4 0.0.0.0","a=ice-ufrag:cli1","a=ice-pwd:clientpasswordclientpass",
+    "a=fingerprint:sha-256 " + Array.from({ length:32 },() => "AB").join(":"),"a=setup:actpass","a=mid:0","a=sendonly","a=rtcp-mux","a=rtpmap:111 opus/48000/2",
+    "m=application 9 UDP/DTLS/SCTP webrtc-datachannel","c=IN IP4 0.0.0.0","a=mid:1","a=sctp-port:5000",""].join("\r\n")
+  try Effect.try(() => peer.send(enc([1,enc([1,"offer"],[2,offer],[3,3])])))
+  const answer = str(try tryPromise(() => peer.response(2)),2)
+  const ice = try Effect.try(() => {
+    expect(answer).toMatch(/\r\na=ice-lite\r\n/)
+    expect(answer).toMatch(/\r\na=setup:passive\r\n/)
+    expect(answer).toMatch(/\r\na=fingerprint:sha-256 (?:[0-9A-F]{2}:){31}[0-9A-F]{2}\r\n/)
+    const port = Number(/\r\na=candidate:1 1 udp 2130706431 127\.0\.0\.1 (\d+) typ host/.exec(answer)?.[1])
+    expect(port).toBeGreaterThan(0)
+    expect(answer).toContain(`\r\nm=audio ${String(port)} UDP/TLS/RTP/SAVPF 111\r\n`)
+    expect(answer).toContain(`\r\nm=application ${String(port)} UDP/DTLS/SCTP webrtc-datachannel\r\n`)
+    return { port, ufrag:/a=ice-ufrag:(\S+)/.exec(answer)?.[1] ?? "", pwd:/a=ice-pwd:(\S+)/.exec(answer)?.[1] ?? "" }
+  })
+  try assert(ice, (actual) => expect([actual.ufrag.length >= 4,actual.pwd.length >= 22]).toEqual([true,true]))
+  const client = try acquireRelease(tryPromise(() => udp()), (opened) => promise(() => opened.close()))
+  const check = effect (request:{ tx:string, bytes:Uint8Array }) => {
+    try tryPromise(() => client.send(request.bytes,ice.port))
+    const reply = readStun(try tryPromise(() => client.next()),ice.pwd)
+    try assert(reply.tx, (tx) => expect(tx).toBe(request.tx))
+    return reply
+  }
+  try assert(try check(binding(`${ice.ufrag}:cli1`,ice.pwd,true)), (actual) =>
+    expect(actual).toEqual({ type:0x0101, tx:expect.any(String), integrity:true, fingerprint:true, mapped:{ address:"127.0.0.1", port:client.port }, error:null }))
+  try assert(try check(binding(`${ice.ufrag}:cli1`,"not-the-advertised-ice-pwd")), (actual) => expect([actual.type,actual.error,actual.integrity]).toEqual([0x0111,401,null]))
+  try assert(try check(binding("nobody1:cli1",ice.pwd)), (actual) => expect([actual.type,actual.error]).toEqual([0x0111,401]))
+  try assert(try check(binding(`${ice.ufrag}:cli1`,undefined)), (actual) => expect([actual.type,actual.error]).toEqual([0x0111,400]))
+  try tryPromise(() => client.send(Uint8Array.of(0x80,0x6f,0,1,0,0,0,0,0,0,0,1,0xf8,0xff,0xfe),ice.port))
+  try tryPromise(() => client.send(Uint8Array.of(0x16,0xfe,0xfd,0,0,0,0,0,0,0,0,0xff,0xff,1),ice.port))
+  try assert(try check(binding(`${ice.ufrag}:cli1`,ice.pwd)), (actual) => expect([actual.type,actual.integrity]).toEqual([0x0101,true]))
+
+  try assert(try lab.control("/__control/clock",{ advance_ms:59000 }), (status) => expect(status).toBe(200))
+  try assert(try lab.rpc("ListParticipants",{ room:"lobby" }), (actual) =>
+    expect((actual.body.participants as { identity:string, state:string }[]).map(p => [p.identity,p.state])).toEqual([["ada","JOINED"]]))
+  try assert(try lab.control("/__control/clock",{ advance_ms:1000 }), (status) => expect(status).toBe(200))
+  try assert(try tryPromise(() => peer.response(8)), (leaveReply) => expect(num(leaveReply,2)).toBe(7))
+  try assert(try tryPromise(() => peer.closing), (code) => expect(code).toBe(1000))
+  try assert(try lab.events((list) => list.some(e => e.event === "participant_connection_aborted")), (actual) =>
+    expect(actual.map(e => [e.event,e.participant?.identity ?? null,e.participant?.disconnectReason ?? null])).toEqual([
+      ["room_started",null,null],["participant_connection_aborted","ada","JOIN_FAILURE"]]))
+},60000)

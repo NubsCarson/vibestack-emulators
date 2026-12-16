@@ -75,14 +75,13 @@ it.live("LiveKit clients join rooms over /rtc signalling and the server posts si
   const ada = try socket(`${ws}/rtc?access_token=${joinToken("ada","standup",{ canUpdateOwnMetadata:true })}&protocol=15&auto_subscribe=1&sdk=js`)
   const joinReply = try ada.response(1)
   try Effect.try(() => {
-    expect([str(sub(joinReply,1),2),str(sub(joinReply,2),2),str(sub(joinReply,2),9),num(sub(joinReply,2),3),all(joinReply,3).length]).toEqual(["standup","ada","ADA",2,0])
+    expect([str(sub(joinReply,1),2),str(sub(joinReply,2),2),str(sub(joinReply,2),9),num(sub(joinReply,2),3),all(joinReply,3).length]).toEqual(["standup","ada","ADA",1,0])
     expect(str(sub(joinReply,1),1)).toMatch(/^RM_/)
     expect(str(sub(joinReply,2),1)).toMatch(/^PA_/)
   })
-  const [started,joined] = try events(2)
+  const [started] = try events(1)
   try Effect.try(() => {
     expect(started).toMatchObject({ event:"room_started", room:{ name:"standup", sid:str(sub(joinReply,1),1) }, createdAt:expect.stringMatching(/^\d+$/) })
-    expect(joined).toMatchObject({ event:"participant_joined", participant:{ identity:"ada", name:"ADA", state:"ACTIVE", sid:str(sub(joinReply,2),1) } })
   })
 
   const offer = ["v=0","o=- 1 2 IN IP4 127.0.0.1","s=-","t=0 0","a=group:BUNDLE 0 1","m=audio 9 UDP/TLS/RTP/SAVPF 111","c=IN IP4 0.0.0.0","a=mid:0","a=sendonly","a=rtpmap:111 opus/48000/2",
@@ -90,12 +89,12 @@ it.live("LiveKit clients join rooms over /rtc signalling and the server posts si
   try ada.send(enc([1,enc([1,"offer"],[2,offer],[3,7])]))
   try assert(try ada.response(2), (answer) => {
     expect([str(answer,1),num(answer,3)]).toEqual(["answer",7])
-    expect(str(answer,2)).toMatch(/^v=0\r\n[\s\S]*a=group:BUNDLE 0 1[\s\S]*m=audio 9 UDP\/TLS\/RTP\/SAVPF 111[\s\S]*a=recvonly[\s\S]*a=rtpmap:111 opus\/48000\/2[\s\S]*m=application 9 UDP\/DTLS\/SCTP webrtc-datachannel/)
+    expect(str(answer,2)).toMatch(/^v=0\r\n[\s\S]*a=group:BUNDLE 0 1[\s\S]*a=ice-lite[\s\S]*m=audio \d+ UDP\/TLS\/RTP\/SAVPF 111[\s\S]*a=setup:passive[\s\S]*a=recvonly[\s\S]*a=rtpmap:111 opus\/48000\/2[\s\S]*m=application \d+ UDP\/DTLS\/SCTP webrtc-datachannel/)
   })
 
   const ben = try socket(`${ws}/rtc?access_token=${joinToken("ben","standup")}`)
   try assert(try ben.response(1), (benJoin) => expect(all(benJoin,3).map(p => str(p,2))).toEqual(["ada"]))
-  try assert(try ada.response(5), (update) => expect(all(update,1).map(p => [str(p,2),num(p,3)])).toEqual([["ben",2]]))
+  try assert(try ada.response(5), (update) => expect(all(update,1).map(p => [str(p,2),num(p,3)])).toEqual([["ben",1]]))
 
   try ada.send(enc([4,enc([1,"mic-1"],[2,"microphone"],[3,0],[8,2])]))
   try assert(try ada.response(6), (published) => {
@@ -103,7 +102,7 @@ it.live("LiveKit clients join rooms over /rtc signalling and the server posts si
     expect([str(sub(published,2),1).startsWith("TR_"),str(sub(published,2),3),num(sub(published,2),2),num(sub(published,2),9)]).toEqual([true,"microphone",0,2])
   })
   try assert(try ben.response(5), (update) => expect(all(all(update,1)[0] ?? new Map(),4).map(t => str(t,3))).toEqual(["microphone"]))
-  try assert(try events(4), (actual) => expect(actual[3]).toMatchObject({ event:"track_published", participant:{ identity:"ada" }, track:{ name:"microphone", source:"MICROPHONE" } }))
+  try assert(try events(2), (actual) => expect(actual[1]).toMatchObject({ event:"track_published", participant:{ identity:"ada" }, track:{ name:"microphone", source:"MICROPHONE" } }))
   try assert(try rpc("ListParticipants",{ room:"standup" }), (listed) =>
     expect((listed.participants ?? []).map(p => [p.identity,p.is_publisher,p.tracks.map(t => t.source)])).toEqual([["ada",true,["MICROPHONE"]],["ben",false,[]]]))
   try assert(try rpc("ListRooms",{ names:["standup"] }), (actual) => expect(actual.rooms).toMatchObject([{ num_participants:2, num_publishers:1 }]))
@@ -115,16 +114,16 @@ it.live("LiveKit clients join rooms over /rtc signalling and the server posts si
   try ada.send(enc([15,enc([1,"{\"hand\":true}"],[4,9])]))
   try assert(try ada.response(5), (update) => expect(str(all(update,1)[0] ?? new Map(),5)).toBe("{\"hand\":true}"))
   try assert(try ada.response(22), (actual) => expect(num(actual,2)).toBe(0))
-  try assert(try ben.json("update"), (actual) => expect(actual.update).toMatchObject({ participants:[{ identity:"ada", metadata:"{\"hand\":true}", state:"ACTIVE", joinedAt:expect.stringMatching(/^\d+$/) }] }))
+  try assert(try ben.json("update"), (actual) => expect(actual.update).toMatchObject({ participants:[{ identity:"ada", metadata:"{\"hand\":true}", state:"JOINED", joinedAt:expect.stringMatching(/^\d+$/) }] }))
 
   try assert(try rpc("RemoveParticipant",{ room:"standup", identity:"ben" }), (actual) => expect(actual).toMatchObject({ status:200 }))
   try assert(try ben.json("leave"), (actual) => expect(actual.leave).toMatchObject({ reason:"PARTICIPANT_REMOVED" }))
   try assert(try ben.closing, (actual) => expect(actual).toBe(1000))
   try assert(try ada.response(5), (update) => expect(all(update,1).map(p => [str(p,2),num(p,3)])).toEqual([["ben",3]]))
-  try assert(try events(5), (actual) => expect(actual[4]).toMatchObject({ event:"participant_left", participant:{ identity:"ben", state:"DISCONNECTED", disconnectReason:"PARTICIPANT_REMOVED" } }))
+  try assert(try events(3), (actual) => expect(actual[2]).toMatchObject({ event:"participant_connection_aborted", participant:{ identity:"ben", state:"DISCONNECTED", disconnectReason:"PARTICIPANT_REMOVED" } }))
 
   try assert(try rpc("CreateRoom",{ name:"solo", max_participants:1 }), (actual) => expect(actual).toMatchObject({ status:200, max_participants:1 }))
-  try assert(try events(6), (actual) => expect(actual[5]).toMatchObject({ event:"room_started", room:{ name:"solo" } }))
+  try assert(try events(4), (actual) => expect(actual[3]).toMatchObject({ event:"room_started", room:{ name:"solo" } }))
   const solo = try socket(`${ws}/rtc?access_token=${joinToken("cy","solo")}`)
   try solo.response(1)
   try assert(try validate(joinToken("dee","solo")), (actual) => expect(actual).toEqual([429,"room has exceeded its max participants"]))
@@ -132,17 +131,17 @@ it.live("LiveKit clients join rooms over /rtc signalling and the server posts si
   try assert(try rpc("DeleteRoom",{ room:"solo" }), (actual) => expect(actual).toMatchObject({ status:200 }))
   try assert(try solo.response(8), (leave) => expect(num(leave,2)).toBe(5))
   try solo.closing
-  try assert(try events(9), (actual) => expect(actual.slice(6).map(e => [e.event,e.room.name,e.participant?.disconnectReason ?? null]))
-    .toEqual([["participant_joined","solo",null],["participant_left","solo","ROOM_DELETED"],["room_finished","solo",null]]))
+  try assert(try events(6), (actual) => expect(actual.slice(4).map(e => [e.event,e.room.name,e.participant?.disconnectReason ?? null]))
+    .toEqual([["participant_connection_aborted","solo","ROOM_DELETED"],["room_finished","solo",null]]))
 
   try ada.send(enc([8,enc([2,1])]))
   try assert(try ada.closing, (actual) => expect(actual).toBe(1000))
-  try assert(try events(10), (actual) => expect(actual[9]).toMatchObject({ event:"participant_left", participant:{ identity:"ada", disconnectReason:"CLIENT_INITIATED" } }))
+  try assert(try events(7), (actual) => expect(actual[6]).toMatchObject({ event:"participant_connection_aborted", participant:{ identity:"ada", disconnectReason:"CLIENT_INITIATED" } }))
   try assert(try rpc("ListRooms",{}), (actual) => expect(actual.rooms).toMatchObject([{ name:"standup", num_participants:0 }]))
   try assert(try control("/__control/clock",{ advance_ms:19000 }), (actual) => expect(actual.status).toBe(200))
   try assert(try rpc("ListRooms",{}), (actual) => expect(actual.rooms).toHaveLength(1))
   try assert(try control("/__control/clock",{ advance_ms:1000 }), (actual) => expect(actual.status).toBe(200))
-  try assert(try events(11), (actual) => expect(actual[10]).toMatchObject({ event:"room_finished", room:{ name:"standup" } }))
+  try assert(try events(8), (actual) => expect(actual[7]).toMatchObject({ event:"room_finished", room:{ name:"standup" } }))
   try assert(try rpc("ListRooms",{}), (actual) => expect(actual.rooms).toEqual([]))
 },60000)
 

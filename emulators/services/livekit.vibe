@@ -1,9 +1,11 @@
 import type { ServerResponse } from "node:http";
-import { acceptWebSocket, asBoolean, asNumber, asRecord, asString, bearerToken, sendJson, type EmulatorOptions, type EmulatorWebSocket, type RunningEmulator } from "vibestack/emulate";
+import { acceptWebSocket, asBoolean, asNumber, asRecord, asString, bearerToken, sendJson, type EmulatorContext, type EmulatorOptions, type EmulatorWebSocket, type RunningEmulator } from "vibestack/emulate";
 import { createFixtureServer } from "../data/fixture-server.vibe";
 import { isMarker, markerValue } from "../data/markers.vibe";
 import { decodeJwt, encodeJwt, hmacSha256, isLoopbackHost, verifyJwt } from "./infra.vibe";
-import { answerSdp, decode, encode, fromJson, refuseUpgrade, SignalRequest, SignalResponse, toJson, WebhookEvent, type Message } from "./livekit-signal.vibe";
+import { fromBase64, gunzip } from "./livekit-rtc.host.ts";
+import { listenRtc, type Transport } from "./livekit-rtc.vibe";
+import { answerSdp, DataPacket, decode, encode, fromJson, JoinRequest, offerFingerprint, refuseUpgrade, relayDataPacket, SignalRequest, SignalResponse, toJson, WebhookEvent, WrappedJoinRequest, type Message, type Relayed } from "./livekit-signal.vibe";
 import { fixtureTime, handleClockControl, isLoopbackAuthority, parseJson } from "./shared.vibe";
 import { digest, randomText } from "./shared.host.ts";
 import { deliver, logged, loopbackUrl, type Delivery } from "./webhooks.vibe";
@@ -29,12 +31,14 @@ export interface LiveKitEmulatorState {
   frozenAtMs?: number;
 }
 
-type Peer = { ws: EmulatorWebSocket; json: boolean };
+type Peer = { ws: EmulatorWebSocket; json: boolean; transport?: Transport };
 type Grants = Record<string, unknown> & { video: Record<string, unknown> };
 
 const API_KEY = markerValue("livekit", "api_key") ?? "";
 const API_SECRET = markerValue("livekit", "api_secret") ?? "";
 const SERVER_VERSION = "1.8.4";
+const JOIN_TIMEOUT_MS = 60_000;
+const MAX_JOIN_REQUEST = 1024 * 1024;
 const CODECS = ["audio/opus", "audio/red", "video/VP8", "video/H264", "video/VP9", "video/AV1"].map((mime) => ({ mime, fmtp_line: "" }));
 const sid = (prefix: string) => prefix + randomText(9, "base64url").replace(/[-_]/g, "x");
 const field = (body: Record<string, unknown>, snake: string) => body[snake] ?? body[snake.replace(/_(\w)/g, (_, c: string) => c.toUpperCase())];
@@ -81,7 +85,20 @@ function trackOf(t: Record<string, unknown>): Track {
   };
 }
 
+function joinRequest(text: string | null): Message | undefined {
+  if (!text || text.length > MAX_JOIN_REQUEST) return undefined;
+  try {
+    const wrapped = decode(WrappedJoinRequest, fromBase64(text.replace(/-/g, "+").replace(/_/g, "/")));
+    const inner = fromBase64(asString(wrapped.join_request) ?? "");
+    const raw = wrapped.compression === "GZIP" ? gunzip(inner, MAX_JOIN_REQUEST) : inner;
+    return raw ? decode(JoinRequest, raw) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export async function createLiveKitEmulator(options: EmulatorOptions = {}): Promise<RunningEmulator<LiveKitEmulatorState>> {
+  const rtc = await listenRtc("127.0.0.1", options.port ?? 0);
   const hub = new Map<string, Map<string, Peer>>();
   const peers = (namespace: string, room: string) => hub.get(`${namespace}\n${room}`) ?? new Map<string, Peer>();
   const send = (peer: Peer | undefined, response: Message) => {
@@ -122,17 +139,19 @@ export async function createLiveKitEmulator(options: EmulatorOptions = {}): Prom
   const depart = async (namespace: string, state: LiveKitEmulatorState, room: Room, participant: Participant, reason: string, leave: boolean) => {
     const peer = peers(namespace, room.name).get(participant.identity);
     peers(namespace, room.name).delete(participant.identity);
+    peer?.transport?.close();
     if (peer && leave) {
       send(peer, { leave: { can_reconnect: false, reason, action: "DISCONNECT" } });
       peer.ws.close(1000, reason);
     }
+    const connected = participant.state === "ACTIVE";
     const list = (state.participants[room.name] ?? []).filter((p) => p !== participant);
     state.participants[room.name] = list;
     if (list.length === 0) state.vacated[room.name] = fixtureTime(state);
     recount(room, list);
     Object.assign(participant, { state: "DISCONNECTED", disconnect_reason: reason });
     broadcast(namespace, room.name, { update: { participants: [participant] } });
-    await notify(state, "participant_left", room, { participant });
+    await notify(state, connected ? "participant_left" : "participant_connection_aborted", room, { participant });
   };
 
   const finish = async (namespace: string, state: LiveKitEmulatorState, room: Room, reason: string) => {
@@ -146,6 +165,13 @@ export async function createLiveKitEmulator(options: EmulatorOptions = {}): Prom
 
   const sweep = async (namespace: string, state: LiveKitEmulatorState) => {
     const now = fixtureTime(state);
+    for (const room of [...state.rooms]) {
+      for (const participant of [...(state.participants[room.name] ?? [])]) {
+        if (participant.state !== "ACTIVE" && peers(namespace, room.name).has(participant.identity) && now >= Number(participant.joined_at_ms) + JOIN_TIMEOUT_MS) {
+          await depart(namespace, state, room, participant, "JOIN_FAILURE", true);
+        }
+      }
+    }
     for (const room of state.rooms) {
       if ((state.participants[room.name] ?? []).length > 0) continue;
       const left = state.vacated[room.name];
@@ -154,14 +180,14 @@ export async function createLiveKitEmulator(options: EmulatorOptions = {}): Prom
     }
   };
 
-  const admit = (state: LiveKitEmulatorState, roomName: string, identity: string, claims: Grants, tracks: Track[]) => {
+  const admit = (state: LiveKitEmulatorState, roomName: string, identity: string, claims: Grants, tracks: Track[], status: "JOINED" | "ACTIVE") => {
     const [room, created] = createRoom(state, roomName);
     const list = (state.participants[roomName] ?? []).filter((p) => p.identity !== identity);
     if (room.max_participants > 0 && list.length >= room.max_participants) return undefined;
     const now = fixtureTime(state);
     const video = claims.video;
     const participant: Participant = {
-      sid: sid("PA_"), identity, name: asString(claims.name) ?? "", state: "ACTIVE", metadata: asString(claims.metadata) ?? "", joined_at: String(Math.floor(now / 1000)),
+      sid: sid("PA_"), identity, name: asString(claims.name) ?? "", state: status, metadata: asString(claims.metadata) ?? "", joined_at: String(Math.floor(now / 1000)),
       joined_at_ms: String(now), version: 1, tracks, region: "local", is_publisher: tracks.length > 0, kind: "STANDARD", attributes: { ...(asRecord(claims.attributes) as Record<string, string> | undefined) },
       permission: { can_subscribe: video.canSubscribe !== false, can_publish: video.canPublish !== false, can_publish_data: video.canPublishData !== false, can_publish_sources: Array.isArray(video.canPublishSources) ? video.canPublishSources.map((s) => String(s).toUpperCase()) : [], hidden: video.hidden === true, recorder: false, can_update_metadata: video.canUpdateOwnMetadata === true, agent: video.agent === true },
     };
@@ -171,7 +197,50 @@ export async function createLiveKitEmulator(options: EmulatorOptions = {}): Prom
     return { room, created, participant };
   };
 
-  const signal = async (namespace: string, state: LiveKitEmulatorState, roomName: string, identity: string, peer: Peer, request: Message) => {
+  const deliverData = (namespace: string, state: LiveKitEmulatorState, roomName: string, packet: Relayed, kind: "RELIABLE" | "LOSSY", from?: string) => {
+    for (const participant of state.participants[roomName] ?? []) {
+      if (participant.identity === from) continue;
+      if ((packet.identities.length > 0 || packet.sids.length > 0) && !packet.identities.includes(participant.identity) && !packet.sids.includes(participant.sid)) continue;
+      peers(namespace, roomName).get(participant.identity)?.transport?.send(kind === "LOSSY" ? "_lossy" : "_reliable", packet.bytes);
+    }
+  };
+
+  const connect = (ctx: EmulatorContext<LiveKitEmulatorState>, roomName: string, identity: string, peer: Peer) => {
+    const namespace = ctx.namespace;
+    const current = () => {
+      const state = ctx.getState();
+      const room = state.rooms.find((r) => r.name === roomName);
+      const me = (state.participants[roomName] ?? []).find((p) => p.identity === identity);
+      return room && me && peers(namespace, roomName).get(identity) === peer ? { state, room, me } : undefined;
+    };
+    const transport = rtc.transport({
+      connected: () => {
+        const found = current();
+        if (!found || found.me.state === "ACTIVE") return;
+        found.me.state = "ACTIVE";
+        found.me.version += 1;
+        broadcast(namespace, roomName, { update: { participants: [found.me] } }, identity);
+        void notify(found.state, "participant_joined", found.room, { participant: found.me });
+      },
+      message: (label, data) => {
+        const found = current();
+        const kind = label === "_reliable" ? "RELIABLE" : label === "_lossy" ? "LOSSY" : undefined;
+        if (!found || !kind || found.me.permission.can_publish_data === false) return;
+        const sender = { sid: found.me.sid, identity, hidden: found.me.permission.hidden === true, agent: found.me.kind === "AGENT" || found.me.permission.agent === true };
+        const packet = relayDataPacket(data, sender, kind);
+        if (packet) deliverData(namespace, found.state, roomName, packet, kind, identity);
+      },
+      closed: () => {
+        if (peer.transport === transport) peer.transport = undefined;
+      },
+    });
+    peer.transport = transport;
+    return transport;
+  };
+
+  const signal = async (ctx: EmulatorContext<LiveKitEmulatorState>, roomName: string, identity: string, peer: Peer, request: Message) => {
+    const namespace = ctx.namespace;
+    const state = ctx.getState();
     const room = state.rooms.find((r) => r.name === roomName);
     const me = (state.participants[roomName] ?? []).find((p) => p.identity === identity);
     if (!room || !me || peers(namespace, roomName).get(identity) !== peer) return;
@@ -185,7 +254,10 @@ export async function createLiveKitEmulator(options: EmulatorOptions = {}): Prom
     const metadata = asRecord(request.update_metadata);
     const pingReq = asRecord(request.ping_req);
     if (offer) {
-      const sdp = answerSdp(asString(offer.sdp) ?? "", `${me.sid}:${String(offer.id ?? 0)}`);
+      const sdpOffer = asString(offer.sdp) ?? "";
+      const transport = sdpOffer.startsWith("v=0") ? peer.transport ?? connect(ctx, roomName, identity, peer) : undefined;
+      transport?.expect(offerFingerprint(sdpOffer));
+      const sdp = transport ? answerSdp(sdpOffer, { ufrag: transport.ufrag, pwd: transport.pwd, fingerprint: rtc.fingerprint, port: rtc.port, session: me.joined_at_ms }) : "";
       if (sdp) send(peer, { answer: { type: "answer", sdp, id: offer.id } });
     } else if (addTrack) {
       const source = asString(addTrack.source) ?? "UNKNOWN";
@@ -223,7 +295,7 @@ export async function createLiveKitEmulator(options: EmulatorOptions = {}): Prom
     }
   };
 
-  return createFixtureServer<LiveKitEmulatorState>({
+  const server = await createFixtureServer<LiveKitEmulatorState>({
     options,
     createInitial: () => ({ rooms: [], participants: {}, data: [], webhooks: [], deliveries: [], vacated: {}, clockOffsetMs: 0 }),
     onControl: async (req, res, ctx) => {
@@ -253,7 +325,7 @@ export async function createLiveKitEmulator(options: EmulatorOptions = {}): Prom
       }
       const { claims, identity, room: roomName } = grant;
       const tracks = (Array.isArray(body.tracks) ? body.tracks : []).map((raw) => trackOf(asRecord(raw) ?? {}));
-      const joined = admit(state, roomName, identity, claims, tracks);
+      const joined = admit(state, roomName, identity, claims, tracks, "ACTIVE");
       if (!joined) {
         sendJson(res, 409, { ok: false, error: "room is full" });
         return true;
@@ -332,9 +404,18 @@ export async function createLiveKitEmulator(options: EmulatorOptions = {}): Prom
             if (data === undefined || !/^[A-Za-z0-9+/_-]*={0,2}$/.test(data)) return twirp(res, 400, "invalid_argument", "data must be base64 encoded bytes");
             const kind = field(body, "kind") ?? "RELIABLE";
             if (![0, 1, "RELIABLE", "LOSSY"].includes(kind as string | number)) return twirp(res, 400, "invalid_argument", "invalid data packet kind");
-            const destinations = field(body, "destination_identities");
-            state.data.push({ room: roomName, topic: asString(body.topic) ?? "", kind: kind === 1 || kind === "LOSSY" ? "LOSSY" : "RELIABLE", bytes: data,
-              destination_identities: Array.isArray(destinations) ? destinations.filter((d): d is string => typeof d === "string") : [] });
+            const nonce = asString(body.nonce) ?? "";
+            if (!/^[A-Za-z0-9+/_-]*={0,2}$/.test(nonce)) return twirp(res, 400, "invalid_argument", "nonce must be base64 encoded bytes");
+            const nonceBytes = fromBase64(nonce).length;
+            if (nonceBytes !== 0 && nonceBytes !== 16) return twirp(res, 400, "invalid_argument", `nonce should be 16-bytes or not present, got: ${String(nonceBytes)} bytes`);
+            const strings = (value: unknown) => Array.isArray(value) ? value.filter((d): d is string => typeof d === "string") : [];
+            const identities = strings(field(body, "destination_identities"));
+            const sids = strings(field(body, "destination_sids"));
+            const packetKind = kind === 1 || kind === "LOSSY" ? "LOSSY" : "RELIABLE";
+            const topic = asString(body.topic) ?? "";
+            state.data.push({ room: roomName, topic, kind: packetKind, bytes: data, destination_identities: identities });
+            const bytes = encode(DataPacket, { kind: packetKind, destination_identities: identities, user: { payload: data, destination_sids: sids, destination_identities: identities, topic, nonce } });
+            deliverData(ctx.namespace, state, roomName, { bytes, identities, sids }, packetKind);
             return sendJson(res, 200, {});
           }
           const participant = participantIn(list);
@@ -385,11 +466,12 @@ export async function createLiveKitEmulator(options: EmulatorOptions = {}): Prom
       const grant = joinGrant(url.searchParams.get("access_token") ?? (authorization?.startsWith("Bearer ") ? authorization.slice(7) : undefined), fixtureTime(state));
       if (grant.status !== undefined) return refuseUpgrade(socket, grant.status, grant.error);
       const { claims, identity, room: roomName } = grant;
-      const joined = admit(state, roomName, identity, claims, []);
+      const joined = admit(state, roomName, identity, claims, [], "JOINED");
       if (!joined) return refuseUpgrade(socket, 429, "room has exceeded its max participants");
       const previous = peers(ctx.namespace, roomName).get(identity);
       if (previous) {
         peers(ctx.namespace, roomName).delete(identity);
+        previous.transport?.close();
         send(previous, { leave: { can_reconnect: false, reason: "DUPLICATE_IDENTITY", action: "DISCONNECT" } });
         previous.ws.close(1000, "DUPLICATE_IDENTITY");
       }
@@ -397,7 +479,7 @@ export async function createLiveKitEmulator(options: EmulatorOptions = {}): Prom
       const receive = (request: Message | undefined, json: boolean) => {
         if (!request) return peer.ws.close(1003, "unreadable signal request");
         peer.json = json;
-        return signal(ctx.namespace, ctx.getState(), roomName, identity, peer, request);
+        return signal(ctx, roomName, identity, peer, request);
       };
       peer.ws = acceptWebSocket(req, socket, {
         head,
@@ -432,9 +514,17 @@ export async function createLiveKitEmulator(options: EmulatorOptions = {}): Prom
           enabled_publish_codecs: CODECS,
         },
       });
+      const publisherOffer = asRecord(joinRequest(url.searchParams.get("join_request"))?.publisher_offer);
+      if (publisherOffer) await signal(ctx, roomName, identity, peer, { offer: publisherOffer });
       broadcast(ctx.namespace, roomName, { update: { participants: [joined.participant] } }, identity);
       if (joined.created) await notify(state, "room_started", joined.room);
-      await notify(state, "participant_joined", joined.room, { participant: joined.participant });
     },
+  }).catch(async (cause: unknown) => {
+    await rtc.close();
+    return Promise.reject(cause);
   });
+  return { ...server, stop: async () => {
+    await rtc.close();
+    await server.stop();
+  } };
 }
