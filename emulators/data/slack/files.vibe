@@ -2,7 +2,7 @@ import type { IncomingMessage, ServerResponse } from "node:http"
 import { type ParsedRequest, asNumber, asRecord, asString, ownGet, sendBytes, sendJson, sendRedirect } from "vibestack/emulate"
 import { isLoopbackAuthority, parseJson, readMultipart } from "../../services/shared.vibe"
 import { randomText } from "../../services/shared.host.ts"
-import { filePart, listenUploads, readLimited, refuseLarge, sendText as text } from "./files.host.ts"
+import { filePart, readLimited, refuseLarge, sendText as text } from "./files.host.ts"
 import { alnum } from "./oauth.vibe"
 import { type Actor, type Publish, type Session, type SlackFile, allowed, append, canAccessChannel, channelType, reachable, settle, thread } from "./workspace.vibe"
 
@@ -78,8 +78,10 @@ async function receive(req: IncomingMessage, res: ServerResponse, states: () => 
   text(res, 200, "OK - " + String(bytes.length))
 }
 
-export function createUploads(states: () => Session[]) {
-  return listenUploads((req, res) => receive(req, res, states))
+export function claimUpload(req: IncomingMessage, res: ServerResponse, states: () => Session[]) {
+  if (!URL.parse(req.url ?? "/", "http://127.0.0.1")?.pathname.startsWith("/upload/v1/")) return false
+  void receive(req, res, states).catch(() => res.headersSent ? res.destroy() : text(res, 400, "Bad Request"))
+  return true
 }
 
 function entries(value: unknown) {

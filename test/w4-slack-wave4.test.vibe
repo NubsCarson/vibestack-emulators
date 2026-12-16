@@ -135,7 +135,7 @@ it.live("files upload through an external URL, share into a channel and download
   try Effect.try(() => {
     expect(ticket).toMatchObject({ ok: true, file_id: expect.stringMatching(/^F[A-Z0-9]{10}$/) })
     expect(ticket.upload_url).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/upload\/v1\/[A-Za-z0-9_-]{32}$/)
-    expect(new URL(ticket.upload_url).origin).not.toBe(origin)
+    expect(new URL(ticket.upload_url).origin).toBe(origin)
   })
   try assert(try api("files.getUploadURLExternal", { filename: "notes.txt" }, bot), (actual) => expect(actual).toEqual({ ok: false, error: "invalid_arguments" }))
   try assert(try api("files.completeUploadExternal", { files: JSON.stringify([{ id: ticket.file_id }]), channel_id: "C02ENG" }, bot),
@@ -274,17 +274,25 @@ it.live("the Events API verifies a request URL and posts signed event callbacks 
   try assert((try api("chat.postMessage", { channel: "C02ENG", text: "Second deploy" })).ok, (actual) => expect(actual).toBe(true))
   const failed = try next(3)
   try assert(failed.json.event.text, (actual) => expect(actual).toBe("Second deploy"))
-  failing = false
-  const [, redelivered] = try control("events/redeliver", {})
-  try assert(redelivered, (actual) => expect(actual).toEqual({ ok: true, socket: 0, http: 1 }))
   const retry = try next(4)
+  failing = false
   try Effect.try(() => {
     expect([retry.json.event_id, retry.headers["x-slack-retry-num"], retry.headers["x-slack-retry-reason"]]).toEqual([failed.json.event_id, "1", "http_error"])
     expect(retry.headers["x-slack-signature"]).toBe(sign(retry))
   })
+  let pending = (try control("events"))[1]
+  for (let round = 0; round < 50 && pending.failed.length === 0; round += 1) pending = (try control("events"))[1]
+  try assert(pending.failed, (actual) => expect(actual).toEqual([{ app_id: app.app.app_id, event_id: failed.json.event_id, attempts: 1 }]))
+  const [, redelivered] = try control("events/redeliver", {})
+  try assert(redelivered, (actual) => expect(actual).toEqual({ ok: true, socket: 0, http: 1 }))
+  const second = try next(5)
+  try Effect.try(() => {
+    expect([second.json.event_id, second.headers["x-slack-retry-num"], second.headers["x-slack-retry-reason"]]).toEqual([failed.json.event_id, "2", "http_error"])
+    expect(second.headers["x-slack-signature"]).toBe(sign(second))
+  })
   const [, log] = try control("events")
   try Effect.try(() => {
-    expect(log.deliveries.map((item: Json) => item.status)).toEqual([200, 500, 200])
+    expect(log.deliveries.map((item: Json) => item.status)).toEqual([200, 500, 500, 200])
     expect(log.failed).toEqual([])
   })
   const silent = try listen(() => ({ status: 200, headers: { "content-type": "text/plain" }, body: "nope" }))

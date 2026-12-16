@@ -80,9 +80,14 @@ export function createEvents() {
     return reply.status
   }
 
+  async function deliver(state: Session, app: App, envelope: Envelope) {
+    const status = await post(state, app, envelope)
+    if (status !== null && (status < 200 || status >= 300)) await post(state, app, { ...envelope, attempts: 1, reason: status ? "http_error" : "connection_failed" })
+  }
+
   function dispatch(namespace: string, state: Session, app: App, event: Record<string, unknown>) {
     const body = payload(state, app, event)
-    if (!app.socketMode) return void post(state, app, { appId: app.id, id: body.event_id, payload: body, attempts: 0 })
+    if (!app.socketMode) return void deliver(state, app, { appId: app.id, id: body.event_id, payload: body, attempts: 0 })
     const conn = open(namespace, app.id)[0]
     if (!conn) return
     const envelope = { appId: app.id, id: uuid(), payload: body, attempts: 0 }

@@ -1,11 +1,31 @@
 import type { IncomingMessage, ServerResponse } from "node:http"
-import { createEmulatorServer, type EmulatorServerConfig, type RunningEmulator } from "vibestack/emulate"
-import { listenLocalFront } from "./fixture-server.host.ts"
+import { createEmulatorServer, type EmulatorContext, type EmulatorServerConfig, type RunningEmulator, parseCookies, resolveNamespace } from "vibestack/emulate"
+import { claimRequests, listenLocalFront } from "./fixture-server.host.ts"
 
 const LOOPBACK = ["127.0.0.1", "localhost", "[::1]"]
 
-export async function createFixtureServer<S>(config: EmulatorServerConfig<S>) {
-  const server = await createEmulatorServer(config)
+export type RawContext<S> = Omit<EmulatorContext<S>, "save">
+
+export interface FixtureServerConfig<S> extends EmulatorServerConfig<S> {
+  readonly onRawRequest?: (req: IncomingMessage, res: ServerResponse, ctx: RawContext<S>) => boolean
+}
+
+function rawContext<S>(server: RunningEmulator<S>, req: IncomingMessage): RawContext<S> {
+  const header = req.headers["x-vibestack-namespace"]
+  const { namespace } = resolveNamespace(typeof header === "string" ? { "x-vibestack-namespace": header } : {}, parseCookies(req.headers.cookie), server.defaultNamespace)
+  const { sse, faults, requests } = server
+  return {
+    namespace, sse, faults, requests,
+    getState: (ns = namespace) => server.getState(ns),
+    setState: (next, ns = namespace) => server.setState(next, ns),
+    reset: (ns = namespace) => server.reset(ns),
+    listNamespaces: () => server.listNamespaces(),
+  }
+}
+
+export async function createFixtureServer<S>({ onRawRequest, ...config }: FixtureServerConfig<S>) {
+  const start = () => createEmulatorServer(config)
+  const server: RunningEmulator<S> = onRawRequest ? await claimRequests(start, (req, res) => onRawRequest(req, res, rawContext(server, req))) : await start()
   const log = server.requests
   const record = log.record.bind(log)
   log.record = request => record({ ...request, headers:{}, query:{}, body:undefined })

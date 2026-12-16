@@ -252,12 +252,14 @@ const entries = [{
     "xoxp- and xoxb- with an all-zero team segment, xoxe.xoxp-1-/xoxe.xoxb-1- with rotation and xoxe-1- refresh tokens. POST /__control/apps {client_id, name, " +
     "redirect_urls (any scheme), rotation, request_url, socket_mode, events, bot_scopes, channels, signing_secret (32 hex), verification_token (24 alphanumerics)} " +
     "registers up to 32 apps and returns its client_secret, signing_secret, xapp- app token and an installed bot token; pass the receiver's signing_secret with " +
-    "request_url so url_verification is signed with it, or re-register the same client_id later to keep the issued one. files.getUploadURLExternal returns a " +
-    "loopback upload_url on a separate upload host (as Slack's files host) for raw or multipart bytes up to the declared length; files.completeUploadExternal " +
+    "request_url so url_verification is signed with it, or re-register the same client_id later to keep the issued one. files.getUploadURLExternal returns an " +
+    "upload_url at /upload/v1/ on the same origin as the API request; POST or PUT raw or multipart bytes there, up to the declared length (413 above it); files.completeUploadExternal " +
     "shares them and url_private serves them with Bearer auth. apps.connections.open takes an app token and returns a ws:// Socket Mode URL that sends hello, then " +
     "events_api envelopes redelivered on reconnect or POST /__control/events/redeliver until acked, with at most 10 connections per app (an 11th gets a " +
     "too_many_websockets disconnect); POST /__control/socket/disconnect sends a disconnect. Apps with a " +
-    "loopback request_url get url_verification and event_callback POSTs signed with X-Slack-Signature v0= and X-Slack-Request-Timestamp. POST /__control/messages " +
+    "loopback request_url get url_verification and event_callback POSTs signed with X-Slack-Signature v0= and X-Slack-Request-Timestamp. A callback that fails (non-2xx or " +
+    "connection failure) is retried once at once with X-Slack-Retry-Num 1 and X-Slack-Retry-Reason http_error or connection_failed, then listed as failed; retries 2 and 3 " +
+    "are sent by POST /__control/events/redeliver. POST /__control/messages " +
     "{channel, user, text, thread_ts} posts as a person; bots receive message and app_mention events in channels they belong to; GET /__control/events lists " +
     "connections, pending envelopes and deliveries.",...markerNotes("slack").map(marker => "Test credential " + marker + ".")].join(" ")
 }, ...Object.entries(platformServices).map(([service,baseUrlEnv],index) => ({

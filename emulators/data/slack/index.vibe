@@ -2,7 +2,7 @@ import { asBoolean, asNumber, asRecord, sendBytes, sendJson, type ParsedRequest 
 import { isLoopbackAuthority } from "../../services/shared.vibe"
 import { createFixtureServer } from "../fixture-server.vibe"
 import { createEvents } from "./events.vibe"
-import { complete, createUploads, download, info, uploadUrl } from "./files.vibe"
+import { claimUpload, complete, download, info, uploadUrl } from "./files.vibe"
 import { authenticate, authorize, exchange, revoke } from "./oauth.vibe"
 import { avatar, createSession, summary, workspaceRequest } from "./workspace.vibe"
 
@@ -91,7 +91,6 @@ const credential = (req: ParsedRequest) =>
 
 export async function createSlackServer({ port }: { port: number }) {
   const events = createEvents()
-  const uploads = await createUploads(() => server.listNamespaces().map(ns => server.getState(ns)))
   const server = await createFixtureServer({
     options: { host: "127.0.0.1", port, maxBodyBytes: 1024 * 1024, maxNamespaces: 64 },
     createInitial: createSession,
@@ -99,6 +98,7 @@ export async function createSlackServer({ port }: { port: number }) {
     onControl: (req, res, ctx) => events.control(req, res, ctx),
     onReset: (params, ctx) => events.reset(params, ctx.namespace),
     onUpgrade: (req, socket, head, ctx) => events.upgrade(req, socket, head, ctx),
+    onRawRequest: (req, res, ctx) => claimUpload(req, res, () => ctx.listNamespaces().map(ns => ctx.getState(ns))),
     async onRequest(req, res, ctx) {
       const { headers, method, pathname } = req
       const host = headers.host ?? ""
@@ -128,7 +128,7 @@ export async function createSlackServer({ port }: { port: number }) {
       if (!actor) return exchange(req, res, state)
       if (pathname === "/api/auth.revoke") return revoke(req, res, state)
       const publish = events.publisher(ctx.namespace, state)
-      if (pathname === "/api/files.getUploadURLExternal") return uploadUrl(req, res, state, actor, uploads.origin)
+      if (pathname === "/api/files.getUploadURLExternal") return uploadUrl(req, res, state, actor, origin)
       if (pathname === "/api/files.completeUploadExternal") return complete(req, res, state, actor, origin, publish)
       if (pathname === "/api/files.info") return info(req, res, state, actor, origin)
       workspaceRequest(req, res, state, actor, origin, publish)
@@ -140,5 +140,5 @@ export async function createSlackServer({ port }: { port: number }) {
     const pathname = /^\/(?:avatars|files-pri)\//.exec(req.pathname)?.[0].slice(0, -1) ?? "/unknown"
     return record(known || /^\/[a-z-]{1,32}$/.test(req.pathname) ? req : { ...req, pathname })
   }
-  return { ...server, stop: async () => Promise.all([uploads.stop(), server.stop()]).then(() => undefined) }
+  return server
 }

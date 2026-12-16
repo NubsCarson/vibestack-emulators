@@ -1,5 +1,33 @@
-import { createServer, request, type IncomingMessage, type ServerResponse } from "node:http"
-import { sendJson } from "vibestack/emulate"
+import { tracingChannel } from "node:diagnostics_channel"
+import { Server, createServer, request, type IncomingMessage, type ServerResponse } from "node:http"
+import { type RunningEmulator, sendJson } from "vibestack/emulate"
+
+export async function claimRequests<S>(start: () => Promise<RunningEmulator<S>>, claim: (req: IncomingMessage, res: ServerResponse) => boolean) {
+  const listening = new Set<unknown>()
+  const channel = tracingChannel<{ readonly server?: unknown }>("net.server.listen")
+  const seen = { asyncEnd: ({ server }: { readonly server?: unknown }) => void listening.add(server) }
+  channel.subscribe(seen)
+  const running = await start().finally(() => channel.unsubscribe(seen))
+  const server = [...listening].find((item): item is Server => {
+    const address = item instanceof Server ? item.address() : null
+    return typeof address === "object" && address !== null && address.port === running.port
+  })
+  if (!server) {
+    await running.stop()
+    throw new Error("The fixture server's listener was not found")
+  }
+  const handlers = server.listeners("request")
+  server.removeAllListeners("request")
+  server.on("request", (req: IncomingMessage, res: ServerResponse) => {
+    try {
+      if (!claim(req, res)) for (const handler of handlers) Reflect.apply(handler, server, [req, res])
+    } catch {
+      if (res.headersSent) res.destroy()
+      else sendJson(res, 500, { ok:false, error:"internal_error" })
+    }
+  })
+  return running
+}
 
 export async function listenLocalFront(innerPort: number, host: string, port: number, local: (req: IncomingMessage) => boolean, intercept?: (req: IncomingMessage, res: ServerResponse) => boolean) {
   const front = createServer((req, res) => {

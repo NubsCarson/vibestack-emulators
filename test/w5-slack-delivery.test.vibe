@@ -1,0 +1,123 @@
+// spec/index.md, "Story: Enter a simulation"
+import { expect, it } from "@effect/vitest"
+import { assert, discard, http, parse, raw, readJson, readText } from "./journeys.vibe"
+import { random, toText } from "./journeys.host.ts"
+import { callbackEndpoint, type Outcome } from "./w5-slack-delivery.host.ts"
+import { slackSignature } from "./w4-slack-wave4.host.ts"
+import { startProvider } from "../emulators/providers.vibe"
+
+type Json = ReturnType<typeof JSON.parse>
+type Failed = { readonly app_id: string, readonly event_id: string, readonly attempts: number }
+type Delivery = { readonly event_id: string, readonly status: number | null, readonly attempt: number }
+type Log = { readonly failed: readonly Failed[], readonly deliveries: readonly Delivery[] }
+
+effect function slack<E>(run: (origin: string) => void!E!Scope) {
+  const provider = try tryPromise(() => startProvider("slack"))
+  try ensuring(scoped(effect { try run(provider.origin) }), orDie(effect { try tryPromise(() => provider.stop()) }))
+}
+
+const tools = (origin: string) => {
+  const api = effect (method: string, fields: Record<string, string>, token = "demo-only") => {
+    const response = try http(origin + "/api/" + method, {
+      method: "POST", redirect: "error", headers: { authorization: "Bearer " + token, "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(fields),
+    })
+    return (try readJson(response)) as Json
+  }
+  const control = effect (path: string, body?: Json) => {
+    const response = try http(origin + "/__control/" + path, {
+      method: body ? "POST" : "GET", redirect: "error", headers: { "content-type": "application/json" }, body: body && JSON.stringify(body),
+    })
+    return [response.status, (try readJson(response)) as Json] as const
+  }
+  return { api, control }
+}
+
+it.live("files.getUploadURLExternal hands out an upload_url on the API origin that takes bodies past the API body cap", () => slack(effect (origin) => {
+  const port = new URL(origin).port
+  const local = "http://localhost:" + port
+  const { api } = tools(local)
+  const bytes = random(1536 * 1024)
+  const ticket = try api("files.getUploadURLExternal", { filename: "capture.bin", length: String(bytes.length) })
+  try assert(ticket.upload_url, (actual) => expect(actual).toMatch(new RegExp(`^${local}/upload/v1/[A-Za-z0-9_-]{32}$`)))
+  const viaIp = try tools(origin).api("files.getUploadURLExternal", { filename: "notes.txt", length: "5" })
+  try assert(new URL(viaIp.upload_url).origin, (actual) => expect(actual).toBe(origin))
+  const foreign = try raw(ticket.upload_url, { method: "POST", headers: { host: "files.example.com" }, body: "x" })
+  try assert(foreign.status, (actual) => expect(actual).toBe(403))
+  const wrongMethod = try http(ticket.upload_url, { method: "GET" })
+  try assert([wrongMethod.status, try readText(wrongMethod)], (actual) => expect(actual).toEqual([405, "Method Not Allowed"]))
+  const unknown = try http(local + "/upload/v1/" + "A".repeat(32), { method: "POST", body: "x" })
+  try assert([unknown.status, try readText(unknown)], (actual) => expect(actual).toEqual([404, "Not Found"]))
+  const oversized = try http(viaIp.upload_url, { method: "PUT", body: new Uint8Array(5 + 70 * 1024) })
+  try discard(oversized)
+  try assert(oversized.status, (actual) => expect(actual).toBe(413))
+  const stored = try http(ticket.upload_url, { method: "PUT", body: bytes })
+  try assert([stored.status, try readText(stored)], (actual) => expect(actual).toEqual([200, "OK - " + String(bytes.length)]))
+  const shared = try api("files.completeUploadExternal", { files: JSON.stringify([{ id: ticket.file_id }]), channel_id: "C01GENERAL" })
+  try assert(shared.files?.[0], (actual) => expect(actual).toMatchObject({ id: ticket.file_id, size: bytes.length }))
+  const download = try http(shared.files[0].url_private_download, { headers: { authorization: "Bearer demo-only" }, redirect: "error" })
+  const body = new Uint8Array(try tryPromise(() => download.arrayBuffer()))
+  try assert([download.status, body.length, toText(body, "hex") === toText(bytes, "hex")], (actual) => expect(actual).toEqual([200, bytes.length, true]))
+  const capped = try http(local + "/api/chat.postMessage", {
+    method: "POST", headers: { authorization: "Bearer demo-only", "content-type": "application/json" }, body: JSON.stringify({ channel: "C01GENERAL", text: "f".repeat(1100000) }),
+  })
+  try assert([capped.status, try readJson(capped)], (actual) => expect(actual).toEqual([413, { ok: false, error: "payload_too_large" }]))
+}), 60000)
+
+it.live("a failed Events API delivery is retried at once with its reason, then left for redelivery as retries 2 and 3", () => slack(effect (origin) => {
+  const { api, control } = tools(origin)
+  const secret = toText(random(16), "hex")
+  const register = effect (clientId: string, outcomes: Outcome[], channel: string, event = "message.channels") => {
+    const hook = try acquireRelease(tryPromise(() => callbackEndpoint(secret, outcomes)), (hook) => promise(() => hook.close()))
+    const [status, app] = try control("apps", { client_id: clientId, request_url: hook.url, events: [event], channels: [channel], signing_secret: secret })
+    try Effect.try(() => expect(status, JSON.stringify(app)).toBe(200))
+    return hook
+  }
+  const failedFor = effect (eventId: string, attempts: number) => {
+    for (let round = 0; round < 50; round += 1) {
+      const log = (try control("events"))[1] as Log
+      const entry = log.failed.find(item => item.event_id === eventId)
+      if (entry?.attempts === attempts) return log
+      if (attempts < 0 && !entry) return log
+    }
+    return (try control("events"))[1] as Log
+  }
+  const headers = (hit: { headers: Json }) => [hit.headers["x-slack-retry-num"], hit.headers["x-slack-retry-reason"]]
+
+  const flaky = try register("4000000005.6000000001", ["fail", "ok"], "C01GENERAL")
+  try assert((try api("chat.postMessage", { channel: "C01GENERAL", text: "Deploy one" })).ok, (actual) => expect(actual).toBe(true))
+  try tryPromise(() => flaky.until(2))
+  const [first, retried] = [try parse(flaky.hits[0].body), try parse(flaky.hits[1].body)]
+  try Effect.try(() => {
+    expect(headers(flaky.hits[0])).toEqual([undefined, undefined])
+    expect(headers(flaky.hits[1])).toEqual(["1", "http_error"])
+    expect(retried.event_id).toBe(first.event_id)
+    expect(flaky.hits[1].headers["x-slack-signature"]).toBe(slackSignature(secret, flaky.hits[1]))
+  })
+  const settled = try failedFor(first.event_id, -1)
+  try assert(settled.failed, (actual) => expect(actual).toEqual([]))
+
+  const dropped = try register("4000000005.6000000002", ["drop", "ok"], "C02ENG")
+  try assert((try api("chat.postMessage", { channel: "C02ENG", text: "Deploy two" })).ok, (actual) => expect(actual).toBe(true))
+  try tryPromise(() => dropped.until(2))
+  try assert(headers(dropped.hits[1]), (actual) => expect(actual).toEqual(["1", "connection_failed"]))
+
+  const down = try register("4000000005.6000000003", ["fail", "fail", "fail", "fail"], "G01LAUNCH", "message.groups")
+  try assert((try api("chat.postMessage", { channel: "G01LAUNCH", text: "Deploy three" })).ok, (actual) => expect(actual).toBe(true))
+  try tryPromise(() => down.until(2))
+  const eventId = (try parse(down.hits[0].body)).event_id
+  try assert(headers(down.hits[1]), (actual) => expect(actual).toEqual(["1", "http_error"]))
+  const failed = try failedFor(eventId, 1)
+  try assert(failed.failed.filter(item => item.event_id === eventId), (actual) => expect(actual).toEqual([{ app_id: expect.any(String), event_id: eventId, attempts: 1 }]))
+  try assert(failed.deliveries.filter(item => item.event_id === eventId).map(item => [item.status, item.attempt]), (actual) => expect(actual).toEqual([[503, 0], [503, 1]]))
+  try assert((try control("events/redeliver", {}))[1], (actual) => expect(actual).toEqual({ ok: true, socket: 0, http: 1 }))
+  try tryPromise(() => down.until(3))
+  try assert(headers(down.hits[2]), (actual) => expect(actual).toEqual(["2", "http_error"]))
+  try failedFor(eventId, 2)
+  try assert((try control("events/redeliver", {}))[1], (actual) => expect(actual).toEqual({ ok: true, socket: 0, http: 1 }))
+  try tryPromise(() => down.until(4))
+  try assert(headers(down.hits[3]), (actual) => expect(actual).toEqual(["3", "http_error"]))
+  const exhausted = try failedFor(eventId, 3)
+  try assert(exhausted.failed.filter(item => item.event_id === eventId).map(item => item.attempts), (actual) => expect(actual).toEqual([3]))
+  try assert((try control("events/redeliver", {}))[1], (actual) => expect(actual).toEqual({ ok: true, socket: 0, http: 0 }))
+  try assert(down.hits, (actual) => expect(actual).toHaveLength(4))
+}), 60000)
