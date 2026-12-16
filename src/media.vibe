@@ -1,11 +1,15 @@
 import type { IncomingMessage, ServerResponse } from "node:http"
 import { refuse } from "./media.host.ts"
 import { repoFile } from "./platform.host.ts"
+import type { Item } from "./catalog.vibe"
 
 const files = ["moon.ogg","summer.ogg","blue.ogg","solar.webm","sky.webm","eclipse.webm","meteor.webm","aurora.webm","lunar.webm"]
 const media = new Map(files.map(name => [
   "/media/" + name,repoFile("src/media/" + name)
 ]))
+
+export const mediaSize = (path: string) => media.get(path)?.length ?? 0
+export const clipPath = (row: Item) => "/media/" + (row.author === "You" ? "solar" : row.id) + ".webm"
 
 // spec/index.md, "Story: Participate on a site"
 export function serveMedia(req: IncomingMessage, res: ServerResponse, path: string) {

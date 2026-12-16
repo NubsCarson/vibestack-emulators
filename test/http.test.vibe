@@ -723,8 +723,9 @@ it.live("all local previews support byte ranges and refuse writes",() => effect 
   }
 })
 
-effect function visit(host:string, path:string, method = "GET") {
-  const {status,body} = try raw(server.origin,{host:"127.0.0.1",port:new URL(server.origin).port,path,method,headers:{host}})
+effect function visit(host:string, path:string, method = "GET", data?: object) {
+  const {status,body} = try raw(server.origin,{host:"127.0.0.1",port:new URL(server.origin).port,path,method,
+    headers:{host,...(data ? {"content-type":"application/json"} : {})},...(data ? {body:JSON.stringify(data)} : {})})
   return {status,text:body}
 }
 
@@ -920,6 +921,49 @@ it.live("search and post addresses preserve the creator and the active run acros
   try assert(try read("youtube",run), (actual) => expect(actual).toMatchObject({view:"home",query:"north star",selected:"",history:[]}))
   try assert(try visit("www.youtube.com","/watch?v=solar&v=eclipse&run=" + run), (actual) => expect(actual.status).toBe(400))
   try assert(try visit("www.youtube.com","/watch?v=https://example.invalid&run=" + run), (actual) => expect(actual.status).toBe(404))
+  const named = try visit("www.youtube.com","/watch?v=solar&run=" + run)
+  const id = /<meta itemprop="videoId" content="([0-9A-Za-z_-]{10}[AEIMQUYcgkosw048])">/.exec(named.text)?.[1] ?? ""
+  try assert(try post("youtube",run,{action:"search",q:""}), (actual) => expect(actual.status).toBe(200))
+  const watch = try visit("www.youtube.com","/watch?v=" + id + "&bpctr=9999999999&has_verified=1&run=" + run)
+  const opened = try read("youtube",run)
+  const initial = (pattern: string) => parse(new RegExp(pattern + String.raw`\s*=\s*({.+?})\s*;\s*(?:var\s+meta|<\/script|\n)`).exec(watch.text)?.[1] ?? "null")
+  const player = (try initial("ytInitialPlayerResponse")) as {streamingData:{adaptiveFormats:{url:string,contentLength:string}[]}}
+  const data: unknown = try initial(String.raw`(?:window\s*\[\s*["']ytInitialData["']\s*\]|ytInitialData)`)
+  const meta = (key: string, name: string) => new RegExp(`<meta[^>]+?${key}="${name}"[^>]+?content="([^"]+)"`).exec(watch.text)?.[1]
+  try Effect.try(() => {
+    expect(watch.status).toBe(200)
+    expect(opened).toMatchObject({phase:"active",selected:"solar",view:"item",history:[]})
+    expect(watch.text.match(/<script\b(?![^>]*\bsrc=)[^>]*>/g)).toEqual(['<script type="text/plain">','<script type="text/plain">'])
+    expect(player).toMatchObject({playabilityStatus:{status:"OK"},videoDetails:{videoId:id,title:"Tour of the Solar System",author:"Maya Chen",
+      lengthSeconds:"15",viewCount:"0",shortDescription:"Eight planets and a very bright star. Science for beginners.",
+      thumbnail:{thumbnails:[{url:"http://www.youtube.com/previews/solar.svg"}]}},
+      streamingData:{adaptiveFormats:[{itag:167,url:"http://www.youtube.com/media/solar.webm",mimeType:'video/webm; codecs="vp8"',width:384,height:216}]},
+      microformat:{playerMicroformatRenderer:{uploadDate:"2026-11-02T09:30:00-08:00",publishDate:"2026-11-02T09:30:00-08:00",category:"Education",
+        externalChannelId:expect.stringMatching(/^UC[0-9A-Za-z_-]{21}[AQgw]$/)}}})
+    expect(data).toMatchObject({currentVideoEndpoint:{watchEndpoint:{videoId:id}},
+      contents:{twoColumnWatchNextResults:{results:{results:{contents:[{videoPrimaryInfoRenderer:{title:{runs:[{text:"Tour of the Solar System"}]}}},
+        {videoSecondaryInfoRenderer:{owner:{videoOwnerRenderer:{title:{runs:[{text:"Maya Chen",navigationEndpoint:{browseEndpoint:{canonicalBaseUrl:"/@maya_chen"}}}]}}}}}]}}}}})
+    expect(meta("property","og:title")).toBe("Tour of the Solar System")
+    expect(meta("property","og:video:url")).toBe("https://www.youtube.com/embed/" + id)
+    expect(meta("itemprop","duration")).toBe("PT0M15S")
+    expect([meta("itemprop","uploadDate"),meta("itemprop","genre")]).toEqual(["2026-11-02T09:30:00-08:00","Education"])
+    expect(watch.text).toContain(`<link rel="canonical" href="https://www.youtube.com/watch?v=${id}">`)
+  })
+  const format = player.streamingData.adaptiveFormats[0]
+  try assert(try visit("www.youtube.com",new URL(format.url).pathname), (actual) => expect(actual.status).toBe(200))
+  const clip = try http(server.origin + new URL(format.url).pathname,{method:"HEAD"})
+  try Effect.try(() => expect(clip.headers.get("content-length")).toBe(format.contentLength))
+  const api = "/youtubei/v1/player?prettyPrint=false&run="
+  const answer = try visit("www.youtube.com",api + run,"POST",{videoId:id,context:{client:{clientName:"ANDROID_VR"}}})
+  try assert(try parse(answer.text), (actual) => expect(actual).toEqual(player))
+  try assert(try visit("www.youtube.com",api + run,"POST",{videoId:"AAAAAAAAAAA"}), (actual) => expect(actual.text).toBe(JSON.stringify({playabilityStatus:{status:"ERROR",reason:"This video is unavailable"}})))
+  try assert(try visit("www.youtube.com",api + "elsewhere","POST",{videoId:id}), (actual) => expect(actual.status).toBe(403))
+  try assert(try read("youtube",run), (actual) => expect(actual).toEqual(opened))
+  const guest = try visit("www.youtube.com","/watch?v=" + id + "&run=elsewhere")
+  try Effect.try(() => {
+    expect(guest.text).toContain('data-quint="signIn"')
+    expect(guest.text).not.toContain("ytInitialPlayerResponse")
+  })
   try assert(try visit("www.tiktok.com","/@sam_rivera/video/sky?run=" + run), (actual) => expect(actual.status).toBe(404))
   try assert(try visit("www.instagram.com","/p/sunrise/extra?run=" + run), (actual) => expect(actual.status).toBe(404))
 },30000)

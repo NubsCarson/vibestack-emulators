@@ -1,6 +1,7 @@
 import { base64 } from "./marks.host.ts"
 import { glyph, icon } from "./ui.vibe"
 import { graphic } from "./search.vibe"
+import { signedInName } from "./workspace.vibe"
 
 type Workspace = { query: string, agenda: string, canAdd: boolean }
 const logo = "data:image/svg+xml;base64," + base64(new TextEncoder().encode(graphic("gcal-brand")))
@@ -40,7 +41,7 @@ const views = `<div class="tzd7ee">
       ${symbol("select")}<span class="XuJrye">Select calendar</span>
     </button></span></div>
     <ul popover id="calendar-list" class="aqdrmf-rymPhb pa1Qpd uC1A1c" role="listbox" tabindex="0" aria-label="List of calendars">
-      <li role="option" aria-selected="true" tabindex="-1"><span class="swatch" aria-hidden="true">${icon("check")}</span>Riley Park</li>
+      <li role="option" aria-selected="true" tabindex="-1"><span class="swatch" aria-hidden="true">${icon("check")}</span>${signedInName}</li>
     </ul>
   </div>
   <span class="widget-tool"><button type="button" class="${small} hEdKs" aria-label="Print my calendar (shows preview in new window)">${symbol("print")}</button></span>
@@ -85,7 +86,7 @@ export function calendarWidget({query,agenda,canAdd}: Workspace) {
       ${agenda}
     </main>
     <footer class="RWN8Nc">
-      <div class="d7sTbf"><div class="qBEX"><span>Riley Park</span></div>
+      <div class="d7sTbf"><div class="qBEX"><span>${signedInName}</span></div>
         <div class="xJa3ge"><span class="MhsGvc">Events shown in local time</span></div>${add}</div>
       <div class="NsFz3b"><img class="ERCTV" role="presentation" src="${logo}" alt="" width="60" height="24">Calendar</div>
       <a class="calendar-back" href="#mainContent">Back to calendar</a>

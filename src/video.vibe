@@ -1,7 +1,9 @@
 import type { Item, Site } from "./catalog.vibe"
-import { handle, marked, playing, type Workspace } from "./workspace.vibe"
+import { authorHandle, channelIdFor, displayName, handle, marked, playing, plays, signedInName, videoId, type Workspace } from "./workspace.vibe"
 import { graphic, searchIcon } from "./search.vibe"
-import { icon, iconLink, iconize, tip, type IconName } from "./ui.vibe"
+import { esc, icon, iconLink, iconize, tip, type IconName } from "./ui.vibe"
+import { illustration } from "./illustrations.vibe"
+import { clipPath, mediaSize } from "./media.vibe"
 
 type VideoControls = {
   esc(value: string): string
@@ -44,14 +46,13 @@ export function videoLayout(site: Site, s: Workspace["state"], c: VideoControls)
     const title = esc(row.title)
     const select = button("selectItem",row.title,row.id).replace("<form ",`<form id="${id}" `)
     const image = thumbnail(row)
-    const source = row.author === "You" ? "solar" : esc(row.id)
     const clip = `<a class="css-1undbtb-7937d88b--AVideoContainer e4o3exi4" tabindex="-1" href="#${id}">
       <canvas class="css-z1uxbg-7937d88b--CanvasPlaceholder e4o3exi2" width="3" height="4" aria-hidden="true"></canvas>
       <div class="css-q9lvej-7937d88b--DivPlayerContainer e4o3exi5">
         <div data-e2e="explore-waterfall-static-cover" class="css-1r254a0-7937d88b--DivCover e4o3exi3"><div class="e4o3exi18 css-x1w1no-7937d88b--Box-7937d88b--StyledStaticVideoCover etuqjjj0">
           ${image ? `<span><picture>${image}</picture></span>` : poster(row)}
         </div></div>
-        <video aria-hidden="true" muted loop playsinline preload="none" data-tt-preview="/media/${source}.webm"></video>
+        <video aria-hidden="true" muted loop playsinline preload="none" data-tt-preview="${esc(clipPath(row))}"></video>
       </div></a>`
     const overlay = localControl("selectItem","Watch in full screen")
       .replace('<button type="submit"',() => `<div role="button" data-e2e="explore-item" tabindex="0" aria-label="Watch in full screen" class="css-199xmpd-7937d88b--DivContainer-7937d88b--StyledDivContainerV2 e1g2vm160" data-submit="${id}"`)
@@ -60,8 +61,7 @@ export function videoLayout(site: Site, s: Workspace["state"], c: VideoControls)
     const heart = toggle(row,"like","Like","Unlike")
       .replace('<button type="submit"',() => `<button type="submit" aria-label="${label} ${title}" aria-pressed="${active(row,"like")}"`)
       .replace(">" + label + "</button>",() => `>${icon("heart")}</button>`)
-    const plays = s.history.filter(event => event.target === row.id && event.kind === "play").length
-    return `<div ${attributes(row)} data-tt-index="${i}" data-tt-plays="${plays}">
+    return `<div ${attributes(row)} data-tt-index="${i}" data-tt-plays="${plays(s,row.id)}">
       <div id="grid-item-container-${i}" class="css-h05c1w-7937d88b--DivItemContainerV2 e4o3exi7">
         ${overlay}<div class="tt-quick-like">${heart}</div>
         <h3 title="${title}">${select}</h3>${creator(row)}<p>${esc(row.body)}</p></div></div>`
@@ -119,11 +119,10 @@ export function videoLayout(site: Site, s: Workspace["state"], c: VideoControls)
           <p class="metadata-snippet-text style-scope ytd-video-renderer">${esc(row.body)}</p></div></div></ytd-video-renderer>`
   }
   function viewCount(row: Item) {
-    return s.history.filter(e => e.target === row.id && e.kind === "play").length
+    return plays(s,row.id)
   }
   function views(row: Item) {
-    const count = viewCount(row)
-    return count + (count === 1 ? " view" : " views")
+    return viewText(viewCount(row))
   }
   function lockup(row: Item, grid: boolean) {
     const id = "film-" + esc(row.id)
@@ -389,9 +388,9 @@ export function videoLayout(site: Site, s: Workspace["state"], c: VideoControls)
     const field = hidden("item",row.id) + `<textarea ${short ? 'data-e2e="comment-input"' : 'id="contenteditable-root"'} name="text" aria-label="Add a comment" placeholder="${short ? "Add comment..." : "Add a comment..."}" required maxlength="1500" rows="1"></textarea>`
     const reply = iconize(form("comment","Comment",field,"video-comment-form"),"Comment","send")
     if (!reply) return ""
-    const me = `<span aria-hidden="true" class="clip-avatar clip-riley_park">R</span>`
+    const me = `<span aria-hidden="true" class="clip-avatar clip-${authorHandle("You")}">${signedInName[0]}</span>`
     const notes = s.history.filter(e => e.kind === "comment" && e.target === row.id)
-    const list = notes.map(e => `<div class="video-comment">${me}<p><strong>Riley Park</strong>${esc(e.text)}</p></div>`).join("")
+    const list = notes.map(e => `<div class="video-comment">${me}<p><strong>${signedInName}</strong>${esc(e.text)}</p></div>`).join("")
     const total = short ? `Comments (${notes.length})` : `${notes.length} ${notes.length === 1 ? "Comment" : "Comments"}`
     const composer = `<div class="video-reply">${me}${reply}</div>`
     return `<section class="video-comments"><h3>${total}</h3>${short ? list + composer : composer + list}</section>`
@@ -754,4 +753,87 @@ export function videoLayout(site: Site, s: Workspace["state"], c: VideoControls)
     </ytd-mini-guide-renderer>
     <ytd-page-manager id="page-manager" class="style-scope ytd-app" tabindex="-1" role="region" aria-labelledby="yt-location">${panel()}</ytd-page-manager>
   </div></ytd-app>`
+}
+
+export const viewText = (count: number) => count + (count === 1 ? " view" : " views")
+
+type Upload = { published: string, category: string }
+const newUpload: Upload = { published:"2026-12-14T12:00:00-08:00", category:"People & Blogs" }
+const uploads: Record<string,Upload> = {
+  solar:{ published:"2026-11-02T09:30:00-08:00", category:"Education" },
+  sky:{ published:"2026-11-09T18:15:00-08:00", category:"Travel & Events" },
+  eclipse:{ published:"2026-11-16T10:00:00-08:00", category:"Science & Technology" },
+  aurora:{ published:"2026-11-23T21:45:00-08:00", category:"Travel & Events" },
+  lunar:{ published:"2026-11-30T08:00:00-08:00", category:"Education" },
+  meteor:{ published:"2026-12-07T22:30:00-08:00", category:"Science & Technology" }
+}
+
+// spec/index.md, "Story: Find and select"
+function videoFacts(site: Site, s: Workspace["state"], row: Item, origin: string) {
+  const count = plays(s,row.id)
+  return {
+    id:videoId(row.id), user:authorHandle(row.author), name:displayName(row.author), channelId:channelIdFor(row.author),
+    views:String(count), viewText:viewText(count), clip:clipPath(row), upload:uploads[row.id] ?? newUpload,
+    image:origin + (illustration(site,row) || "/previews/solar.svg")
+  }
+}
+
+export function playerResponse(site: Site, s: Workspace["state"], row: Item, origin: string) {
+  const {id,user,name,channelId,views,clip,image,upload} = videoFacts(site,s,row,origin)
+  const bytes = mediaSize(clip)
+  const bitrate = Math.round(bytes * 8 / 15)
+  const thumbnail = {thumbnails:[{url:image,width:480,height:300}]}
+  return {
+    playabilityStatus:{status:"OK",playableInEmbed:true},
+    streamingData:{expiresInSeconds:"21540",adaptiveFormats:[{
+      itag:167,url:origin + clip,mimeType:'video/webm; codecs="vp8"',bitrate,width:384,height:216,contentLength:String(bytes),
+      quality:"small",fps:15,qualityLabel:"216p",projectionType:"RECTANGULAR",averageBitrate:bitrate,approxDurationMs:"15000"
+    }]},
+    videoDetails:{videoId:id,title:row.title,lengthSeconds:"15",channelId,isOwnerViewing:row.author === "You",shortDescription:row.body,
+      isCrawlable:true,thumbnail,allowRatings:true,viewCount:views,author:name,isPrivate:false,isUnpluggedCorpus:false,isLiveContent:false},
+    microformat:{playerMicroformatRenderer:{thumbnail,title:{simpleText:row.title},description:{simpleText:row.body},lengthSeconds:"15",
+      ownerProfileUrl:"http://www.youtube.com/@" + user,externalChannelId:channelId,isFamilySafe:true,viewCount:views,
+      category:upload.category,publishDate:upload.published,ownerChannelName:name,uploadDate:upload.published}}
+  }
+}
+
+export function initialData(site: Site, s: Workspace["state"], row: Item, rows: Item[], origin: string) {
+  const {id,user,name,channelId,viewText} = videoFacts(site,s,row,origin)
+  const channel = {browseEndpoint:{browseId:channelId,canonicalBaseUrl:"/@" + user}}
+  const related = rows.filter(other => other.id !== row.id).map(other => {
+    const facts = videoFacts(site,s,other,origin)
+    return {compactVideoRenderer:{videoId:facts.id,title:{simpleText:other.title},longBylineText:{runs:[{text:facts.name}]},
+      lengthText:{simpleText:"0:15"},viewCountText:{simpleText:facts.viewText}}}
+  })
+  return {
+    contents:{twoColumnWatchNextResults:{
+      results:{results:{contents:[
+        {videoPrimaryInfoRenderer:{title:{runs:[{text:row.title}]},viewCount:{videoViewCountRenderer:{viewCount:{simpleText:viewText}}}}},
+        {videoSecondaryInfoRenderer:{owner:{videoOwnerRenderer:{title:{runs:[{text:name,navigationEndpoint:channel}]},navigationEndpoint:channel,
+          subscriberCountText:{simpleText:marked(s,row.author,"follow") ? "1 subscriber" : "No subscribers"}}},attributedDescription:{content:row.body}}}
+      ]}},
+      secondaryResults:{secondaryResults:{results:related}}
+    }},
+    currentVideoEndpoint:{watchEndpoint:{videoId:id}}
+  }
+}
+
+export function watchHead(site: Site, s: Workspace["state"], row: Item, rows: Item[], origin: string) {
+  const {id,image,channelId,upload} = videoFacts(site,s,row,origin)
+  const watch = "https://www.youtube.com/watch?v=" + id
+  const embed = "https://www.youtube.com/embed/" + id
+  const data = (name: string, value: unknown) => `<script type="text/plain">var ${name} = ${JSON.stringify(value)
+    .replace(/[<>&\u2028\u2029]/g,c => "\\u" + c.charCodeAt(0).toString(16).padStart(4,"0"))};</script>`
+  const tag = (key: string, name: string, value: string) => `<meta ${key}="${name}" content="${esc(value)}">`
+  return `<link rel="canonical" href="${watch}"><link rel="shortlinkUrl" href="https://youtu.be/${id}">
+    ${tag("name","title",row.title)}${tag("name","description",row.body)}
+    ${tag("property","og:site_name","YouTube")}${tag("property","og:url",watch)}${tag("property","og:title",row.title)}
+    ${tag("property","og:image",image)}${tag("property","og:image:width","480")}${tag("property","og:image:height","300")}
+    ${tag("property","og:description",row.body)}${tag("property","og:type","video.other")}
+    ${tag("property","og:video:url",embed)}${tag("property","og:video:secure_url",embed)}${tag("property","og:video:type","text/html")}
+    ${tag("property","og:video:width","384")}${tag("property","og:video:height","216")}
+    ${tag("itemprop","name",row.title)}${tag("itemprop","description",row.body)}${tag("itemprop","duration","PT0M15S")}
+    ${tag("itemprop","videoId",id)}${tag("itemprop","channelId",channelId)}
+    ${tag("itemprop","datePublished",upload.published)}${tag("itemprop","uploadDate",upload.published)}${tag("itemprop","genre",upload.category)}
+    ${data("ytInitialPlayerResponse",playerResponse(site,s,row,origin))}${data("ytInitialData",initialData(site,s,row,rows,origin))}`
 }

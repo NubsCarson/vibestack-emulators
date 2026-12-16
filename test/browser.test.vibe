@@ -7,7 +7,7 @@ import { expect, layer } from "@effect/vitest"
 import { type Page } from "puppeteer-core"
 import { atAddress } from "./browser.host.ts"
 import { fetchUrl, readFile } from "./journeys.host.ts"
-import { after, assert } from "./journeys.vibe"
+import { after, assert, parse } from "./journeys.vibe"
 import { Twins, TwinsLive } from "./twins.vibe"
 
 error Missing { message: string }
@@ -5035,6 +5035,16 @@ layer(TwinsLive, { excludeTestServices: true, timeout: "60 seconds" })((it) => {
         const paused = "ytd-player > #container > #movie_player > .ytp-chrome-bottom .ytp-left-controls > button.ytp-play-button"
         try assert(try tryPromise(() => page.$eval(paused,el => el.textContent)), (actual) => expect(actual).toBe("Play"))
         try assert(try tryPromise(() => page.$eval(paused,el => (el as HTMLButtonElement).form?.id)), (actual) => expect(actual).toBe("yt-operation"))
+        // spec/index.md, "Story: Find and select"
+        const embedded = try tryPromise(() => page.$eval(":root",(html,win = html.ownerDocument.defaultView as Window & {ytInitialPlayerResponse?: unknown}) => ({
+          types:[...html.querySelectorAll("script:not([src])")].map(el => el.getAttribute("type")),executed:win.ytInitialPlayerResponse !== undefined,
+          source:/ytInitialPlayerResponse\s*=\s*({.+?})\s*;\s*(?:var\s+meta|<\/script|\n)/.exec(html.outerHTML)?.[1] ?? "null"
+        })))
+        const response = (try parse(embedded.source)) as {videoDetails:{title:string},streamingData:{adaptiveFormats:{url:string}[]}}
+        try Effect.try(() => {
+          expect(embedded).toMatchObject({types:["text/plain","text/plain"],executed:false})
+          expect([response.videoDetails.title,response.streamingData.adaptiveFormats[0].url]).toEqual([row.title,server.origin + "/media/" + row.id + ".webm"])
+        })
         const subscription = 'ytd-subscribe-button-renderer > yt-smartimation > .ytSmartImationsContent > yt-button-shape#subscribe-button-shape > button'
         try assert(try tryPromise(() => page.$eval(subscription,el => [(el as HTMLButtonElement).form?.id,el.querySelector('[role=text]')?.textContent])), (actual) => expect(actual).toEqual(["yt-subscribe","Subscribe"]))
         try assert(try step("Subscribe to " + row.author,"follow"), (actual) => expect(actual.history.at(-1)?.target).toBe(row.author))
