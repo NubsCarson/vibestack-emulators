@@ -724,8 +724,8 @@ it.live("all local previews support byte ranges and refuse writes",() => effect 
 })
 
 effect function visit(host:string, path:string, method = "GET") {
-  const {status,body} = try raw(server.origin,{host:"127.0.0.1",port:new URL(server.origin).port,path,method,headers:{host}})
-  return {status,text:body}
+  const {status,headers,body} = try raw(server.origin,{host:"127.0.0.1",port:new URL(server.origin).port,path,method,headers:{host}})
+  return {status,text:body,location:headers.location}
 }
 
 // spec/index.md, "Story: Enter a simulation / Only this machine reaches a site, by a loopback name or a hostname the catalog lists"
@@ -765,7 +765,14 @@ it.live("search and post addresses search or open a post as the form would, only
     expect(guest.status).toBe(200)
     expect(guest.text).toContain('data-quint="signIn"')
     expect(guest.text).toContain(`action="/sites/google/search?q=apple+pie&amp;run=${run}"`)
+    expect(guest.text).toContain('<div id="rso"><div class="MjjYud"><div class="g tF2Cxc"><div class="yuRUbf"><div><span><a jsname="UWckNb" href="https://bakery.test/" aria-labelledby="rso-recipes"><h3 class="LC20lb MBeuO DKV0Md" id="rso-recipes">Apple pie recipe</h3>')
+    expect(guest.text).toContain('<cite class="tjvcx GvPZzd cHaqb">https://bakery.test</cite></span></div></a>')
+    expect(guest.text.match(/<h3 /g)).toHaveLength(1)
+    expect(guest.text).toContain(`<form class="search" role="search" method="get" action="/sites/google/search">`)
   })
+  try assert(try visit("www.google.com","/search?q=nomatch7352&run=" + run), (actual) => expect(actual.text).toContain("Your search - <b>nomatch7352</b> - did not match any documents."))
+  try assert(try visit("www.google.com","/search?q=+&run=" + run), (actual) => expect(actual.text).not.toContain('id="rso"'))
+  try assert(try visit("x.com","/search?q=comet&run=" + run), (actual) => expect(actual.text).not.toContain('id="rso"'))
   const typed = try visit("www.google.com","/search?src=discarded&q=blue+%26+yellow%2B%23&run=" + run)
   try Effect.try(() => {
     expect(typed.text).toContain(`action="/sites/google/search?q=blue+%26+yellow%2B%23&amp;run=${run}"`)
@@ -815,6 +822,31 @@ it.live("search and post addresses search or open a post as the form would, only
   try assert(try read("x",run), (actual) => expect(actual).toMatchObject({view:"profile",selected:"launch",history:searched.history}))
   try assert(try post("x",run,{},"reset"), (actual) => expect(actual.status).toBe(200))
   try assert(try post("google",run,{},"reset"), (actual) => expect(actual.status).toBe(200))
+})
+
+// spec/index.md, "Story: Find and select"
+// spec/index.md, "Story: Enter a simulation / Only this machine reaches a site, by a loopback name or a hostname the catalog lists"
+it.live("a /url result link redirects only to an address this simulator serves and shows a notice for any other", () => effect {
+  const port = new URL(server.origin).port
+  const before = try read("google","outbound")
+  for (const [host,target] of [["www.google.com","http://www.google.com/search?q=solar"],["www.google.com","http://en.wikipedia.org:" + port + "/wiki/Solar_System"],
+    ["127.0.0.1:" + port,server.origin + "/sites/google/?run=outbound"]]) {
+    const path = (host.startsWith("127.") ? "/sites/google" : "") + "/url?q=" + encodeURIComponent(target) + "&sa=U&ved=0"
+    try assert(try visit(host,path), (actual) => expect([actual.status,actual.location]).toEqual([302,target]))
+  }
+  try assert(try visit("www.google.com","/url?sa=t&url=" + encodeURIComponent("http://www.youtube.com/watch?v=solar")), (actual) => expect([actual.status,actual.location]).toEqual([302,"http://www.youtube.com/watch?v=solar"]))
+  for (const target of ["https://lantern.test/","https://www.google.com/","http://localhost:1/","http://evil.test/","http://www.google.com:1/"]) {
+    const notice = try visit("www.google.com","/url?q=" + encodeURIComponent(target) + "&run=outbound")
+    try Effect.try(() => {
+      expect([notice.status,notice.location]).toEqual([200,undefined])
+      expect(notice.text).toContain("<h1>Redirect Notice</h1>")
+      expect(notice.text).toContain(`The previous page is sending you to <a href="${target}" rel="noreferrer">${target}</a>.`)
+      expect(notice.text).toContain('<a href="/sites/google/?run=outbound">return to the previous page</a>')
+    })
+  }
+  for (const query of ["","?q=","?q=javascript%3Aalert(1)","?q=http%3A%2F%2Fa.test%2F&url=http%3A%2F%2Fb.test%2F","?q=http%3A%2F%2Fuser%3Apass%40www.google.com%2F"])
+    try assert(try visit("www.google.com","/url" + query), (actual) => expect([actual.status,actual.location]).toEqual([400,undefined]))
+  try assert(try read("google","outbound"), (actual) => expect(actual).toEqual(before))
 })
 
 // spec/index.md, "Story: Find and select / An address opens what it names unless it is already open"

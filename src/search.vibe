@@ -1,6 +1,7 @@
 import { controlIndex, controlText, refuse, sha256Hex } from "./search.host.ts"
 import { esc, glyph, icon, tip } from "./ui.vibe"
 import { citySwitcher, cityPath, cities, directory, phoneDirectory, type RegionGroup, type City, type Section } from "./classifieds.vibe"
+import type { Item } from "./catalog.vibe"
 
 type Graphic = { key: string, file: string, sha256: string }
 const icons = new Map<string,string>()
@@ -159,7 +160,33 @@ export function googleSource(domain: string) {
   const name = domain.split(".")[0] ?? domain
   const tone = [...domain].reduce((sum,c) => sum + c.charCodeAt(0),0) % 3
   return `<div class="byline"><span class="favicon" aria-hidden="true" data-tone="${tone}">${esc(name.charAt(0).toUpperCase())}</span>
-    <span class="source"><span>${esc(name.charAt(0).toUpperCase() + name.slice(1))}</span><cite>https://${esc(domain)}</cite></span></div>`
+    <span class="source"><span class="VuuXrf">${esc(name.charAt(0).toUpperCase() + name.slice(1))}</span><cite class="tjvcx GvPZzd cHaqb">https://${esc(domain)}</cite></span></div>`
+}
+
+function googleResult(row: Item) {
+  const heading = "rso-" + esc(row.id)
+  return `<div class="MjjYud"><div class="g tF2Cxc"><div class="yuRUbf"><div><span><a jsname="UWckNb" href="https://${esc(row.author)}/" aria-labelledby="${heading}"><h3 class="LC20lb MBeuO DKV0Md" id="${heading}">${esc(row.title)}</h3>${googleSource(row.author)}</a></span></div></div>
+    <div class="VwiC3b yXK7lf"><span>${esc(row.body)}</span></div></div></div>`
+}
+
+// spec/index.md, "Story: Find and select"
+export function googleSignedOut(path: string, run: string, query: string, rows: Item[], signIn: string) {
+  const none = `<div class="card-section"><p>Your search - <b>${esc(query)}</b> - did not match any documents.</p></div>`
+  return `<div class="plsC5e mast google-results google-guest">
+    <div id="sI1XGe" class="sI1XGe"><a id="logo" href="${path}?run=${run}" aria-label="Go to Google Home">${graphic("google")}</a></div>
+    <div class="Q6KTif"><form class="search" role="search" method="get" action="${path}search"><div class="A8SBwf"><div class="RNNXgb"><div class="SDkEP">
+      <textarea class="gLFyf" name="q" aria-label="Search" rows="1" autocomplete="off">${esc(query)}</textarea></div>
+      <button type="submit" class="HZVG1b" aria-label="Search" data-story='spec/index.md, "Story: Find and select"' data-quint="search" data-action="search"><span class="z1asCe">${graphic("google-find")}</span></button>
+      </div></div><input type="hidden" name="run" value="${run}"></form></div>
+    <div class="gb_guest">${signIn}</div></div>
+    <main><div id="search" class="workspace"><h1 class="sr-only">Search Results</h1><div id="rso">${rows.map(googleResult).join("") || none}</div></div></main>`
+}
+
+// spec/index.md, "Story: Find and select"
+export function redirectNotice(target: string, back: string) {
+  return `<main class="redirect-notice"><h1>Redirect Notice</h1>
+    <p>The previous page is sending you to <a href="${esc(target)}" rel="noreferrer">${esc(target)}</a>.</p>
+    <p>If you do not want to visit that page, you can <a href="${esc(back)}">return to the previous page</a>.</p></main>`
 }
 
 // spec/index.md, "Story: Find and select"

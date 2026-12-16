@@ -46,7 +46,8 @@ pure def sometimesSignedIn(s: Session): bool = s.phase == Active
 ### Only this machine reaches a site, by a loopback name or a hostname the catalog lists
 
 A loopback name needs the simulator's port; a listed hostname may omit it.
-This keeps pages on other hostnames from reaching a run.
+This keeps pages on other hostnames from reaching a run. The same test decides
+whether a search result's `/url?q=` link may redirect to its target.
 
 ```quint
 pure def servesHost(name: str, port: str, own: str, listed: bool, local: bool): bool =
@@ -62,12 +63,18 @@ pure def lawOnlyLocalPeersAreServed(name: str, port: str, own: str, listed: bool
 > its own listings. On a professional network I also search job openings,
 > open one, and open a person's profile or a job by its own address. Outside
 > the classifieds, `/search?q=` searches and an X post opens at
-> `/{handle}/status/{id}`; before sign-in an address shows the sign-in page. A run
+> `/{handle}/status/{id}`; before sign-in an address shows the sign-in page,
+> except that a search engine still lists its results for `/search?q=` beside
+> it. A search result's `/url?q=` link leads only to an address this simulator
+> serves; any other target shows a redirect notice instead. A run
 > can make a site read-only: then I can still sign in, search, open results
 > and read messages, every other action is refused, and the practice task is
 > a search.
 
 ### Search and navigation require an active account and clear any pending review
+
+A signed-out search engine page lists matching results without recording the
+search, so the run stays as it was until sign-in.
 
 ```quint
 pure def canSearch(s: Session): bool = s.phase == Active
