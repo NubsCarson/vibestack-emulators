@@ -11,16 +11,18 @@ export interface OpenAiMediaState {
 
 type Problem = [string, string | null, string | null];
 
-const IMAGE_MODELS: Readonly<Record<string, { readonly sizes: readonly string[]; readonly fallback: string; readonly maxN: number; readonly maxPrompt: number; readonly gpt: boolean }>> = {
+type ImageModel = { readonly sizes: readonly string[]; readonly fallback: string; readonly maxN: number; readonly maxPrompt: number; readonly gpt: boolean };
+const IMAGE_MODELS: Readonly<Record<string, ImageModel>> = {
   "dall-e-2": { sizes: ["256x256", "512x512", "1024x1024"], fallback: "1024x1024", maxN: 10, maxPrompt: 1000, gpt: false },
   "dall-e-3": { sizes: ["1024x1024", "1792x1024", "1024x1792"], fallback: "1024x1024", maxN: 1, maxPrompt: 4000, gpt: false },
-  ...Object.fromEntries(["gpt-image-1", "gpt-image-1-mini", "gpt-image-1.5"].map((id) => [id,
-    { sizes: ["auto", "1024x1024", "1536x1024", "1024x1536"], fallback: "auto", maxN: 10, maxPrompt: 32000, gpt: true }])),
 };
+const GPT_IMAGE: ImageModel = { sizes: ["auto", "1024x1024", "1536x1024", "1024x1536"], fallback: "auto", maxN: 10, maxPrompt: 32000, gpt: true };
+const imageModel = (model: string) => IMAGE_MODELS[model] ?? (/^gpt-image-[\w.-]+$/.test(model) ? GPT_IMAGE : undefined);
+const SPEECH_MODEL = /^(?:tts-1(?:-hd)?|gpt-[\w.-]+-tts(?:-\d{4}-\d{2}-\d{2})?)$/;
+const TRANSCRIBE_MODEL = /^(?:whisper-1|gpt-[\w.-]+-transcribe(?:-diarize)?(?:-\d{4}-\d{2}-\d{2})?)$/;
+const missingModel = (model: string) => ({ error: { message: `The model \`${model}\` does not exist or you do not have access to it.`, type: "invalid_request_error", param: null, code: "model_not_found" } });
 const VOICES = ["alloy", "ash", "ballad", "coral", "echo", "fable", "onyx", "nova", "sage", "shimmer", "verse", "marin", "cedar"];
-const SPEECH_MODELS = ["tts-1", "tts-1-hd", "gpt-4o-mini-tts"];
 const SPEECH_FORMATS = ["mp3", "opus", "aac", "flac", "wav", "pcm"];
-const TRANSCRIBE_MODELS = ["whisper-1", "gpt-4o-transcribe", "gpt-4o-mini-transcribe"];
 const TEXT_FORMATS = ["json", "text", "srt", "verbose_json", "vtt"];
 const AUDIO_EXTENSIONS = ["flac", "m4a", "mp3", "mp4", "mpeg", "mpga", "oga", "ogg", "wav", "webm"];
 const LANGUAGES: Readonly<Record<string, string>> = {
@@ -39,7 +41,7 @@ async function formOf(req: ParsedRequest) {
 
 function imageResponse(origin: string, fields: Readonly<Record<string, unknown>>, seed: string, revise: boolean) {
   const model = String(fields.model);
-  const spec = IMAGE_MODELS[model];
+  const spec = imageModel(model);
   const size = String(fields.size ?? spec?.fallback ?? "1024x1024");
   const [width = 1024, height = 1024] = (size === "auto" ? "1024x1024" : size).split("x").map(Number);
   const format = spec?.gpt ? String(fields.output_format ?? "png") : "png";
@@ -66,8 +68,8 @@ function imageProblem(fields: Readonly<Record<string, unknown>>, editing: boolea
   const prompt = fields.prompt;
   if (prompt === undefined || prompt === "") return ["Missing required parameter: 'prompt'.", "prompt", "missing_required_parameter"];
   const model = String(fields.model);
-  const spec = IMAGE_MODELS[model];
-  if (!spec || (editing && model === "dall-e-3")) return [`Invalid value: '${model}'. Value must be one of ${Object.keys(IMAGE_MODELS).filter((m) => !editing || m !== "dall-e-3").map((m) => `'${m}'`).join(", ")}.`, "model", "invalid_value"];
+  const spec = imageModel(model);
+  if (!spec || (editing && model === "dall-e-3")) return [`Invalid value: '${model}'. Value must be one of 'dall-e-2', ${editing ? "" : "'dall-e-3', "}or a gpt-image model.`, "model", "invalid_value"];
   if (typeof prompt !== "string") return ["Invalid type for 'prompt': expected a string.", "prompt", "invalid_type"];
   if (prompt.length > spec.maxPrompt) return [`Invalid 'prompt': string too long. Expected a string with maximum length ${String(spec.maxPrompt)}, but got a string with length ${String(prompt.length)} instead.`, "prompt", "string_above_max_length"];
   const n = Number(fields.n ?? 1);
@@ -101,10 +103,10 @@ async function transcribe(req: ParsedRequest, res: ServerResponse, state: OpenAi
   const model = form.get("model");
   const format = String(form.get("response_format") ?? "json");
   const granularities = form.getAll("timestamp_granularities[]").map(String);
-  const models = translate ? ["whisper-1"] : TRANSCRIBE_MODELS;
   if (!isFile(file)) return fail("Missing required parameter: 'file'.", "file", "missing_required_parameter");
   if (typeof model !== "string") return fail("Missing required parameter: 'model'.", "model", "missing_required_parameter");
-  if (!models.includes(model)) return fail(...enumProblem("model", model, models));
+  if (!TRANSCRIBE_MODEL.test(model)) return sendJson(res, 404, missingModel(model));
+  if (translate && model !== "whisper-1") return fail(...enumProblem("model", model, ["whisper-1"]));
   const extension = /\.([a-z0-9]+)$/i.exec(file.name)?.[1]?.toLowerCase() ?? "";
   if (!AUDIO_EXTENSIONS.includes(extension) || !file.size) {
     return fail(`Invalid file format. Supported formats: ${JSON.stringify(AUDIO_EXTENSIONS)}`, "file", "invalid_value");
@@ -165,10 +167,15 @@ export async function handleOpenAiMedia(req: ParsedRequest, res: ServerResponse,
     sendJson(res, 400, openAiError(...problem));
     return true;
   };
+  const absent = (model: string) => {
+    sendJson(res, 404, missingModel(model));
+    return true;
+  };
   if (path === "/images/generations") {
     const body = asRecord(req.body);
     if (!body) return fail("We could not parse the JSON body of your request.", null, null);
     const fields = { ...body, model: asString(body.model) ?? "dall-e-2" };
+    if (!imageModel(fields.model)) return absent(fields.model);
     const problem = imageProblem(fields, false);
     if (problem) return fail(...problem);
     sendJson(res, 200, imageResponse(origin, fields, `${String(fields.model)}|${String(body.prompt)}|${String(body.seed ?? "")}`, fields.model === "dall-e-3"));
@@ -183,7 +190,8 @@ export async function handleOpenAiMedia(req: ParsedRequest, res: ServerResponse,
     if (!images.length) return fail("Missing required parameter: 'image'.", "image", "missing_required_parameter");
     const problem = imageProblem(fields, true);
     if (problem) return fail(...problem);
-    const gpt = IMAGE_MODELS[String(fields.model)]?.gpt === true;
+    if (!imageModel(String(fields.model))) return absent(String(fields.model));
+    const gpt = imageModel(String(fields.model))?.gpt === true;
     const bytes = await Promise.all(images.map(async (file) => Bytes.from(await file.arrayBuffer())));
     if (!gpt && images.length > 1) return fail("Invalid 'image': dall-e-2 accepts a single image.", "image", "invalid_value");
     if (images.length > 16) return fail("Invalid 'image': array too long. Expected an array with maximum length 16.", "image", "array_above_max_length");
@@ -212,7 +220,7 @@ export async function handleOpenAiMedia(req: ParsedRequest, res: ServerResponse,
     const format = asString(body.response_format) ?? "mp3";
     const speed = body.speed === undefined ? 1 : asNumber(body.speed);
     if (model === undefined) return fail("Missing required parameter: 'model'.", "model", "missing_required_parameter");
-    if (!SPEECH_MODELS.includes(model)) return fail(...enumProblem("model", model, SPEECH_MODELS));
+    if (!SPEECH_MODEL.test(model)) return absent(model);
     if (input === undefined) return fail("Missing required parameter: 'input'.", "input", "missing_required_parameter");
     if (typeof input !== "string") return fail("Invalid type for 'input': expected a string.", "input", "invalid_type");
     if (input.length > 4096) return fail(`Invalid 'input': string too long. Expected a string with maximum length 4096, but got a string with length ${String(input.length)} instead.`, "input", "string_above_max_length");
@@ -220,10 +228,10 @@ export async function handleOpenAiMedia(req: ParsedRequest, res: ServerResponse,
     if (!VOICES.includes(String(body.voice))) return fail(...enumProblem("voice", body.voice, VOICES));
     if (!SPEECH_FORMATS.includes(format)) return fail(...enumProblem("response_format", format, SPEECH_FORMATS));
     if (speed === undefined || speed < 0.25 || speed > 4) return fail(`Invalid 'speed': expected a value between 0.25 and 4.0, but got ${String(body.speed)} instead.`, "speed", "invalid_value");
-    if (body.instructions !== undefined && model !== "gpt-4o-mini-tts") return fail(`Instructions are not supported for model '${model}'.`, "instructions", "unsupported_parameter");
+    if (body.instructions !== undefined && !model.startsWith("gpt-")) return fail(`Instructions are not supported for model '${model}'.`, "instructions", "unsupported_parameter");
     const stream = asString(body.stream_format) ?? "audio";
     if (!["audio", "sse"].includes(stream)) return fail(...enumProblem("stream_format", stream, ["audio", "sse"]));
-    if (stream === "sse" && model !== "gpt-4o-mini-tts") return fail(`stream_format 'sse' is not supported for model '${model}'.`, "stream_format", "unsupported_value");
+    if (stream === "sse" && !model.startsWith("gpt-")) return fail(`stream_format 'sse' is not supported for model '${model}'.`, "stream_format", "unsupported_value");
     const timeline = characterTimeline(input, 0.06 / speed);
     const audio = speech(format, timeline.words, input, format === "opus" ? 48000 : 24000);
     state.spoken[digest(audio)] = input;

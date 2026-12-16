@@ -12,11 +12,12 @@ import {
   handleScriptControl,
   requireBearerAuth,
   sendChatCompletion,
+  type ScriptedReply,
 } from "./shared.vibe";
 
 export interface CloudflareAiEmulatorState {
   runs: number;
-  scriptedReplies: string[];
+  scriptedReplies: ScriptedReply[];
   accountId: string;
 }
 
@@ -185,7 +186,7 @@ export async function createCloudflareAiEmulator(
           return;
         }
         const prompt = promptFromBody(body);
-        const reply = state.scriptedReplies.shift() ?? `Cloudflare AI (${modelId}): ${prompt}`;
+        const reply = state.scriptedReplies.shift()?.content ?? `Cloudflare AI (${modelId}): ${prompt}`;
         sendJson(res, 200, {
           success: true,
           errors: [],

@@ -13,8 +13,9 @@ import {
   chatPrompt,
   handleModelsList,
   handleScriptControl,
-  requireBearerAuth,
+  refuseCredential,
   sendChatCompletion,
+  type ScriptedReply,
 } from "./shared.vibe";
 
 export interface CerebrasMessage {
@@ -30,7 +31,7 @@ export interface CerebrasCompletionRequest {
 
 export interface CerebrasEmulatorState {
   completions: number;
-  scriptedReplies: string[];
+  scriptedReplies: ScriptedReply[];
   lastPrompt: string | undefined;
 }
 
@@ -95,7 +96,8 @@ export async function createCerebrasEmulator(
     }),
     onControl: handleScriptControl,
     onRequest: async (req, res, ctx) => {
-      if (requireBearerAuth(req, res, options.requireAuth, { error: { message: "Missing Authorization bearer token", type: "invalid_request_error" } })) {
+      if (refuseCredential(req, res, "cerebras", options.requireAuth ?? true, (missing) =>
+        ({ message: missing ? "Please provide an API key in the Authorization header" : "Wrong API Key", type: "invalid_request_error", param: "api_key", code: "wrong_api_key" }))) {
         return;
       }
       if (handleModelsList(req, res, [{ id: defaultModel, ownedBy: "cerebras" }, { id: "llama-3.3-70b", ownedBy: "cerebras" }])) {

@@ -458,7 +458,7 @@ effect function inferenceJourney(id:string,route:string,call:Call,json:Json) {
     const thought = try json(route,{model:"gpt-oss-120b",messages:[{role:"user",content:"Hi"}]})
     try Effect.try(() => {
       expect(thought.choices[0].message).toMatchObject({content:expect.any(String),reasoning:expect.stringContaining("Hi")})
-      expect(thought.usage.completion_tokens_details.reasoning_tokens).toBe(thought.choices[0].message.reasoning.length)
+      expect(thought.usage.completion_tokens_details.reasoning_tokens).toBe(Math.ceil(thought.choices[0].message.reasoning.length / 4))
     })
     try assert(try ask("Hi"), (actual) => expect(actual.choices[0].message).not.toHaveProperty("reasoning"))
     try assert(try json(route,{model:"gpt-oss-120b",reasoning_format:"hidden",messages:[{role:"user",content:"Hi"}]}), (actual) => expect(actual.choices[0].message)
@@ -991,8 +991,8 @@ effect function voiceJourney(origin:string,call:Call) {
   try Effect.try(() => expect(started).toMatchObject({type:"turn.start",turn_id:expect.any(String)}))
   const {turn_id} = started
   try turns.send(new Uint8Array(3200))
-  try assert(try turns.take(2), (actual) => expect(actual).toMatchObject([{type:"turn.update",transcript:"Hello there",turn_id},
-    {type:"turn.end",transcript:"Hello there",turn_id,words:[{word:"Hello",start:0.1,end:0.15},{word:"there",start:0.15,end:0.2}],
+  try assert(try turns.take(3), (actual) => expect(actual).toMatchObject([{type:"turn.update",transcript:"Hello there",turn_id},
+    {type:"turn.eager_end",transcript:"Hello there",turn_id},{type:"turn.end",transcript:"Hello there",turn_id,words:[{word:"Hello",start:0.1,end:0.15},{word:"there",start:0.15,end:0.2}],
       languages:[{language:"en"}]}]))
   try turns.send(new Uint8Array(s16.bytes.subarray(0,3200)))
   const again = try turns.next()
@@ -1001,6 +1001,6 @@ effect function voiceJourney(origin:string,call:Call) {
     expect(again.turn_id).not.toBe(turn_id)
   })
   try turns.send({type:"close"})
-  try assert(try turns.take(2), (actual) => expect(actual).toMatchObject([{type:"turn.update",turn_id:again.turn_id},{type:"turn.end",turn_id:again.turn_id}]))
+  try assert(try turns.take(3), (actual) => expect(actual).toMatchObject([{type:"turn.update",turn_id:again.turn_id},{type:"turn.eager_end",turn_id:again.turn_id},{type:"turn.end",turn_id:again.turn_id}]))
   try turns.closed
 }

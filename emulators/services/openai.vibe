@@ -7,21 +7,23 @@ import {
   type RunningEmulator,
 } from "vibestack/emulate";
 import {
-  chatPrompt,
   embeddingVector,
   handleModelsList,
   handleScriptControl,
   openAiError,
-  requireBearerAuth,
+  refuseCredential,
   sendChatCompletion,
+  type ScriptedReply,
 } from "./shared.vibe";
 import { handleOpenAiMedia, serveOpenAiImageFile } from "./openai-media.vibe";
-import { Bytes } from "./media.host.ts";
+import { handleOpenAiResponses } from "./openai-responses.vibe";
+import { Bytes, sha256Hex } from "./media.host.ts";
 
 export interface OpenAiEmulatorState {
   requests: number;
-  scriptedReplies: string[];
+  scriptedReplies: ScriptedReply[];
   spoken: Record<string, string>;
+  responses: Record<string, Record<string, unknown>>;
 }
 
 export interface OpenAiEmulatorOptions extends EmulatorOptions {
@@ -46,39 +48,49 @@ function dimensionsProblem(model: string, native: number, dimensions: unknown): 
   return undefined;
 }
 
-function extractPrompt(body: Record<string, unknown> | undefined): string {
-  return asString(body?.input) ?? (chatPrompt(body?.messages) || "ok");
-}
+const BASE_PATH = /^\/(?:api\/coding\/paas\/v4|api\/paas\/v4|coding\/v1|api\/v1|openai\/v1|v1)(?=\/)/;
+
+const OLLAMA_MODELS = ["qwen3:8b", "qwen2.5:14b"];
 
 export async function createOpenAiEmulator(
   options: OpenAiEmulatorOptions = {},
 ): Promise<RunningEmulator<OpenAiEmulatorState>> {
   const defaultModel = options.defaultModel ?? "gpt-4.1-mini";
-  const ollamaModels = ["qwen3:8b", "qwen2.5:14b"];
-  const models = [...new Set([defaultModel, "gpt-4o-mini", ...ollamaModels])].map((id) => ({
+  const models = [...new Set([defaultModel, "gpt-4o-mini", ...OLLAMA_MODELS])].map((id) => ({
     id,
-    ownedBy: ollamaModels.includes(id) ? "ollama" : "openai",
+    ownedBy: OLLAMA_MODELS.includes(id) ? "ollama" : "openai",
   }));
 
   return createFixtureServer<OpenAiEmulatorState>({
     options: { maxBodyBytes: 26 * 1024 * 1024, ...options },
-    createInitial: () => ({ requests: 0, scriptedReplies: [], spoken: {} }),
+    createInitial: () => ({ requests: 0, scriptedReplies: [], spoken: {}, responses: {} }),
     onControl: handleScriptControl,
     onRequest: async (req, res, ctx) => {
       if (serveOpenAiImageFile(req, res)) return;
-      if (requireBearerAuth(req, res, options.requireAuth, { error: { message: "Unauthorized", type: "invalid_request_error" } })) {
-        return;
-      }
-      if (handleModelsList(req, res, models)) {
-        return;
-      }
       if (req.method === "GET" && req.pathname === "/api/tags") {
-        sendJson(res, 200, { models: ollamaModels.map((model) => ({ name: model, model })) });
+        sendJson(res, 200, { models: OLLAMA_MODELS.map((model) => ({ name: model, model, modified_at: "2025-01-01T00:00:00Z", size: 5200000000,
+          digest: sha256Hex(model), details: { format: "gguf", family: "qwen", parameter_size: model.split(":")[1]?.toUpperCase() ?? "", quantization_level: "Q4_K_M" } })) });
+        return;
+      }
+      if (refuseCredential(req, res, "openai", options.requireAuth ?? true, (missing) => openAiError(missing
+        ? "You didn't provide an API key. You need to provide your API key in an Authorization header using Bearer auth (i.e. Authorization: Bearer YOUR_KEY)."
+        : "Incorrect API key provided. Use a synthetic OpenAI test credential from the emulator manifest.", null, missing ? null : "invalid_api_key"))) {
+        return;
+      }
+      const path = req.pathname.replace(BASE_PATH, "");
+      if (handleModelsList({ ...req, pathname: path }, res, models)) {
         return;
       }
       const body = asRecord(req.body);
       const state = ctx.getState();
-      if (req.method === "POST" && (req.pathname === "/v1/chat/completions" || req.pathname === "/chat/completions")) {
+      if (req.method === "POST" && path === "/chat/completions") {
+        const route = body?.provider;
+        if (route !== undefined && !asRecord(route)) {
+          sendJson(res, 400, openAiError("Invalid type for 'provider': expected an object.", "provider", "invalid_type"));
+          return;
+        }
+        const preference = asRecord(route);
+        const routed = [preference?.only, preference?.order].flatMap((list) => (Array.isArray(list) ? list : [])).find((name): name is string => typeof name === "string");
         state.requests += 1;
         await sendChatCompletion(res, body, {
           id: `chatcmpl-openai-${String(state.requests)}`,
@@ -87,24 +99,12 @@ export async function createOpenAiEmulator(
           scriptedReplies: state.scriptedReplies,
           reply: (prompt) => `OpenAI emulated reply: ${prompt || "ok"}`,
           jsonModeNeedsMention: true,
+          ...(preference ? { extraFields: { provider: routed ?? "OpenAI" } } : {}),
         });
         return;
       }
-      if (req.method === "POST" && (req.pathname === "/v1/responses" || req.pathname === "/responses")) {
-        state.requests += 1;
-        const prompt = extractPrompt(body);
-        const reply = state.scriptedReplies.shift() ?? `OpenAI response: ${prompt}`;
-        sendJson(res, 200, {
-          id: `resp_emu_${String(state.requests)}`,
-          object: "response",
-          model: asString(body?.model) ?? defaultModel,
-          output_text: reply,
-          output: [{ type: "message", role: "assistant", content: [{ type: "output_text", text: reply }] }],
-          usage: { input_tokens: prompt.length, output_tokens: reply.length, total_tokens: prompt.length + reply.length },
-        });
-        return;
-      }
-      if (req.method === "POST" && (req.pathname === "/v1/embeddings" || req.pathname === "/embeddings")) {
+      if (await handleOpenAiResponses(req, path, res, state, defaultModel)) return;
+      if (req.method === "POST" && path === "/embeddings") {
         state.requests += 1;
         const model = asString(body?.model) ?? "text-embedding-3-small";
         const native = EMBEDDING_SIZES[model] ?? 1536;
@@ -128,7 +128,7 @@ export async function createOpenAiEmulator(
         });
         return;
       }
-      if (await handleOpenAiMedia(req, res, state)) return;
+      if (await handleOpenAiMedia({ ...req, pathname: path }, res, state)) return;
       sendJson(res, 404, { error: { message: `Unhandled OpenAI route: ${req.method} ${req.pathname}`, type: "not_found" } });
     },
   });

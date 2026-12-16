@@ -13,11 +13,11 @@ import {
 } from "vibestack/emulate";
 import { createFixtureServer } from "../data/fixture-server.vibe";
 import { isMarker } from "../data/markers.vibe";
-import { handleScriptControl, messageText, requestsTool, sampleSchema } from "./shared.vibe";
+import { handleScriptControl, messageText, requestsTool, sampleSchema, type ScriptedReply } from "./shared.vibe";
 
 export interface AnthropicEmulatorState {
   requests: number;
-  scriptedReplies: string[];
+  scriptedReplies: ScriptedReply[];
 }
 
 type Block = Record<string, unknown>;
@@ -230,7 +230,7 @@ export async function createAnthropicEmulator(options: EmulatorOptions = {}): Pr
       const model = String(body.model);
       if (!model.startsWith("claude-")) return fail(res, 404, "not_found_error", `model: ${model}`);
       if (counting) return sendJson(res, 200, { input_tokens: inputTokens(body) }, headers);
-      const message = anthropicMessage(body, `msg_${digest(`${ctx.namespace}:msg:${String(state.requests)}`)}`, state.scriptedReplies[0]);
+      const message = anthropicMessage(body, `msg_${digest(`${ctx.namespace}:msg:${String(state.requests)}`)}`, state.scriptedReplies[0]?.content);
       if (message.stop_reason !== "tool_use") state.scriptedReplies.shift();
       if (body.stream === true) return sendSseStream(res, streamFrames(message), { extraHeaders: headers });
       return sendJson(res, 200, message, headers);

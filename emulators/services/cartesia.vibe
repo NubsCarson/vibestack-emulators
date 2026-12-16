@@ -2,6 +2,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Duplex } from "node:stream";
 import { createFixtureServer } from "../data/fixture-server.vibe";
 import { isMarker } from "../data/markers.vibe";
+import { inspectAudio } from "./media.vibe";
 import {
   acceptWebSocket,
   asNumber,
@@ -9,7 +10,6 @@ import {
   asString,
   asStringArray,
   createVoiceTranscriptMap,
-  extractWavTranscriptTag,
   sendBytes,
   sendJson,
   sendSseStream,
@@ -243,17 +243,23 @@ function speak(text: string, speech: Speech, from: number, extra: Readonly<Recor
   return { events, end: words.at(-1)?.end ?? from };
 }
 
-function wavSeconds(audio: Buffer) {
-  if (audio.byteLength < 12 || audio.toString("ascii", 0, 4) !== "RIFF") return undefined;
-  let byteRate = 0;
-  for (let offset = 12; offset + 8 <= audio.byteLength;) {
-    const id = audio.toString("ascii", offset, offset + 4);
-    const size = audio.readUInt32LE(offset + 4);
-    if (id === "fmt " && offset + 16 <= audio.byteLength) byteRate = audio.readUInt32LE(offset + 16);
-    if (id === "data" && byteRate) return round(Math.min(size, audio.byteLength - offset - 8) / byteRate);
-    offset += 8 + size + (size % 2);
-  }
-  return undefined;
+const containerSeconds = (audio: Buffer) =>
+  /^(?:RIFF|OggS|fLaC|ID3)/.test(audio.toString("latin1", 0, 4)) ? inspectAudio(audio).seconds : undefined;
+
+const turnBounds: Readonly<Record<string, readonly [number, number]>> = {
+  start_threshold: [0.5, 0.9], eager_end_threshold: [0.3, 0.8], end_threshold: [0.05, 0.5], end_timeout_ms: [640, 11200],
+};
+const turnDefaults: Readonly<Record<string, number>> = { start_threshold: 0.8, eager_end_threshold: 0.6, end_threshold: 0.3, end_timeout_ms: 5600 };
+
+function turnProblem(current: Readonly<Record<string, number>>, changes: Readonly<Record<string, unknown>>): string | undefined {
+  const wrong = Object.entries(changes).find(([key, value]) => {
+    const range = turnBounds[key];
+    return !range || typeof value !== "number" || value < range[0] || value > range[1];
+  });
+  if (wrong) return `turn.${wrong[0]} is out of range`;
+  const next = { ...current, ...changes } as Readonly<Record<string, number>>;
+  const ordered = (next.start_threshold ?? 0) > (next.eager_end_threshold ?? 0) && (next.eager_end_threshold ?? 0) > (next.end_threshold ?? 0);
+  return ordered ? undefined : "turn thresholds must satisfy end_threshold < eager_end_threshold < start_threshold";
 }
 
 function parseJson(text: string): unknown {
@@ -274,7 +280,7 @@ export async function createCartesiaEmulator(
     "What is on my calendar tomorrow?",
     "Turn up the volume.",
   ]);
-  const recognize = (audio: Buffer) => extractWavTranscriptTag(audio) ?? transcripts.transcribe(audio);
+  const recognize = (audio: Buffer) => (audio.byteLength >= 4 ? inspectAudio(audio).transcript : undefined) ?? transcripts.transcribe(audio);
 
   return createFixtureServer<CartesiaEmulatorState>({
     options,
@@ -348,7 +354,7 @@ export async function createCartesiaEmulator(
         const text = recognize(audio) ?? state.scriptedTranscripts.shift() ?? "Hello there";
         const encoding = req.url.searchParams.get("encoding") ?? "";
         const rate = Number(req.url.searchParams.get("sample_rate"));
-        const duration = wavSeconds(audio) ?? (widths[encoding] && rate ? round(audio.byteLength / widths[encoding] / rate) : undefined);
+        const duration = containerSeconds(audio) ?? (widths[encoding] && rate ? round(audio.byteLength / widths[encoding] / rate) : undefined);
         const words = timeline(text, 0, duration);
         state.lastTranscript = text;
         sendJson(res, 200, {
@@ -429,6 +435,10 @@ export async function createCartesiaEmulator(
       if (!models.includes(model)) return refuse(socket, problem(400, "Invalid model", `model must be one of ${models.join(", ")}`, "model_not_found"));
       if (!widths[encoding]) return refuse(socket, invalid(`encoding must be one of ${Object.keys(widths).join(", ")}`));
       if (!Number.isInteger(rate) || rate < 8000 || rate > 48000) return refuse(socket, invalid("sample_rate must be between 8000 and 48000"));
+      const queried = Object.fromEntries(Object.keys(turnBounds).flatMap((key) => query.has(`turn_${key}`) ? [[key, Number(query.get(`turn_${key}`))]] : []));
+      const thresholds = turns ? turnProblem(turnDefaults, queried) : undefined;
+      if (thresholds) return refuse(socket, invalid(thresholds.replace(/^turn\./, "turn_")));
+      const settings: Record<string, number> = { ...turnDefaults, ...queried };
       state.wsSessions += 1;
       const language = query.get("language") ?? "en";
       const listener = { heard: [] as Buffer[], at: 0, start: 0, speaking: false, turn: "" };
@@ -456,6 +466,7 @@ export async function createCartesiaEmulator(
         }
         const turn = { transcript: text, turn_id: listener.turn };
         send(ws, { type: "turn.update", ...turn, ...(model === "ink-preview" ? { words } : {}) });
+        send(ws, { type: "turn.eager_end", ...turn, ...(model === "ink-preview" ? { words, languages: [{ language, confidence: 1 }] } : {}) });
         send(ws, { type: "turn.end", ...turn, words, languages: [{ language, confidence: 1 }] });
       };
       const ws = acceptWebSocket(req, socket, {
@@ -466,7 +477,7 @@ export async function createCartesiaEmulator(
           if (known !== undefined || silent) finish(ws);
           if (!silent && !listener.speaking) begin(ws);
           if (!silent) listener.heard.push(data);
-          listener.at += wavSeconds(data) ?? data.byteLength / (widths[encoding] ?? 2) / rate;
+          listener.at += containerSeconds(data) ?? data.byteLength / (widths[encoding] ?? 2) / rate;
           if (known !== undefined) finish(ws, known);
         },
         onText: (data, ws) => {
@@ -474,15 +485,10 @@ export async function createCartesiaEmulator(
           const command = asString(message?.type) ?? data.trim();
           if (command === "config") {
             const turn = asRecord(message?.turn) ?? {};
-            const bounds: Readonly<Record<string, readonly [number, number]>> = {
-              start_threshold: [0.5, 0.9], eager_end_threshold: [0.3, 0.8], end_threshold: [0.05, 0.5], end_timeout_ms: [640, 11200],
-            };
-            const wrong = Object.entries(turn).find(([key, value]) => {
-              const range = bounds[key];
-              return !range || typeof value !== "number" || value < range[0] || value > range[1];
-            });
+            const wrong = turnProblem(settings, turn);
             const lists = ["keyterms", "language_hints"].some((key) => message?.[key] !== undefined && !asStringArray(message[key]));
-            if (wrong || lists) errorEvent(ws, invalid(wrong ? `turn.${wrong[0]} is out of range` : "keyterms and language_hints must be string arrays"), { request_id: requestId });
+            if (wrong || lists) errorEvent(ws, invalid(wrong ?? "keyterms and language_hints must be string arrays"), { request_id: requestId });
+            else Object.assign(settings, turn);
             return;
           }
           if (command === "finalize" && !turns) {
