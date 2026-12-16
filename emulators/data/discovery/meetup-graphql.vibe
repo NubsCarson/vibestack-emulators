@@ -1,0 +1,315 @@
+import { type Location, type Selection, type Value, type Variable, parse } from "../../platform/graphql-language.vibe"
+
+const payloadFields = { errors: "[PayloadError!]", event: "Event" }
+const outputs: Record<string, Record<string, string>> = {
+  CreateEventPayload: payloadFields,
+  EditEventPayload: payloadFields,
+  DeleteEventPayload: { errors: "[PayloadError!]", success: "Boolean" },
+  PayloadError: { code: "String!", field: "String", message: "String!" },
+  Event: { attendanceForecast: "AttendanceForecast", comments: "EventCommentConnection!", createdTime: "DateTime", dateTime: "DateTime",
+    description: "String!", displayPhoto: "PhotoInfo", duration: "Duration", endTime: "DateTime", eventHosts: "[EventHost]", eventType: "EventType!",
+    eventUrl: "String!", featuredEventPhoto: "PhotoInfo", feeSettings: "EventFeeSettings", group: "Group", guestLimit: "Int", guestsAllowed: "Boolean!",
+    hostRsvps: "HostRsvpConnection!", howToFindUs: "String", id: "ID!", isAttending: "Boolean!", isSaved: "Boolean!", maxTickets: "Int",
+    networkEvent: "NetworkEvent", numberOfAllowedGuests: "Int!", photoAlbum: "EventPhotoAlbum", rsvp: "Rsvp", rsvpQuestions: "[RsvpQuestion!]!",
+    rsvpSearch: "RsvpSearchConnection!", rsvpSettings: "RsvpOpenSettings!", rsvpState: "RsvpState!", rsvpSurveySettings: "RsvpSurveySettings",
+    rsvps: "RsvpConnection!", savedBy: "EventSavedByMemberConnection!", series: "Series", speakerDetails: "SpeakerDetails", status: "EventStatus!",
+    title: "String!", token: "ID!", topics: "TopicsConnection!", venue: "Venue", venues: "[Venue!]", waitlistMode: "WaitlistMode!", zoomMeetingId: "ID" },
+}
+const mutations: Record<string, readonly [Record<string, string>, string]> = {
+  addGroupToNetwork: [{ input: "AddGroupToNetworkInput!" }, "AddGroupToNetworkPayload!"],
+  announceEvent: [{ input: "AnnounceEventInput!" }, "AnnounceEventPayload!"],
+  closeEventRsvps: [{ input: "CloseEventRsvpsInput!" }, "CloseEventRsvpsPayload!"],
+  createEvent: [{ input: "CreateEventInput!" }, "CreateEventPayload!"],
+  createGroupDraft: [{ input: "CreateGroupDraftInput!" }, "CreateGroupDraftPayload!"],
+  createGroupEventPhoto: [{ input: "GroupEventPhotoCreateInput!" }, "PhotoUploadWithUrlPayload!"],
+  createVenue: [{ input: "CreateVenueInput!" }, "CreateVenuePayload!"],
+  deleteEvent: [{ input: "DeleteEventInput!" }, "DeleteEventPayload!"],
+  deleteGroupDraft: [{ input: "DeleteGroupDraftInput!" }, "Boolean!"],
+  editEvent: [{ input: "EditEventInput!" }, "EditEventPayload!"],
+  openEventRsvps: [{ input: "OpenEventRsvpsInput!" }, "OpenEventRsvpsPayload!"],
+  publishEventDraft: [{ input: "PublishEventDraftInput!" }, "PublishEventDraftPayload!"],
+  publishGroupDraft: [{ input: "PublishGroupDraftInput!" }, "PublishGroupDraftPayload!"],
+  updateGroup: [{ chapterId: "ID!", input: "GroupMutation!" }, "Group"],
+  updateGroupDraft: [{ input: "UpdateGroupDraftInput!" }, "UpdateGroupDraftPayload!"],
+  updateGroupMembershipRole: [{ input: "UpdateGroupMembershipRoleInput!" }, "UpdateGroupMembershipRolePayload!"],
+}
+const eventInput = { attributes: "[ID!]", covidPrecautions: "CovidPrecautionsInput", enableCheckIn: "Boolean", enableEventChat: "Boolean",
+  enableEventComments: "Boolean", eventChatWelcomeMessage: "String", eventHosts: "[Int!]", externalChat: "ExternalChatInput", featuredPhotoId: "Int",
+  fundraising: "EventFundraisingInput", howToFindUs: "String", komootUrl: "String", location: "PointLocation", proNetworkEvents: "ProNetworkEventsInput",
+  publishStatus: "PublishStatus", question: "String", rsvpSettings: "RsvpSettings", speakerDetails: "SpeakerDetailsInput", topics: "[ID!]",
+  venueId: "String", venueIds: "[String!]", venueOptions: "[VenueOptionInput!]", venueVisibility: "EventVenueVisibility", zoomMeetingId: "ID" }
+const sorted = (fields: Record<string, string>) => Object.fromEntries(Object.entries(fields).sort(([a], [b]) => a < b ? -1 : 1))
+const inputs: Record<string, Record<string, string>> = {
+  DeleteEventInput: { eventId: "ID!", removeFromCalendar: "Boolean", updateSeries: "Boolean" },
+  EditEventInput: sorted({ ...eventInput, applyToSeries: "Boolean", deleteZoomMeeting: "Boolean", description: "String", duration: "String", eventId: "ID!",
+    feeOption: "EventFeeOptionEdit", recurring: "RecurringEventsEdit", rsvpSurvey: "RsvpSurveyEdit", startDateTime: "String", title: "String" }),
+  CreateEventInput: sorted({ ...eventInput, description: "String!", duration: "String", feeOption: "EventFeeOption", groupUrlname: "String!",
+    isCopy: "Boolean", recurring: "RecurringEvents", rsvpSurvey: "RsvpSurvey", selfRsvp: "Boolean", startDateTime: "String!", templateId: "ID", title: "String!" }),
+}
+const executable = ["createEvent", "editEvent", "deleteEvent"]
+const publishStatuses = ["DRAFT", "PUBLISHED"]
+const literalKinds: Record<string, readonly string[]> = { Boolean: ["BooleanValue"], String: ["StringValue"], ID: ["IntValue", "StringValue"],
+  Int: ["IntValue"], PublishStatus: ["EnumValue"] }
+const named = (type: string) => type.replace(/[[\]!]/g, "")
+const known = new Set(["Boolean", "String", "ID", "Int", "Float", "DateTime", "Duration", "PublishStatus", ...Object.keys(inputs),
+  ...[...Object.values(mutations).flatMap(([args]) => Object.values(args)), ...Object.values(inputs).flatMap(Object.values)].map(named)])
+
+interface Problem { readonly message: string; readonly locations?: readonly Location[]; readonly extensions: { readonly classification: string } }
+export type MeetupDocument =
+  | { readonly kind: "errors"; readonly errors: readonly Problem[] }
+  | { readonly kind: "unsupported" }
+  | { readonly kind: "run"; readonly fields: ReadonlyArray<{ readonly key: string; readonly name: string; readonly input: Record<string, unknown> }> }
+
+const problem = (message: string, locations?: readonly (Location | undefined)[], classification = "ValidationError"): Problem =>
+  locations ? { message, locations: locations.map(at => at ?? { line: 1, column: 1 }), extensions: { classification } } : { message, extensions: { classification } }
+const rule = (name: string, path: readonly string[] | undefined, message: string, at: Location | undefined, prefix = "Validation error") =>
+  problem(prefix + " (" + name + (path ? "@[" + path.join("/") + "]" : "") + ") : " + message, [at])
+
+function bigDecimal(text: string) {
+  const [, sign = "", whole = "", fraction = "", exponent = "0"] = /^(-?)(\d+)(?:\.(\d+))?(?:[eE]([+-]?\d+))?$/.exec(text) ?? []
+  const digits = (whole + fraction).replace(/^0+(?=\d)/, "")
+  const scale = fraction.length - Number(exponent)
+  const adjusted = digits.length - 1 - scale
+  if (scale >= 0 && adjusted >= -6) {
+    const padded = digits.padStart(scale + 1, "0")
+    return sign + (scale ? padded.slice(0, -scale) + "." + padded.slice(-scale) : padded)
+  }
+  return sign + digits[0] + (digits.length > 1 ? "." + digits.slice(1) : "") + "E" + (adjusted > 0 ? "+" : "") + adjusted
+}
+
+function printValue(value: Value): string {
+  if (value.kind === "variable") return "VariableReference{name='" + value.name + "'}"
+  if (value.kind === "list") return "ArrayValue{values=[" + value.values.map(printValue).join(", ") + "]}"
+  if (value.kind === "object") return "ObjectValue{objectFields=[" + value.fields.map(([name, field]) => "ObjectField{name='" + name + "', value=" + printValue(field) + "}").join(", ") + "]}"
+  if (value.syntax === "StringValue") return "StringValue{value='" + String(value.value) + "'}"
+  if (value.syntax === "EnumValue") return "EnumValue{name='" + String(value.value) + "'}"
+  if (value.syntax === "NullValue") return "NullValue{}"
+  if (value.syntax === "FloatValue") return "FloatValue{value=" + bigDecimal(value.text ?? "0") + "}"
+  return (value.syntax ?? "IntValue") + "{value=" + (value.text ?? String(value.value)) + "}"
+}
+const astKind = (value: Value) => value.kind === "literal" ? value.syntax ?? "IntValue" : value.kind === "list" ? "ArrayValue" : value.kind === "object" ? "ObjectValue" : "VariableReference"
+
+function literalError(value: Value, type: string, path: string): string | undefined {
+  const inner = type.endsWith("!") ? type.slice(0, -1) : type
+  if (value.kind === "variable") return undefined
+  if (value.kind === "literal" && value.syntax === "NullValue") return type.endsWith("!") ? "argument '" + path + "' with value 'NullValue{}' must not be null" : undefined
+  const shown = "argument '" + path + "' with value '" + printValue(value) + "'"
+  const fields = inputs[inner]
+  if (fields) {
+    if (value.kind !== "object") return shown + " must be an object type"
+    const given = new Set(value.fields.map(([name]) => name))
+    const missing = Object.entries(fields).filter(([name, field]) => field.endsWith("!") && !given.has(name)).map(([name]) => name)
+    if (missing.length) return shown + " is missing required fields '[" + missing.join(", ") + "]'"
+    for (const [name, field] of value.fields) {
+      const fieldType = fields[name]
+      if (fieldType === undefined) return shown + " contains a field not in '" + inner + "': '" + name + "'"
+      const nested = literalError(field, fieldType, path + "." + name)
+      if (nested) return nested
+    }
+    return undefined
+  }
+  const expected = literalKinds[inner]
+  if (!expected) return undefined
+  if (!expected.includes(astKind(value))) return shown + " is not a valid '" + inner + "' - Expected an AST type of " +
+    expected.map(kind => "'" + kind + "'").join(" or ") + " but it was a '" + astKind(value) + "'"
+  if (inner === "PublishStatus" && value.kind === "literal" && !publishStatuses.includes(String(value.value)))
+    return shown + " is not a valid 'PublishStatus' - Literal value not in allowable values for enum 'PublishStatus' - '" + printValue(value) + "'"
+  return undefined
+}
+
+const compatible = (declared: Variable, expected: string) => {
+  const inner = declared.type?.endsWith("!") ? declared.type.slice(0, -1) : declared.type
+  const wanted = expected.endsWith("!") ? expected.slice(0, -1) : expected
+  return inner === wanted && (!expected.endsWith("!") || declared.type?.endsWith("!") === true ||
+    (declared.fallback !== undefined && !(declared.fallback.kind === "literal" && declared.fallback.syntax === "NullValue")))
+}
+
+class Validation {
+  readonly errors: Problem[] = []
+  readonly used = new Set<string>()
+  unsupported = false
+  readonly declared: ReadonlyMap<string, Variable>
+  constructor(declared: ReadonlyMap<string, Variable>) {
+    this.declared = declared
+  }
+
+  variables(value: Value, expected: string | undefined, path: readonly string[]) {
+    if (value.kind === "variable") {
+      const declared = this.declared.get(value.name)
+      this.used.add(value.name)
+      if (!declared) this.errors.push(rule("UndefinedVariable", path, "Undefined variable '" + value.name + "'", value.at))
+      else if (expected && !compatible(declared, expected))
+        this.errors.push(rule("VariableTypeMismatch", path, "Variable '" + value.name + "' of type '" + (declared.type ?? "") + "' used in position expecting type '" + expected + "'", value.at))
+      return
+    }
+    if (value.kind === "list") for (const item of value.values) this.variables(item, expected?.startsWith("[") ? expected.replace(/^\[(.*)\]!?$/, "$1") : undefined, path)
+    if (value.kind !== "object") return
+    const seen = new Set<string>()
+    for (const [name] of value.fields) {
+      if (seen.has(name)) this.errors.push(rule("UniqueObjectFieldName", path, "There can be only one field named '" + name + "'", value.at, "Validation Error"))
+      seen.add(name)
+    }
+    const fields = expected ? inputs[named(expected)] : undefined
+    for (const [name, field] of value.fields) this.variables(field, fields?.[name], path)
+  }
+
+  selections(selections: readonly Selection[], type: string | undefined, path: readonly string[]) {
+    for (const selection of selections) {
+      if (selection.kind !== "field" || selection.directives.length) {
+        this.unsupported = true
+        continue
+      }
+      const fields = type ? outputs[type] : undefined
+      const fieldPath = [...path, selection.name]
+      const fieldType = fields?.[selection.name]
+      if (fields && selection.name !== "__typename" && fieldType === undefined) {
+        this.errors.push(rule("FieldUndefined", fieldPath, "Field '" + selection.name + "' in type '" + type + "' is undefined", selection.at))
+        continue
+      }
+      if (fieldType) this.leaves(selection, fieldType, fieldPath)
+      for (const [, value] of selection.args) this.variables(value, undefined, fieldPath)
+      if (selection.selections) this.selections(selection.selections, fieldType && outputs[named(fieldType)] ? named(fieldType) : undefined, fieldPath)
+    }
+  }
+
+  leaves(field: Extract<Selection, { kind: "field" }>, type: string, path: readonly string[]) {
+    const leaf = !outputs[named(type)] && known.has(named(type)) || ["EventType", "EventStatus", "RsvpState", "WaitlistMode"].includes(named(type))
+    if (leaf && field.selections) this.errors.push(rule("SubselectionNotAllowed", path, "Subselection not allowed on leaf type '" + type + "' of field '" + field.name + "'", field.at))
+    if (!leaf && !field.selections) this.errors.push(rule("SubselectionRequired", path, "Subselection required for type '" + type + "' of field '" + field.name + "'", field.at))
+  }
+
+  root(field: Extract<Selection, { kind: "field" }>) {
+    const path = [field.name]
+    const [args, type] = mutations[field.name]!
+    const input = field.args.find(([name]) => name === "input")?.[1]
+    if (!input) this.errors.push(rule("MissingFieldArgument", path, "Missing field argument 'input'", field.at))
+    else if (input.kind === "literal" && input.syntax === "NullValue") this.errors.push(rule("NullValueForNonNullArgument", path, "Null value for non-null field argument 'input'", field.at))
+    this.leaves(field, type, path)
+    for (const [index, [name, value]] of field.args.entries()) {
+      const expected = args[name]
+      const wrong = expected === undefined ? undefined : literalError(value, expected, name)
+      if (wrong) this.errors.push(rule("WrongType", path, wrong, field.argsAt?.[index]))
+      if (expected === undefined) this.errors.push(rule("UnknownArgument", path, "Unknown field argument '" + name + "'", field.argsAt?.[index]))
+      this.variables(value, expected, path)
+    }
+    if (field.selections) this.selections(field.selections, named(type), path)
+  }
+}
+
+const javaType = (value: unknown) => typeof value === "string" ? "String" : typeof value === "boolean" ? "Boolean"
+  : typeof value === "number" ? (Number.isInteger(value) ? "Integer" : "Double") : Array.isArray(value) ? "ArrayList" : "LinkedHashMap"
+type Coerced = { readonly value: unknown } | { readonly error: string; readonly bare?: boolean }
+
+function coerce(value: unknown, type: string): Coerced {
+  const inner = type.endsWith("!") ? type.slice(0, -1) : type
+  const fields = inputs[inner]
+  if (fields) {
+    if (!value || typeof value !== "object" || Array.isArray(value))
+      return { error: "Expected type 'Map' but was '" + javaType(value) + "'. Variables for input objects must be an instance of type 'Map'." }
+    const given = value as Record<string, unknown>
+    const stray = Object.keys(given).find(name => !Object.hasOwn(fields, name))
+    if (stray !== undefined) return { error: "The variables input contains a field name '" + stray + "' that is not defined for input object type '" + inner + "' ", bare: true }
+    const out: Record<string, unknown> = {}
+    for (const [name, fieldType] of Object.entries(fields)) {
+      const field = given[name]
+      if (field === undefined || field === null) {
+        if (fieldType.endsWith("!")) return { error: "Field '" + name + "' has coerced Null value for NonNull type '" + fieldType + "'" }
+        if (field === null) out[name] = null
+        continue
+      }
+      const nested = coerce(field, fieldType)
+      if ("error" in nested) return nested
+      out[name] = nested.value
+    }
+    return { value: out }
+  }
+  if (inner === "Boolean") {
+    const text = typeof value === "string" ? value.toLowerCase() : ""
+    return typeof value === "boolean" ? { value } : text === "true" || text === "false" ? { value: text === "true" }
+      : typeof value === "number" ? { value: value !== 0 } : { error: "Expected a Boolean input, but it was a '" + javaType(value) + "'" }
+  }
+  if (inner === "ID" || inner === "String") return { value: typeof value === "number" || typeof value === "boolean" ? String(value) : value }
+  if (inner === "PublishStatus") return typeof value === "string" && publishStatuses.includes(value) ? { value }
+    : { error: "Invalid input for enum 'PublishStatus'. No value found for name '" + String(value) + "'" }
+  return { value }
+}
+
+function resolve(value: Value, type: string | undefined, variables: ReadonlyMap<string, unknown>): unknown {
+  if (value.kind === "variable") return variables.get(value.name)
+  if (value.kind === "list") return value.values.map(item => resolve(item, undefined, variables))
+  if (value.kind === "object") {
+    const fields = type ? inputs[named(type)] : undefined
+    return Object.fromEntries(value.fields.map(([name, field]) => [name, resolve(field, fields?.[name], variables)] as const).filter(([, field]) => field !== undefined))
+  }
+  return value.syntax === "IntValue" && type && named(type) === "ID" ? value.text : value.value
+}
+
+function syntaxError(query: string, message: string) {
+  const parts = /^Parse error on "([\s\S]*?)"(?: \(expected [^)]*\))?(?: at \[(\d+), (\d+)\])?$/.exec(message)
+  const lines = query.split("\n")
+  const at = parts?.[2] ? { line: Number(parts[2]), column: Number(parts[3]) } : { line: lines.length, column: lines[lines.length - 1]!.length + 1 }
+  const token = parts?.[2] ? parts[1] ?? "" : "<EOF>"
+  return problem("Invalid syntax with offending token '" + token + "' at line " + at.line + " column " + at.column, [at], "InvalidSyntax")
+}
+
+export const meetupMutationDocument = /^(?:[\s,\uFEFF]|#[^\n\r]*(?![^\n\r]))*mutation\b/
+
+export effect function meetupDocument(query: string, given: Record<string, unknown>): MeetupDocument!! {
+  const parsed = parse(query) catch (cause) => ({ failure: cause.message })
+  if ("failure" in parsed) return { kind: "errors", errors: [syntaxError(query, parsed.failure)] }
+  const operation = parsed.operations[0]
+  if (parsed.operations.length !== 1 || parsed.fragments.size || !operation || operation.type !== "mutation") return { kind: "unsupported" }
+  const declared = new Map(operation.variables.map(variable => [variable.name, variable] as const))
+  const check = new Validation(declared)
+  for (const variable of operation.variables)
+    if (variable.type !== undefined && !known.has(named(variable.type))) check.errors.push(rule("UnknownType", undefined, "Unknown type '" + named(variable.type) + "'", variable.typeAt))
+  const roots = new Map<string, Extract<Selection, { kind: "field" }>>()
+  for (const selection of operation.selections) {
+    if (selection.kind !== "field" || selection.directives.length) {
+      check.unsupported = true
+      continue
+    }
+    const key = selection.alias ?? selection.name
+    const earlier = roots.get(key)
+    if (earlier && earlier.name !== selection.name)
+      check.errors.push(problem("Validation error (FieldsConflict) : '" + key + "' : '" + earlier.name + "' and '" + selection.name + "' are different fields", [earlier.at, selection.at]))
+    else if (earlier && earlier.args.map(([name, value]) => name + printValue(value)).join() !== selection.args.map(([name, value]) => name + printValue(value)).join())
+      check.errors.push(problem("Validation error (FieldsConflict) : '" + key + "' : fields have different arguments", [earlier.at, selection.at]))
+    roots.set(key, earlier ?? selection)
+    if (selection.name === "__typename") continue
+    if (!Object.hasOwn(mutations, selection.name)) {
+      check.errors.push(rule("FieldUndefined", [selection.name], "Field '" + selection.name + "' in type 'Mutation' is undefined", selection.at))
+      continue
+    }
+    if (!executable.includes(selection.name)) {
+      check.unsupported = true
+      for (const [, value] of selection.args) check.variables(value, undefined, [selection.name])
+      continue
+    }
+    check.root(selection)
+  }
+  for (const variable of operation.variables)
+    if (!check.used.has(variable.name)) check.errors.push(rule("UnusedVariable", undefined, "Unused variable '" + variable.name + "'", variable.at))
+  if (check.errors.length) return { kind: "errors", errors: check.errors }
+  if (check.unsupported) return { kind: "unsupported" }
+  const values = new Map<string, unknown>()
+  for (const variable of operation.variables) {
+    const type = variable.type ?? ""
+    const value = Object.hasOwn(given, variable.name) ? given[variable.name] : variable.fallback ? resolve(variable.fallback, type, values) : undefined
+    const invalid = (error: string) => problem("Variable '" + variable.name + "' has an invalid value: " + error, [variable.at])
+    if (value === undefined || value === null) {
+      if (type.endsWith("!")) return { kind: "errors", errors: [invalid("Variable '" + variable.name + "' has coerced Null value for NonNull type '" + type + "'")] }
+      if (value === null) values.set(variable.name, null)
+      continue
+    }
+    const coerced = coerce(value, type)
+    if ("error" in coerced) return { kind: "errors", errors: [coerced.bare ? problem(coerced.error) : invalid(coerced.error)] }
+    values.set(variable.name, coerced.value)
+  }
+  const fields = [...roots].map(([key, field]) => {
+    const input = field.args.find(([name]) => name === "input")?.[1]
+    const resolved = input ? resolve(input, mutations[field.name]?.[0].input, values) : undefined
+    return { key, name: field.name, input: resolved && typeof resolved === "object" && !Array.isArray(resolved) ? resolved as Record<string, unknown> : {} }
+  })
+  return { kind: "run", fields }
+}

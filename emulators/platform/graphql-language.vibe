@@ -3,20 +3,22 @@ import { Syntax, stringLiteral } from "./graphql-language.host.ts";
 export { Syntax };
 
 export type Value =
-  | { readonly kind: "variable"; readonly name: string }
-  | { readonly kind: "literal"; readonly value: unknown }
-  | { readonly kind: "list"; readonly values: ReadonlyArray<Value> }
-  | { readonly kind: "object"; readonly fields: ReadonlyArray<readonly [string, Value]> };
+  | { readonly kind: "variable"; readonly name: string; readonly at?: Location }
+  | { readonly kind: "literal"; readonly value: unknown; readonly syntax?: LiteralSyntax; readonly text?: string; readonly at?: Location }
+  | { readonly kind: "list"; readonly values: ReadonlyArray<Value>; readonly at?: Location }
+  | { readonly kind: "object"; readonly fields: ReadonlyArray<readonly [string, Value]>; readonly at?: Location };
+export type LiteralSyntax = "IntValue" | "FloatValue" | "StringValue" | "BooleanValue" | "NullValue" | "EnumValue";
 
 export interface Directive { readonly name: string; readonly args: ReadonlyArray<readonly [string, Value]> }
 export interface Location { readonly line: number; readonly column: number }
 
 export type Selection =
-  | { readonly kind: "field"; readonly alias: string | undefined; readonly name: string; readonly args: ReadonlyArray<readonly [string, Value]>; readonly directives: ReadonlyArray<Directive>; readonly selections: ReadonlyArray<Selection> | undefined; readonly at: Location }
+  | { readonly kind: "field"; readonly alias: string | undefined; readonly name: string; readonly args: ReadonlyArray<readonly [string, Value]>; readonly argsAt?: ReadonlyArray<Location>; readonly directives: ReadonlyArray<Directive>; readonly selections: ReadonlyArray<Selection> | undefined; readonly at: Location }
   | { readonly kind: "inline"; readonly on: string | undefined; readonly directives: ReadonlyArray<Directive>; readonly selections: ReadonlyArray<Selection>; readonly at: Location }
   | { readonly kind: "spread"; readonly name: string; readonly directives: ReadonlyArray<Directive>; readonly at: Location };
 
-export interface Operation { readonly name: string | undefined; readonly type: string; readonly variables: ReadonlyArray<{ readonly name: string; readonly fallback: Value | undefined }>; readonly selections: ReadonlyArray<Selection> }
+export interface Variable { readonly name: string; readonly fallback: Value | undefined; readonly type?: string; readonly at?: Location; readonly typeAt?: Location }
+export interface Operation { readonly name: string | undefined; readonly type: string; readonly variables: ReadonlyArray<Variable>; readonly selections: ReadonlyArray<Selection> }
 interface Fragment { readonly on: string; readonly selections: ReadonlyArray<Selection> }
 export interface Document { readonly operations: ReadonlyArray<Operation>; readonly fragments: ReadonlyMap<string, Fragment> }
 
@@ -90,21 +92,22 @@ class Parser {
   effect #operation(): Operation!Syntax {
     const type = try this.#name();
     const name = this.#peek()?.kind === "name" ? try this.#name() : undefined;
-    const variables: Array<{ name: string; fallback: Value | undefined }> = [];
+    const variables: Variable[] = [];
     if (this.#is("(")) {
       try this.#take("(");
       while (!this.#is(")")) {
-        try this.#take("$");
+        const at = (try this.#take("$")).at;
         const variable = try this.#name();
         try this.#take(":");
-        try this.#type();
+        const typeAt = this.#peek()?.at;
+        const type = try this.#type();
         let fallback: Value | undefined;
         if (this.#is("=")) {
           try this.#take("=");
           fallback = try this.#value();
         }
         try this.#directives();
-        variables.push({ name: variable, fallback });
+        variables.push({ name: variable, fallback, type, at, typeAt });
       }
       try this.#take(")");
     }
@@ -112,23 +115,27 @@ class Parser {
     return { name, type, variables, selections: try this.#selections() };
   }
 
-  effect #type(): void!Syntax {
+  effect #type(): string!Syntax {
+    let type: string;
     if (this.#is("[")) {
       try this.#take("[");
-      try this.#type();
+      type = "[" + (try this.#type()) + "]";
       try this.#take("]");
-    } else try this.#name();
-    if (this.#is("!")) try this.#take("!");
+    } else type = try this.#name();
+    if (!this.#is("!")) return type;
+    try this.#take("!");
+    return type + "!";
   }
 
   effect #value(): Value!Syntax {
     const token = try this.#take();
-    if (token.text === "$") return { kind: "variable", name: try this.#name() };
+    const at = token.at;
+    if (token.text === "$") return { kind: "variable", name: try this.#name(), at };
     if (token.text === "[") {
       const values: Value[] = [];
       while (!this.#is("]")) values.push(try this.#value());
       try this.#take("]");
-      return { kind: "list", values };
+      return { kind: "list", values, at };
     }
     if (token.text === "{") {
       const fields: Array<readonly [string, Value]> = [];
@@ -138,18 +145,21 @@ class Parser {
         fields.push([name, try this.#value()]);
       }
       try this.#take("}");
-      return { kind: "object", fields };
+      return { kind: "object", fields, at };
     }
-    if (token.kind === "name") return { kind: "literal", value: token.text === "true" ? true : token.text === "false" ? false : token.text === "null" ? null : token.text };
+    if (token.kind === "name") return token.text === "true" || token.text === "false" ? { kind: "literal", value: token.text === "true", syntax: "BooleanValue", text: token.text, at }
+      : token.text === "null" ? { kind: "literal", value: null, syntax: "NullValue", text: token.text, at } : { kind: "literal", value: token.text, syntax: "EnumValue", text: token.text, at };
     if (token.kind === "punct") throw new Syntax(`Parse error on "${token.text}" at [${token.at.line}, ${token.at.column}]`);
-    return { kind: "literal", value: token.value };
+    return { kind: "literal", value: token.value, at, text: token.text,
+      syntax: token.kind === "string" ? "StringValue" : /[.eE]/.test(token.text) ? "FloatValue" : "IntValue" };
   }
 
-  effect #arguments(): Array<readonly [string, Value]>!Syntax {
+  effect #arguments(at: Location[] = []): Array<readonly [string, Value]>!Syntax {
     const args: Array<readonly [string, Value]> = [];
     if (!this.#is("(")) return args;
     try this.#take("(");
     while (!this.#is(")")) {
+      at.push(this.#peek()?.at ?? { line: 0, column: 0 });
       const name = try this.#name();
       try this.#take(":");
       args.push([name, try this.#value()]);
@@ -189,9 +199,10 @@ class Parser {
         alias = first;
         name = try this.#name();
       }
-      const args = try this.#arguments();
+      const argsAt: Location[] = [];
+      const args = try this.#arguments(argsAt);
       const directives = try this.#directives();
-      selections.push({ kind: "field", alias, name, args, directives, selections: this.#is("{") ? try this.#selections() : undefined, at });
+      selections.push({ kind: "field", alias, name, args, argsAt, directives, selections: this.#is("{") ? try this.#selections() : undefined, at });
     }
     try this.#take("}");
     return selections;

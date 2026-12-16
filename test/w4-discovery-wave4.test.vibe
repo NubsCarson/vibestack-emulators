@@ -340,7 +340,7 @@ it.live("Luma serves single guests and signs guest and event webhooks to a regis
   const first = try verify(hook.hits[0]!)
   try Effect.try(() => {
     expect(first).toMatchObject({ type: "guest.registered", data: { user_email: "sam.rivera@example.com", user_first_name: "Sam", approval_status: "pending_approval",
-      registration_answers: [{ label: "Company", answer: "Example Labs" }], event: { platform: "luma", id: "luma-sf-1" } } })
+      registration_answers: [{ label: "Company", question_id: "Company", question_type: "text", value: "Example Labs" }], event: { platform: "luma", id: "luma-sf-1" } } })
   })
   const id = String(registered.body.guest.id)
   const byEmail = try luma("/v1/events/guests/get?event_id=luma-sf-1&id=sam.rivera@example.com")
