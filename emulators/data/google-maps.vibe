@@ -1,7 +1,7 @@
 import type { IncomingHttpHeaders } from "node:http";
 import { createPngFixture } from "vibestack/emulate";
 import { etagOf, sha256 } from "./google-maps.host.ts";
-import { kindsInText, metersBetween, nearbyVenues, openingHours, placeFilter, textVenues, venueById, venueKinds, type LatLng, type OpeningPeriod } from "./venues.vibe";
+import { kindLabel, kindsInText, metersBetween, nearbyVenues, openingHours, placeFilter, placePhotos, placeStory, textRestriction, textVenues, venueById, venueCity, venueKinds, zoneAt, type LatLng, type OpeningPeriod } from "./venues.vibe";
 
 export { metersBetween, openingHours, type LatLng, type OpeningPeriod };
 
@@ -70,7 +70,8 @@ const googlePlace = (place: SeededPlace): Record<string, unknown> => ({
   id: place.id, displayName: { text: place.name, languageCode: "en" }, formattedAddress: place.address, location: place.at, businessStatus: "OPERATIONAL",
   ...(place.website === undefined ? {} : { websiteUri: place.website }),
   ...(place.phone === undefined ? {} : { internationalPhoneNumber: place.phone }),
-  ...(place.hours === undefined ? {} : { ...openingHours(place.hours, Math.round(place.at.longitude / 15) * 60), utcOffsetMinutes: Math.round(place.at.longitude / 15) * 60 }),
+  ...(place.hours === undefined ? {} : openingHours(place.hours, zoneAt(place.at))),
+  ...(place.kinds.length === 0 ? {} : placeStory(place.id, place.name, kindLabel(place.kinds), venueCity(place.at)?.[0], 4.4)),
 });
 
 export function fieldMask(headers: Readonly<Record<string, string | string[] | undefined>>, url: URL, prefix = ""): string[][] | undefined {
@@ -144,13 +145,15 @@ const geocodeDenied = (problem: "missing" | "invalid") => json(200, { error_mess
   : "The provided API key is invalid. ", results: [], status: "REQUEST_DENIED" });
 
 function searched(seed: MapsSeed, asked: Record<string, unknown>, mask: string[][] | undefined): MapsAnswer {
+  const restricted = textRestriction(asked);
+  if ("error" in restricted) return invalid(restricted.error);
   const query = typeof asked.textQuery === "string" ? asked.textQuery : "";
   const center = latLngOf(record(record(asked.locationBias).circle).center);
   const found = [...seed.places.filter((place) => matches(query, place)).map((place) => ({ at: place.at, json: googlePlace(place) })),
     ...textVenues(asked, query).toSorted((a, b) => b.userRatingCount - a.userRatingCount).map((place) => ({ at: place.location, json: place.json() }))];
   const ranked = asked.rankPreference === "DISTANCE" && center !== undefined ? found.toSorted((a, b) => metersBetween(center, a.at) - metersBetween(center, b.at)) : found;
   const page = typeof asked.pageSize === "number" ? asked.pageSize : typeof asked.maxResultCount === "number" ? asked.maxResultCount : 20;
-  const places = ranked.map((place) => place.json).filter(placeFilter(asked)).slice(0, page);
+  const places = ranked.map((place) => place.json).filter(placeFilter(asked)).filter((place) => restricted.within(place.location)).slice(0, page);
   return json(200, places.length === 0 ? {} : project({ places }, mask));
 }
 
@@ -317,17 +320,55 @@ function decoded(text: string): string | undefined {
   try { return decodeURIComponent(text); } catch { return undefined; }
 }
 
+const integerQuery = (url: URL, name: string, field: string): number | MapsAnswer | undefined => {
+  const value = url.searchParams.get(name);
+  if (value === null) return undefined;
+  if (!/^-?\d{1,9}$/.test(value)) return invalid(`Invalid value at '${field}' (TYPE_INT32), ${JSON.stringify(value)}`);
+  return Number(value) >= 1 && Number(value) <= 4800 ? Number(value) : invalid(`${name} must be an integer between 1 and 4800, inclusively.`);
+};
+
+export function photoMedia(known: boolean, id: string, index: number, url: URL, imageBase: string): MapsAnswer {
+  const width = integerQuery(url, "maxWidthPx", "max_width_px");
+  const height = integerQuery(url, "maxHeightPx", "max_height_px");
+  const skip = url.searchParams.get("skipHttpRedirect") ?? "false";
+  if (typeof width === "object") return width;
+  if (typeof height === "object") return height;
+  if (width === undefined && height === undefined) return invalid("You must specify either maxHeightPx or maxWidthPx.");
+  if (!["true", "false", "1", "0"].includes(skip)) return invalid(`Invalid value at 'skip_http_redirect' (TYPE_BOOL), ${JSON.stringify(skip)}`);
+  const photo = known ? placePhotos(id)[index] : undefined;
+  if (photo === undefined) return invalid("The photo resource in the request is invalid.");
+  const scale = Math.min(1, (width ?? Infinity) / photo.widthPx, (height ?? Infinity) / photo.heightPx);
+  const photoUri = `${imageBase}/place-photos/${id}/${index}/w${Math.max(1, Math.round(photo.widthPx * scale))}-h${Math.max(1, Math.round(photo.heightPx * scale))}.png`;
+  if (skip === "true" || skip === "1") return json(200, { name: photo.name + "/media", photoUri });
+  return { status: 302, type: "text/html; charset=UTF-8", body: new TextEncoder().encode(`<A HREF="${photoUri}">here</A>.`), headers: { location: photoUri } };
+}
+
+export function photoImage(known: boolean, id: string, index: number, width: number, height: number): MapsAnswer {
+  const photo = known ? placePhotos(id)[index] : undefined;
+  if (photo === undefined || width < 1 || height < 1 || width > photo.widthPx || height > photo.heightPx) return googleError(404, "NOT_FOUND", "Requested entity was not found.");
+  const digest = sha256(photo.name);
+  return { status: 200, type: "image/png", body: createPngFixture({ width, height, rgba: [64 + digest[0] % 160, 64 + digest[1] % 160, 64 + digest[2] % 160, 255] }), headers: { "cache-control": "public, max-age=86400" } };
+}
+
+export const photoMediaPath = /^\/v1\/places\/([A-Za-z0-9_-]{1,256})\/photos\/(\d{1,2})\/media$/;
+export const photoImagePath = /^\/place-photos\/([A-Za-z0-9_-]{1,256})\/(\d{1,2})\/w(\d{1,4})-h(\d{1,4})\.png$/;
+
 export const validPlaceId = (id: string) => /^[A-Za-z0-9_-]{1,256}$/.test(id);
 
 export function googleMaps(method: string, url: URL, headers: IncomingHttpHeaders, payload: unknown, keys: readonly string[]): MapsAnswer {
   const route = method + " " + url.pathname;
   const asked = record(payload);
+  const seeded = (id: string) => qaMaps.places.some((one) => one.id === id && one.kinds.length > 0) || venueById(id) !== undefined;
+  const image = method === "GET" && url.pathname.startsWith("/lh3.googleusercontent.com/") ? photoImagePath.exec(url.pathname.slice(26)) : null;
+  if (image !== null) return photoImage(seeded(image[1]), image[1], Number(image[2]), Number(image[3]), Number(image[4]));
   const problem = googleKeyProblem(keys);
   if (problem !== undefined) {
     return route === "GET /maps.googleapis.com/maps/api/geocode/json" ? geocodeDenied(problem) : googleKeyError(problem, url.pathname.split("/")[1] ?? "");
   }
   if (route === "POST /places.googleapis.com/v1/places:searchText") return searched(qaMaps, asked, fieldMask(headers, url, "places."));
   if (route === "POST /places.googleapis.com/v1/places:searchNearby") return nearby(qaMaps, asked, fieldMask(headers, url, "places."));
+  const media = method === "GET" && url.pathname.startsWith("/places.googleapis.com/") ? photoMediaPath.exec(url.pathname.slice(22)) : null;
+  if (media !== null) return photoMedia(seeded(media[1]), media[1], Number(media[2]), url, url.origin + "/lh3.googleusercontent.com");
   const detail = /^\/places\.googleapis\.com\/v1\/places\/([^/]+)$/.exec(url.pathname);
   if (method === "GET" && detail !== null) {
     const id = decoded(detail[1]);
