@@ -4,6 +4,7 @@ import { digestId, encodeJwt, hmacSha256 } from "./infra.vibe";
 import { parseJson, readMultipart } from "./shared.vibe";
 import { decodeBase64, randomText, uuid } from "./shared.host.ts";
 import { base64Of, latin1Of, moduleForm, partBytes, utf8Of } from "./cloudflare-workers.host.ts";
+import { utf8Length } from "./cloudflare.host.ts";
 
 export type Problem = { code: number; message: string };
 type Module = { name: string; type: string; base64: string };
@@ -27,7 +28,7 @@ type SentEmail = { id: string; account_id: string; from: string; to: string[]; c
 
 export interface WorkersState {
   zones: { id: string; name: string; account_id: string }[];
-  domains: { zone_id: string; service: string }[];
+  domains: { id: string; zone_id: string; zone_name: string; hostname: string; service: string; cert_id: string }[];
   subdomains: Record<string, string>;
   accountSettings: Record<string, { default_usage_model: string; green_compute: boolean }>;
   workerScripts: WorkerScript[];
@@ -76,7 +77,7 @@ const strings = (value: unknown) => Array.isArray(value) && value.every((item): 
 const typeOf = (path: string) => contentTypes[path.split(".").pop()?.toLowerCase() ?? ""] ?? "application/octet-stream";
 
 export const without = <T extends object>(value: T, ...keys: string[]) => Object.fromEntries(Object.entries(value).filter(([key]) => !keys.includes(key)));
-const bindingView = (binding: Binding) => binding.type.startsWith("secret_") ? without(binding, "text", "keyBase64", "keyJwk") : binding;
+const bindingView = (binding: Binding) => binding.type.startsWith("secret_") ? without(binding, "text", "key_base64", "key_jwk") : binding;
 const deployed = (script: WorkerScript) => {
   const [latest] = script.deployments;
   const id = latest ? [...latest.versions].sort((a, b) => b.percentage - a.percentage)[0]?.version_id : undefined;
@@ -119,10 +120,37 @@ function bindingsProblem(raw: unknown): Problem | Binding[] {
     const [name, type] = [asString(binding?.name), asString(binding?.type)];
     if (!binding || !name || !type) return invalid("Each binding needs a name and a type");
     if (seen.has(name)) return invalid(`Binding name '${name}' is already in use`);
-    if (type === "secret_text" && typeof binding.text !== "string") return invalid(`Secret binding '${name}' needs a text value`);
+    const secret = type.startsWith("secret_") ? secretProblem(name, binding) : undefined;
+    if (secret && isProblem(secret)) return secret;
+    if (type === "inherit" && binding.version_id !== undefined && binding.version_id !== "latest") return { code: 10057, message: `inherit binding '${name}' may only inherit from version_id "latest"` };
+    if (type === "inherit" && binding.old_name !== undefined && typeof binding.old_name !== "string") return { code: 10057, message: `inherit binding '${name}' is invalid` };
     seen.add(name);
   }
   return raw as Binding[];
+}
+
+const isProblem = (value: Problem | Binding): value is Problem => !("type" in value);
+const keyUsages = ["encrypt", "decrypt", "sign", "verify", "deriveKey", "deriveBits", "wrapKey", "unwrapKey"];
+function secretProblem(name: string, value: Record<string, unknown> | undefined): Problem | Binding {
+  const type = asString(value?.type) ?? "secret_text";
+  if (type === "secret_text" && typeof value?.text === "string" && utf8Length(value.text) <= 5120) return { name, type, text: value.text };
+  if (type === "secret_text") return invalid(`Secret '${name}' needs a text value of at most 5 KiB`);
+  const [format, algorithm, usages] = [asString(value?.format), asRecord(value?.algorithm), strings(value?.usages)];
+  const key = format === "jwk" ? asRecord(value?.key_jwk) : asString(value?.key_base64);
+  if (type !== "secret_key" || !format || !["raw", "pkcs8", "spki", "jwk"].includes(format) || !algorithm || !usages || !usages.every((u) => keyUsages.includes(u)) || !key || JSON.stringify(key).length > 16384) {
+    return invalid(`Secret '${name}' must be secret_text with text, or secret_key with format, algorithm, usages and key_base64 or key_jwk`);
+  }
+  return { name, type, format, algorithm, usages, ...(format === "jwk" ? { key_jwk: key } : { key_base64: key }) };
+}
+
+function inherited(declared: Binding[], source: Version | undefined, strict: boolean): Problem | Binding[] {
+  const resolved: Binding[] = [];
+  for (const binding of declared) {
+    const from = binding.type === "inherit" ? source?.bindings.find((b) => b.name === (asString(binding.old_name) ?? binding.name)) : binding;
+    if (from) resolved.push({ ...from, name: binding.name });
+    else if (strict) return { code: 10057, message: `inherit binding '${binding.name}' is invalid` };
+  }
+  return resolved;
 }
 
 function settingsPatch(script: WorkerScript, input: Record<string, unknown>) {
@@ -138,7 +166,8 @@ function deploy(script: WorkerScript, version: Version, annotations: Record<stri
   return deployment;
 }
 
-async function upload(req: ParsedRequest, state: WorkersState, account: string, name: string, previous: Version | undefined): Promise<Problem | { version: Version; settings: Record<string, unknown> }> {
+async function upload(req: ParsedRequest, state: WorkersState, account: string, name: string, existing: WorkerScript | undefined): Promise<Problem | { version: Version; settings: Record<string, unknown> }> {
+  const previous = existing && current(existing);
   const form = await readMultipart(req);
   if (!form) return invalid("Send the Worker as multipart/form-data with a metadata part");
   const part = form.get("metadata");
@@ -158,9 +187,11 @@ async function upload(req: ParsedRequest, state: WorkersState, account: string, 
   if (!flags) return invalid("compatibility_flags must be an array of strings");
   const declared = bindingsProblem(metadata.bindings);
   if ("code" in declared) return declared;
+  const resolved = inherited(declared, existing && deployed(existing), req.query.bindings_inherit === "strict");
+  if ("code" in resolved) return resolved;
   const keep = strings(metadata.keep_bindings) ?? [];
   const names = new Set(declared.map((b) => b.name));
-  const bindings = [...declared, ...(previous?.bindings ?? []).filter((b) => (keep.includes(b.type) || b.type.startsWith("secret_")) && !names.has(b.name))];
+  const bindings = [...resolved, ...(previous?.bindings ?? []).filter((b) => keep.includes(b.type) && !names.has(b.name))];
   const jwt = asString(asRecord(metadata.assets)?.jwt);
   const session = jwt ? state.uploadSessions.find((s) => s.completion_jwt === jwt && s.account_id === account && s.script === name && !s.redeemed) : undefined;
   if (jwt && !session) return invalid("The assets completion token is invalid, already used or for another Worker");
@@ -270,6 +301,99 @@ function sendEmail(state: WorkersState, account: string, body: Record<string, un
   return sent;
 }
 
+const subdomainTaken: Problem = { code: 10031, message: "This subdomain is already taken" };
+const secretNotFound: Problem = { code: 10056, message: "workers.api.error.secret_not_found" };
+
+function secretsBulk(req: ParsedRequest, res: ServerResponse, script: WorkerScript) {
+  const version = current(script);
+  const media = (req.headers["content-type"] ?? "").split(";")[0]?.trim().toLowerCase() ?? "";
+  const body = asRecord(req.body);
+  const patch = body?.secrets === undefined ? {} : asRecord(body.secrets);
+  const tags = body?.version_tags === undefined ? {} : asRecord(body.version_tags);
+  if (!["application/json", "application/merge-patch+json"].includes(media) || !body || !patch || !tags || Object.keys(patch).length > 128 || Object.keys(tags).length > 16
+    || !Object.values(tags).every((tag) => typeof tag === "string" && utf8Length(tag) <= 1000)) {
+    return failure(res, 400, invalid("Send { secrets, version_tags } as application/json or application/merge-patch+json with at most 128 secrets"));
+  }
+  if (!version) return failure(res, 404, notFound);
+  let bindings = version.bindings;
+  for (const [name, value] of Object.entries(patch)) {
+    const held = bindings.find((b) => b.name === name);
+    if (value === null && !held?.type.startsWith("secret_")) return failure(res, 404, secretNotFound);
+    if (held && !held.type.startsWith("secret_")) return failure(res, 400, { code: 10053, message: `Binding name '${name}' is already in use` });
+    const secret = value === null ? undefined : secretProblem(name, asRecord(value));
+    if (secret && isProblem(secret)) return failure(res, 400, secret);
+    bindings = [...bindings.filter((b) => b.name !== name), ...(secret ? [secret] : [])];
+  }
+  const next: Version = {
+    ...version, id: uuid(), number: (script.versions[0]?.number ?? 0) + 1, created_on: stamp(), bindings, annotations: { ...tags, "workers/triggered_by": "secret" },
+    etag: digestId(JSON.stringify([version.modules, bindings.map(bindingView), version.assets]), 64),
+  };
+  script.versions.unshift(next);
+  script.modified_on = next.created_on;
+  deploy(script, next, { "workers/triggered_by": "secret" });
+  return envelope(res, 200, Object.fromEntries(bindings.filter((b) => b.type.startsWith("secret_")).map((b) => [b.name, { name: b.name, type: b.type }])));
+}
+
+const tagProblem = (tags: string[]): Problem | undefined => tags.length > 8 ? { code: 100103, message: "A Worker can have at most 8 tags" }
+  : tags.some((tag) => tag.length > 1024) ? { code: 100102, message: "Tags may be at most 1024 characters" }
+  : tags.some((tag) => /[,&]/.test(tag)) ? { code: 100134, message: "Tags may not contain ',' or '&'" } : undefined;
+const sampled = (rate: unknown) => rate === undefined || (typeof rate === "number" && rate >= 0 && rate <= 1);
+
+function workerView(state: WorkersState, script: WorkerScript) {
+  const label = state.subdomains[script.account_id];
+  const zones = new Set(state.zones.filter((z) => z.account_id === script.account_id).map((z) => z.id));
+  return {
+    id: script.tag, name: script.name, created_on: script.created_on, updated_on: script.modified_on, deployed_on: script.deployments[0]?.created_on ?? null,
+    logpush: script.settings.logpush, tags: script.settings.tags, tail_consumers: script.settings.tail_consumers ?? [],
+    observability: { enabled: false, head_sampling_rate: 1, ...script.settings.observability },
+    references: {
+      dispatch_namespace_outbounds: [], durable_objects: [], queues: [], workers: [],
+      domains: state.domains.filter((d) => d.service === script.name && zones.has(d.zone_id)).map((d) => ({ id: d.id, certificate_id: d.cert_id, hostname: d.hostname, zone_id: d.zone_id, zone_name: d.zone_name })),
+    },
+    subdomain: { ...script.subdomain, ...(label ? { url: `https://${script.name}.${label}.workers.dev`, preview_url_suffix: `-${script.name}.${label}.workers.dev` } : {}) },
+  };
+}
+
+function workerEdit(state: WorkersState, script: WorkerScript, input: Record<string, unknown>): Problem | undefined {
+  const name = input.name === undefined ? script.name : asString(input.name);
+  if (!name || !scriptName.test(name)) return { code: 10016, message: "Worker names may use lowercase letters, digits, '-' and '_' (at most 63)" };
+  if (name !== script.name && state.workerScripts.some((s) => s.account_id === script.account_id && s.name === name)) return { code: 10040, message: `A Worker named ${name} already exists` };
+  const tags = input.tags === undefined ? script.settings.tags : strings(input.tags);
+  const observability = input.observability === undefined ? script.settings.observability : asRecord(input.observability) ?? null;
+  const consumers = input.tail_consumers === undefined ? [] : Array.isArray(input.tail_consumers) ? input.tail_consumers.map(asRecord) : [undefined];
+  const subdomain = input.subdomain === undefined ? {} : asRecord(input.subdomain);
+  if (!tags || (input.observability !== undefined && !observability) || !subdomain || consumers.length > 64 || !consumers.every((c) => typeof c?.name === "string")
+    || (input.logpush !== undefined && typeof input.logpush !== "boolean") || JSON.stringify(observability ?? {}).length > 16384
+    || ![subdomain.enabled, subdomain.previews_enabled].every((flag) => flag === undefined || typeof flag === "boolean")) {
+    return invalid("Send logpush, name, observability, subdomain { enabled, previews_enabled }, tags and tail_consumers [{ name }]");
+  }
+  const tagged = tagProblem(tags);
+  if (tagged) return tagged;
+  if (![observability, asRecord(observability?.logs), asRecord(observability?.traces)].every((o) => sampled(o?.head_sampling_rate))) return { code: 100308, message: "head_sampling_rate must be between 0 and 1" };
+  const flags = { enabled: asBoolean(subdomain.enabled) ?? script.subdomain.enabled, previews_enabled: asBoolean(subdomain.previews_enabled) ?? script.subdomain.previews_enabled };
+  if (flags.previews_enabled && name.length > 54) return { code: 100315, message: "Worker names longer than 54 characters cannot have Preview URLs enabled" };
+  if (name !== script.name) {
+    state.workerRoutes = state.workerRoutes.map((r) => r.script === script.name ? { ...r, script: name } : r);
+    state.domains = state.domains.map((d) => d.service === script.name ? { ...d, service: name } : d);
+  }
+  script.name = name;
+  script.subdomain = flags;
+  script.settings = { logpush: asBoolean(input.logpush) ?? script.settings.logpush, observability, tags, tail_consumers: input.tail_consumers === undefined ? script.settings.tail_consumers : consumers };
+  script.modified_on = stamp();
+  return undefined;
+}
+
+function workerResource(req: ParsedRequest, res: ServerResponse, state: WorkersState, account: string, id: string) {
+  const script = state.workerScripts.find((s) => s.account_id === account && (s.tag === id || s.name === id));
+  if (!script) return failure(res, 404, { code: 10007, message: "workers.api.error.worker_not_found" });
+  if (req.method === "PATCH") {
+    const input = asRecord(req.body);
+    const problem = input ? workerEdit(state, script, input) : invalid("Send the Worker's fields as a JSON object");
+    if (problem) return failure(res, problem.code === 10040 ? 409 : problem.code === 100103 ? 403 : 400, problem);
+  } else if (req.method !== "GET") return failure(res, 405, { code: 10405, message: "Method not allowed" });
+  return envelope(res, 200, workerView(state, script));
+}
+
 export async function accountRoute(req: ParsedRequest, res: ServerResponse, state: WorkersState, account: string, rest: string): Promise<boolean> {
   const body = asRecord(req.body) ?? {};
   const mail = /^\/email\/sending\/(send|send_raw)$/.exec(rest);
@@ -285,13 +409,27 @@ export async function accountRoute(req: ParsedRequest, res: ServerResponse, stat
     else if (req.method === "GET") failure(res, 404, { code: 10007, message: "workers.api.error.subdomain_not_found" });
     else if (req.method === "PUT") {
       const wanted = asString(body.subdomain)?.toLowerCase();
-      if (!wanted || !subdomainLabel.test(wanted)) failure(res, 400, { code: 10032, message: "Subdomain must be a DNS label of lowercase letters, digits and hyphens" });
-      else if (Object.entries(state.subdomains).some(([owner, taken]) => taken === wanted && owner !== account)) failure(res, 409, { code: 10032, message: "Subdomain unavailable" });
+      if (!wanted || !subdomainLabel.test(wanted)) failure(res, 400, invalid("Subdomain must be a DNS label of lowercase letters, digits and hyphens"));
+      else if (Object.entries(state.subdomains).some(([owner, taken]) => taken === wanted && owner !== account)) failure(res, 409, subdomainTaken);
       else {
         state.subdomains[account] = wanted;
         envelope(res, 200, { subdomain: wanted });
       }
     } else failure(res, 405, { code: 10405, message: "Method not allowed" });
+    return true;
+  }
+  const label = /^\/workers\/subdomains\/([^/]+)$/.exec(rest);
+  if (label) {
+    const wanted = decoded(label[1] ?? "")?.toLowerCase() ?? "";
+    if (req.method !== "GET") failure(res, 405, { code: 10405, message: "Method not allowed" });
+    else if (!subdomainLabel.test(wanted)) failure(res, 400, invalid("Subdomain must be a DNS label of lowercase letters, digits and hyphens"));
+    else if (Object.values(state.subdomains).includes(wanted)) failure(res, 409, subdomainTaken);
+    else failure(res, 404, { code: 10032, message: "subdomain_unavailable" });
+    return true;
+  }
+  const worker = /^\/workers\/workers\/([^/]+)$/.exec(rest);
+  if (worker) {
+    workerResource(req, res, state, account, decoded(worker[1] ?? "") ?? "");
     return true;
   }
   if (rest === "/workers/account-settings" && (req.method === "GET" || req.method === "PUT")) {
@@ -323,6 +461,11 @@ export async function accountRoute(req: ParsedRequest, res: ServerResponse, stat
     failure(res, 400, { code: 10016, message: "Worker names may use lowercase letters, digits, '-' and '_' (at most 63)" });
     return true;
   }
+  if (existing && sub === "/secrets-bulk") {
+    if (req.method === "PATCH") secretsBulk(req, res, existing);
+    else failure(res, 405, { code: 10405, message: "Method not allowed" });
+    return true;
+  }
   const createsScript = req.method === "PUT" && sub === "" || req.method === "POST" && ["/versions", "/assets-upload-session"].includes(sub);
   if (!existing && !createsScript) {
     if (sub === "/service") failure(res, 404, { code: 10090, message: "workers.api.error.service_not_found" });
@@ -336,7 +479,7 @@ export async function accountRoute(req: ParsedRequest, res: ServerResponse, stat
     return true;
   }
   if ((sub === "" && req.method === "PUT") || (sub === "/versions" && req.method === "POST")) {
-    const uploaded = await upload(req, state, account, name, existing && current(existing));
+    const uploaded = await upload(req, state, account, name, existing);
     if ("code" in uploaded) {
       failure(res, 400, uploaded);
       return true;
@@ -372,7 +515,8 @@ export async function accountRoute(req: ParsedRequest, res: ServerResponse, stat
       const form = await readMultipart(req);
       const part = form?.get("settings");
       const input = form ? asRecord(parseJson(typeof part === "string" ? part : part ? await part.text() : "")) ?? {} : body;
-      const bindings = sub === "/settings" && input.bindings !== undefined ? bindingsProblem(input.bindings) : undefined;
+      const declared = sub === "/settings" && input.bindings !== undefined ? bindingsProblem(input.bindings) : undefined;
+      const bindings = declared && !("code" in declared) ? inherited(declared, deployed(script), req.query.bindings_inherit === "strict") : declared;
       if (bindings && "code" in bindings) {
         failure(res, 400, bindings);
         return true;

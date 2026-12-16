@@ -171,7 +171,7 @@ it.live("a Worker with static assets deploys the way Wrangler and Alchemy upload
 
   const again = try cf("POST", "/workers/scripts/site/assets-upload-session", { manifest })
   try Effect.try(() => expect(again.json.result.buckets).toEqual([]))
-  const version = try cf("POST", "/workers/scripts/site/versions", worker({ ...metadata, bindings: [{ name: "ASSETS", type: "assets" }], assets: { jwt: again.json.result.jwt } }))
+  const version = try cf("POST", "/workers/scripts/site/versions", worker({ ...metadata, bindings: [{ name: "ASSETS", type: "assets" }], keep_bindings: ["secret_text", "secret_key"], assets: { jwt: again.json.result.jwt } }))
   try Effect.try(() => expect(version.json.result.resources.bindings.map((b: { name: string }) => b.name)).toEqual(["ASSETS", "API_KEY"]))
   try assert(try request(`http://${String(version.json.result.id).slice(0, 8)}-site.example.workers.localhost:${port}/`), (actual) => expect(actual.status).toBe(200))
   try assert(try cf("GET", "/workers/scripts/site/versions"), (actual) => expect(actual.json.result.items.map((v: { number: number }) => v.number)).toEqual([2, 1]))

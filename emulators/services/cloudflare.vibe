@@ -410,18 +410,18 @@ export async function createCloudflareEmulator(options: CloudflareEmulatorOption
       if (req.pathname === "/__control/accounts") {
         const id = asString(body.id)?.toLowerCase();
         const zones = body.zones === undefined ? [] : Array.isArray(body.zones) ? body.zones.map((z) => asString(z)?.toLowerCase().replace(/\.$/, "")) : [undefined];
-        const subdomain = asString(body.workers_subdomain)?.toLowerCase() ?? state.subdomains[id ?? ""] ?? "account-" + (id ?? "").slice(0, 8);
+        const subdomain = body.workers_subdomain === null ? null : asString(body.workers_subdomain)?.toLowerCase() ?? state.subdomains[id ?? ""] ?? "account-" + (id ?? "").slice(0, 8);
         const taken = (name: string) => state.zones.some((z) => z.name === name && z.account_id !== id);
         if (!id || !/^[0-9a-f]{32}$/.test(id) || !zones.every((z): z is string => z !== undefined && hostname.test(z) && z.includes(".") && !taken(z)) ||
-          !subdomainLabel.test(subdomain) || Object.entries(state.subdomains).some(([owner, sub]) => sub === subdomain && owner !== id)) {
-          sendJson(res, 400, { ok: false, error: "Send a 32 hex character id, optional name, zones (domain names no other account holds) and workers_subdomain (a free DNS label)" });
+          (subdomain !== null && !subdomainLabel.test(subdomain)) || Object.entries(state.subdomains).some(([owner, sub]) => sub === subdomain && owner !== id)) {
+          sendJson(res, 400, { ok: false, error: "Send a 32 hex character id, optional name, zones (domain names no other account holds) and workers_subdomain (a free DNS label, or null for none)" });
           return true;
         }
         const found = state.accounts.find((a) => a.id === id);
         const account = { ...(found ?? accountOf(id, "")), name: asString(body.name) ?? (found?.name || "Account " + id.slice(0, 8)) };
         state.accounts = [...state.accounts.filter((a) => a.id !== id), account];
         for (const name of zones) if (!state.zones.some((z) => z.name === name)) state.zones.push(zoneOf(name, id, "active"));
-        state.subdomains[id] = subdomain;
+        state.subdomains = Object.fromEntries([...Object.entries(state.subdomains).filter(([owner]) => owner !== id), ...(subdomain === null ? [] : [[id, subdomain]])]);
         sendJson(res, 200, { ok: true, account, workers_subdomain: subdomain, zones: state.zones.filter((z) => z.account_id === id).map((z) => ({ id: z.id, name: z.name, status: z.status })) });
         return true;
       }

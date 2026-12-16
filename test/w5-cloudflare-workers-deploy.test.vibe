@@ -1,0 +1,136 @@
+// spec/index.md, "Story: Enter a simulation"
+import { expect, it } from "@effect/vitest"
+import { assert } from "./journeys.vibe"
+import { blob, formData } from "./journeys.host.ts"
+import { call } from "./w4-cloudflare-platform-wave4.host.ts"
+import { startProvider } from "../emulators/providers.vibe"
+import { CLOUDFLARE_ACCOUNT_ID } from "../emulators/services/cloudflare.vibe"
+
+const request = (url: string, init: Parameters<typeof call>[1] = {}) => tryPromise(() => call(url, init))
+const auth = { authorization: "Bearer sim-cloudflare-api-token" }
+const OTHER = "0123456789abcdef0123456789abcdef"
+const code = (actual: { status: number, json: { errors: { code: number }[] } }) => [actual.status, actual.json.errors[0]?.code]
+const worker = (metadata: object) => formData([
+  ["metadata", blob([JSON.stringify(metadata)], { type: "application/json" })],
+  ["index.js", blob(["export default { async fetch() { return new Response('ok') } }"], { type: "application/javascript+module" }), "index.js"],
+])
+const upload = (bindings: object[], extra: object = {}) => worker({ main_module: "index.js", compatibility_date: "2026-01-01", bindings, ...extra })
+
+effect function withCloudflare<E>(exercise: (origin: string, cf: (method: string, path: string, body?: unknown, headers?: Record<string, string>, account?: string) => ReturnType<typeof request>) => void!E!Scope) {
+  const provider = try tryPromise(() => startProvider("cloudflare"))
+  const cf = (method: string, path: string, body?: unknown, headers: Record<string, string> = {}, account = CLOUDFLARE_ACCOUNT_ID) =>
+    request(`${provider.origin}/client/v4/accounts/${account}${path}`, { method, body, headers: { ...auth, ...headers } })
+  try ensuring(scoped(effect { try exercise(provider.origin, cf) }), orDie(effect { try tryPromise(() => provider.stop()) }))
+}
+
+it.live("secrets-bulk patches a Worker's secrets as one deployed version and refuses an unknown name or script", () => withCloudflare(effect (_origin, cf) => {
+  const merge = { "content-type": "application/merge-patch+json" }
+  try assert(try cf("PATCH", "/workers/scripts/api/secrets-bulk", { secrets: { TOKEN: { name: "TOKEN", type: "secret_text", text: "t" } } }, merge), (actual) => expect(code(actual)).toEqual([404, 10007]))
+  try cf("PUT", "/workers/scripts/api", upload([{ name: "GREETING", type: "plain_text", text: "hello" }, { name: "API_KEY", type: "secret_text", text: "fictional-api-key" }]))
+  const patched = try cf("PATCH", "/workers/scripts/api/secrets-bulk", {
+    secrets: { TOKEN: { name: "TOKEN", type: "secret_text", text: "fictional-token" }, API_KEY: null }, version_tags: { "workers/tag": "bulk" },
+  }, merge)
+  try Effect.try(() => expect([patched.status, patched.json.result]).toEqual([200, { TOKEN: { name: "TOKEN", type: "secret_text" } }]))
+  try assert(try cf("GET", "/workers/scripts/api/secrets"), (actual) => expect(actual.json.result).toEqual([{ name: "TOKEN", type: "secret_text" }]))
+  try assert(try cf("GET", "/workers/scripts/api/deployments"), (actual) => expect(actual.json.result.deployments.map((d: { annotations: object }) => d.annotations)).toEqual([{ "workers/triggered_by": "secret" }, {}]))
+  const versions = (try cf("GET", "/workers/scripts/api/versions")).json.result.items
+  try Effect.try(() => expect(versions.map((v: { number: number }) => v.number)).toEqual([2, 1]))
+  try assert(try cf("GET", `/workers/scripts/api/versions/${String(versions[0].id)}`), (actual) => {
+    expect(actual.json.result.annotations).toEqual({ "workers/tag": "bulk", "workers/triggered_by": "secret" })
+    expect(actual.json.result.resources.bindings.map((b: { name: string }) => b.name)).toEqual(["GREETING", "TOKEN"])
+    expect(actual.text).not.toContain("fictional-token")
+  })
+
+  const jwk = { kty: "oct", k: "c2VjcmV0LWtleS1ieXRlcw", alg: "HS256" }
+  try assert(try cf("PATCH", "/workers/scripts/api/secrets-bulk", { secrets: { SIGNING: { name: "SIGNING", type: "secret_key", format: "jwk", algorithm: { name: "HMAC", hash: "SHA-256" }, usages: ["sign", "verify"], key_jwk: jwk } } }), (actual) =>
+    expect(actual.json.result).toEqual({ TOKEN: { name: "TOKEN", type: "secret_text" }, SIGNING: { name: "SIGNING", type: "secret_key" } }))
+  try assert(try cf("GET", "/workers/scripts/api/settings"), (actual) => expect(actual.text).not.toContain("c2VjcmV0LWtleS1ieXRlcw"))
+  try assert(try cf("PATCH", "/workers/scripts/api/secrets-bulk", { secrets: { TOKEN: null, MISSING: null } }, merge), (actual) => expect(code(actual)).toEqual([404, 10056]))
+  try assert(try cf("PATCH", "/workers/scripts/api/secrets-bulk", { secrets: { GREETING: { type: "secret_text", text: "x" } } }), (actual) => expect(code(actual)).toEqual([400, 10053]))
+  try assert(try cf("PATCH", "/workers/scripts/api/secrets-bulk", { secrets: { BIG: { type: "secret_text", text: "x".repeat(5121) } } }), (actual) => expect(code(actual)).toEqual([400, 10021]))
+  try assert(try cf("PATCH", "/workers/scripts/api/secrets-bulk", { secrets: { TOKEN: null } }, { "content-type": "text/plain" }), (actual) => expect(actual.status).toBe(400))
+  try assert(try cf("GET", "/workers/scripts/api/versions"), (actual) => expect(actual.json.result.items).toHaveLength(3))
+  try assert(try cf("PATCH", "/workers/scripts/api/secrets-bulk", { secrets: { TOKEN: null } }), (actual) => expect(actual.json.result).toEqual({ SIGNING: { name: "SIGNING", type: "secret_key" } }))
+}), 60000)
+
+it.live("inherit bindings copy the deployed binding and keep_bindings alone decides what carries over", () => withCloudflare(effect (_origin, cf) => {
+  const names = effect () => (try cf("GET", "/workers/scripts/site/settings")).json.result.bindings as { name: string, type: string, text?: string }[]
+  try assert(try cf("PUT", "/workers/scripts/site?bindings_inherit=strict", upload([{ name: "GREETING", type: "inherit" }])), (actual) =>
+    expect(actual.json).toMatchObject({ success: false, errors: [{ code: 10057, message: "inherit binding 'GREETING' is invalid" }] }))
+  try cf("PUT", "/workers/scripts/site", upload([{ name: "GREETING", type: "plain_text", text: "hello" }, { name: "API_KEY", type: "secret_text", text: "fictional-api-key" }]))
+  try assert(try cf("PUT", "/workers/scripts/site?bindings_inherit=strict", upload([{ name: "GREETING", type: "inherit" }, { name: "KEY", type: "inherit", old_name: "API_KEY" }])), (actual) => expect(actual.status).toBe(200))
+  try assert(try names(), (actual) => expect(actual.map((b) => [b.name, b.type, b.text])).toEqual([["GREETING", "plain_text", "hello"], ["KEY", "secret_text", undefined]]))
+  try assert(try cf("PUT", "/workers/scripts/site?bindings_inherit=strict", upload([{ name: "GONE", type: "inherit" }])), (actual) =>
+    expect([actual.status, actual.json.errors[0].code, actual.json.errors[0].message]).toEqual([400, 10057, "inherit binding 'GONE' is invalid"]))
+  try assert(try cf("PUT", "/workers/scripts/site", upload([{ name: "GREETING", type: "inherit", version_id: "0f1e2d3c-0000-4000-8000-000000000000" }])), (actual) => expect(code(actual)).toEqual([400, 10057]))
+  try assert(try cf("PUT", "/workers/scripts/site", upload([{ name: "GONE", type: "inherit" }, { name: "GREETING", type: "inherit", version_id: "latest" }])), (actual) => expect(actual.status).toBe(200))
+  try assert(try names(), (actual) => expect(actual.map((b) => [b.name, b.type, b.text])).toEqual([["GREETING", "plain_text", "hello"]]))
+
+  try cf("PUT", "/workers/scripts/site", upload([{ name: "GREETING", type: "plain_text", text: "hello" }, { name: "API_KEY", type: "secret_text", text: "fictional-api-key" }]))
+  try cf("PUT", "/workers/scripts/site", upload([], { keep_bindings: ["plain_text"] }))
+  try assert(try names(), (actual) => expect(actual.map((b) => [b.name, b.type, b.text])).toEqual([["GREETING", "plain_text", "hello"]]))
+  try cf("PUT", "/workers/scripts/site", upload([{ name: "API_KEY", type: "secret_text", text: "fictional-api-key" }]))
+  try cf("PUT", "/workers/scripts/site", upload([{ name: "GREETING", type: "plain_text", text: "hi" }], { keep_bindings: ["secret_text", "secret_key"] }))
+  try assert(try names(), (actual) => expect(actual.map((b) => [b.name, b.type, b.text])).toEqual([["GREETING", "plain_text", "hi"], ["API_KEY", "secret_text", undefined]]))
+  try cf("PUT", "/workers/scripts/site", upload([{ name: "GREETING", type: "plain_text", text: "hi" }]))
+  try assert(try names(), (actual) => expect(actual.map((b) => [b.name, b.type, b.text])).toEqual([["GREETING", "plain_text", "hi"]]))
+
+  try assert(try cf("PATCH", "/workers/scripts/site/settings?bindings_inherit=strict", { bindings: [{ name: "MISSING", type: "inherit" }] }), (actual) => expect(code(actual)).toEqual([400, 10057]))
+  try assert(try cf("PATCH", "/workers/scripts/site/settings", { bindings: [{ name: "HELLO", type: "inherit", old_name: "GREETING" }, { name: "MISSING", type: "inherit" }] }), (actual) =>
+    expect(actual.json.result.bindings).toEqual([{ name: "HELLO", type: "plain_text", text: "hi" }]))
+}), 60000)
+
+it.live("the Worker resource reads and edits by id or name and its subdomain URLs follow the account's workers.dev label", () => withCloudflare(effect (origin, cf) => {
+  try assert(try cf("GET", "/workers/workers/api"), (actual) => expect(code(actual)).toEqual([404, 10007]))
+  try cf("PUT", "/workers/scripts/api", upload([]))
+  try cf("PUT", "/workers/scripts/taken", upload([]))
+  const read = try cf("GET", "/workers/workers/api")
+  try Effect.try(() => expect(read.json.result).toEqual({
+    id: expect.stringMatching(/^[0-9a-f]{32}$/), name: "api", created_on: expect.any(String), updated_on: expect.any(String), deployed_on: expect.any(String),
+    logpush: false, tags: [], tail_consumers: [], observability: { enabled: false, head_sampling_rate: 1 },
+    references: { dispatch_namespace_outbounds: [], domains: [], durable_objects: [], queues: [], workers: [] },
+    subdomain: { enabled: false, previews_enabled: false, url: "https://api.example.workers.dev", preview_url_suffix: "-api.example.workers.dev" },
+  }))
+  try assert(try cf("GET", `/workers/workers/${String(read.json.result.id)}`), (actual) => expect(actual.json.result.name).toBe("api"))
+  const edited = try cf("PATCH", "/workers/workers/api", { tags: ["prod"], logpush: true, subdomain: { enabled: true }, observability: { enabled: true, head_sampling_rate: 0.5 }, tail_consumers: [{ name: "tail" }] })
+  try Effect.try(() => expect(edited.json.result).toMatchObject({ tags: ["prod"], logpush: true, tail_consumers: [{ name: "tail" }], observability: { enabled: true, head_sampling_rate: 0.5 }, subdomain: { enabled: true, previews_enabled: false } }))
+  try assert(try cf("GET", "/workers/scripts/api/subdomain"), (actual) => expect(actual.json.result).toEqual({ enabled: true, previews_enabled: false }))
+  try assert(try cf("PATCH", "/workers/workers/api", { tags: ["a,b"] }), (actual) => expect(code(actual)).toEqual([400, 100134]))
+  try assert(try cf("PATCH", "/workers/workers/api", { tags: Array.from({ length: 9 }, (_, i) => `t${String(i)}`) }), (actual) => expect(code(actual)).toEqual([403, 100103]))
+  try assert(try cf("PATCH", "/workers/workers/api", { observability: { head_sampling_rate: 2 } }), (actual) => expect(code(actual)).toEqual([400, 100308]))
+  try assert(try cf("PATCH", "/workers/workers/api", { name: "taken" }), (actual) => expect(code(actual)).toEqual([409, 10040]))
+  try assert(try cf("PATCH", "/workers/workers/api", { name: "Bad Name" }), (actual) => expect(code(actual)).toEqual([400, 10016]))
+  try assert(try cf("PATCH", "/workers/workers/api", [1]), (actual) => expect(code(actual)).toEqual([400, 10021]))
+  try assert(try cf("GET", "/workers/workers/api"), (actual) => expect(actual.json.result.tags).toEqual(["prod"]))
+
+  try request(origin + "/__control/accounts", { body: { id: OTHER, name: "Other", workers_subdomain: null } })
+  try cf("PUT", "/workers/scripts/edge", upload([]), {}, OTHER)
+  try assert(try cf("GET", "/workers/workers/edge", undefined, {}, OTHER), (actual) => expect(actual.json.result.subdomain).toEqual({ enabled: false, previews_enabled: false }))
+  try assert(try cf("GET", "/workers/workers/api", undefined, {}, OTHER), (actual) => expect(code(actual)).toEqual([404, 10007]))
+}), 60000)
+
+it.live("subdomain availability answers 10031 for a held label and 10032 for a free one, and registration refuses another account's label", () => withCloudflare(effect (origin, cf) => {
+  try request(origin + "/__control/accounts", { body: { id: OTHER, name: "Other", workers_subdomain: null } })
+  try assert(try cf("GET", "/workers/subdomain", undefined, {}, OTHER), (actual) => expect(code(actual)).toEqual([404, 10007]))
+  try assert(try cf("GET", "/workers/subdomains/example", undefined, {}, OTHER), (actual) => expect(code(actual)).toEqual([409, 10031]))
+  try assert(try cf("GET", "/workers/subdomains/example"), (actual) => expect(code(actual)).toEqual([409, 10031]))
+  try assert(try cf("GET", "/workers/subdomains/fresh-label", undefined, {}, OTHER), (actual) => expect(code(actual)).toEqual([404, 10032]))
+  try assert(try cf("GET", "/workers/subdomains/-bad-", undefined, {}, OTHER), (actual) => expect(actual.status).toBe(400))
+  try assert(try cf("PUT", "/workers/subdomain", { subdomain: "example" }, {}, OTHER), (actual) => expect(code(actual)).toEqual([409, 10031]))
+  try assert(try cf("PUT", "/workers/subdomain", { subdomain: "fresh-label" }, {}, OTHER), (actual) => expect(actual.json.result).toEqual({ subdomain: "fresh-label" }))
+  try assert(try cf("GET", "/workers/subdomains/fresh-label"), (actual) => expect(code(actual)).toEqual([409, 10031]))
+  try assert(try cf("PUT", "/workers/subdomain", { subdomain: "fresh-label" }), (actual) => expect(code(actual)).toEqual([409, 10031]))
+}), 60000)
+
+it.live("a Wrangler deploy's calls complete: subdomain lookup, strict inherit upload, the Worker resource and the subdomain toggle", () => withCloudflare(effect (_origin, cf) => {
+  const api = { "Cloudflare-Workers-Script-Api-Date": "2025-08-01", "user-agent": "wrangler/4.164.0" }
+  try assert(try cf("GET", "/workers/subdomain"), (actual) => expect(actual.json.result).toEqual({ subdomain: "example" }))
+  try assert(try cf("PUT", "/workers/scripts/app?bindings_inherit=strict&excludeScript=true", upload([{ name: "VAR", type: "plain_text", text: "v" }], { keep_bindings: ["secret_text", "secret_key"] })), (actual) =>
+    expect([actual.status, actual.json.result.id]).toEqual([200, "app"]))
+  try assert(try cf("GET", "/workers/workers/app"), (actual) => expect(actual.json.result.subdomain).toEqual({ enabled: false, previews_enabled: false, url: "https://app.example.workers.dev", preview_url_suffix: "-app.example.workers.dev" }))
+  try assert(try cf("POST", "/workers/scripts/app/subdomain", { enabled: true, previews_enabled: true }, api), (actual) => expect(actual.json.result).toEqual({ enabled: true, previews_enabled: true }))
+  try assert(try cf("PATCH", "/workers/scripts/app/secrets-bulk", { secrets: { TOKEN: { name: "TOKEN", text: "fictional", type: "secret_text" } } }, { "content-type": "application/merge-patch+json" }), (actual) =>
+    expect(actual.json.result).toEqual({ TOKEN: { name: "TOKEN", type: "secret_text" } }))
+  try assert(try cf("PUT", "/workers/scripts/app?bindings_inherit=strict", upload([{ name: "VAR", type: "inherit" }], { keep_bindings: ["secret_text", "secret_key"] }), api), (actual) => expect(actual.status).toBe(200))
+  try assert(try cf("GET", "/workers/scripts/app/settings"), (actual) => expect(actual.json.result.bindings).toEqual([{ name: "VAR", type: "plain_text", text: "v" }, { name: "TOKEN", type: "secret_text" }]))
+}), 60000)
