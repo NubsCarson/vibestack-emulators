@@ -2,6 +2,7 @@ import { apply, committed, decodeEvent, initial, showsList, shows, showsSearch, 
 import { assemblyTasks, headlines, type Item, type Site } from "./catalog.vibe"
 import { stockLabels } from "./stores.vibe"
 import { city, listing, listingEntry } from "./classifieds.vibe"
+import { attendance, devices, meeting, meetingRef, passcode } from "./meetings.vibe"
 import { uuid } from "./platform.host.ts"
 import { raise, Refusal } from "./workspace.host.ts"
 
@@ -106,6 +107,8 @@ export effect function locate(site: Site, s: Session, sub: string, query = ""): 
   if (!parts.length) return { sub: "" }
   const canonical = parts.join("/") + "/"
   const active = s.phase === "Active"
+  // spec/index.md, "Story: Participate on a site"
+  if (site.id === "gcal" && meeting(canonical)) return { sub: parts.join("/") }
   // spec/index.md, "Story: Exchange messages"
   if (site.messages.length) {
     const same = (path: string) => (path.endsWith("/") ? path : path + "/") === canonical
@@ -327,6 +330,18 @@ effect function interaction(site: Site, s: Session, f: Fields): Event!Refusal {
     const booking = receipts(s).length
     if (!booking || latest(s, String(booking), kind)) throw refuse("No active booking.", 409)
     return event(String(booking))
+  }
+  if (kind === "join" || kind === "leave") {
+    const ref = f.item ?? ""
+    if (!meetingRef(ref)) throw refuse("Check the meeting link.", 404)
+    const inCall = attendance(s, ref)?.kind === "join"
+    if (kind === "leave") {
+      if (!inCall) throw refuse("You are not in this call.", 409)
+      return event(ref)
+    }
+    if (inCall) throw refuse("You are already in this call.", 409)
+    if (ref.startsWith("zoom.us/") && !passcode(f.pwd ?? "")) throw refuse("Please enter the meeting passcode.")
+    return event(ref, try need(f.text, "your name"), try choice(f.detail ?? devices[0], devices))
   }
   if (kind === "deleteRecord") {
     try choice(f.item, dnsRecords(s, f.zone ?? s.selected).map(r => r.id))

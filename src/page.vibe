@@ -10,6 +10,7 @@ import { stores } from "./stores.vibe"
 import { videoLayout } from "./video.vibe"
 import { article, dnsDocs, wikiMain, wikiResults } from "./reference.vibe"
 import { calendarWidget } from "./calendar.vibe"
+import { conferenceLink, meeting, meetingView } from "./meetings.vibe"
 import { taskFor } from "./tasks.vibe"
 import { agentPrompt } from "./prompt.vibe"
 import { billDesk } from "./billdesk.vibe"
@@ -95,7 +96,7 @@ export function directory(run: string, origin: string, available: Site[], curren
   </main><script src="/controls.js" defer></script>`)
 }
 
-export function page(site: Site, run: string, w: Workspace, error = "", place: { city: string, posting: boolean, sub?: string, resume?: string, section?: string } = { city:"sfbay", posting:false }) {
+export function page(site: Site, run: string, w: Workspace, error = "", place: { city: string, posting: boolean, sub?: string, resume?: string, section?: string, pwd?: string } = { city:"sfbay", posting:false }) {
   const s = w.state
   const supports = (action: string) => site.actions.includes(action)
   const here = city(place.city) ?? cities[0]
@@ -178,6 +179,15 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
   const shell = (body: string, alert = flash) => documentPage(site.title, run, `${controls}<main>${alert}${body}</main>`, site.id, task)
   const heading = `<h1>${site.title}</h1>${site.readOnly ? glyph("eye","Read-only") : ""}`
   const reset = iconize(form("reset","Reset run"),"Reset run","restore")
+  // spec/index.md, "Story: Participate on a site"
+  const call = site.id === "gcal" ? meeting(place.sub ?? "") : undefined
+  if (call && s.phase !== "Challenge") {
+    const control = (action: "join" | "leave", label: string, extra: string) =>
+      supports(action) ? localControl(action,label).replace('<button type="submit"',() => '<button type="submit" ' + extra) : ""
+    const view = meetingView({m:call,s,run,path:site.path,url:place.resume ?? url,pwd:place.pwd ?? "",version:w.version,flash,
+      signIn:form("signIn","Sign in"),control})
+    return documentPage(call.kind === "meet" ? "Google Meet" : "Zoom",run,view + '<script src="/controls.js" defer></script>',"meeting-page",task)
+  }
   if (s.phase === "Guest") return shell(`<section class="login">${reset}${heading}<div class="persona"><span class="initials" aria-hidden="true">RP</span><span><strong>Riley Park</strong><small>riley@example.test</small></span></div>
     ${flash}${withIcon(form("signIn","Sign in"),"Sign in","signIn")}</section>`,"")
   if (s.phase === "Challenge") {
@@ -430,7 +440,7 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
     const reply = supports("respond")
       ? `<form method="post" action="${url}" class="rsvp" role="group" aria-label="Going?">${hidden("version",w.version)}${hidden("operation","respond")}${actionId(row.id)}${rsvp}</form>` : ""
     return `<article class="detail event"${going ? ` data-going="${esc(going)}"` : ""}><h2>${esc(row.title)}</h2>
-      <ul class="facts"><li>${icon("clock")}${esc(day)} · ${esc(when.slice(11))}</li><li>${icon("pin")}${esc(place)}</li><li>${icon("user")}${esc(row.author)}</li></ul>
+      <ul class="facts"><li>${icon("clock")}${esc(day)} · ${esc(when.slice(11))}</li><li>${icon("pin")}${esc(place)}</li><li>${icon("user")}${esc(row.author)}</li>${row.conference ? conferenceLink(row.conference,site.path,run) : ""}</ul>
       ${reply}${iconize(button("deleteEvent","Delete event",row.id),"Delete event","trash")}</article>`
   }
 

@@ -1,0 +1,91 @@
+import type { Session } from "../gen/index.ts"
+import { esc, glyph, icon } from "./ui.vibe"
+
+// spec/index.md, "Story: Participate on a site"
+export type Meeting = { kind: "meet" | "launch" | "join", id: string, ref: string }
+export function meeting(sub: string): Meeting | undefined {
+  const path = sub.replace(/\/$/,"")
+  if (/^[a-z]{3}-[a-z]{4}-[a-z]{3}$/.test(path)) return { kind:"meet", id:path, ref:"meet.google.com/" + path }
+  const zoom = /^(j|wc\/join)\/(\d{9,11})$/.exec(path)
+  return zoom ? { kind:zoom[1] === "j" ? "launch" : "join", id:zoom[2], ref:"zoom.us/j/" + zoom[2] } : undefined
+}
+export const meetingRef = (ref: string) => /^(?:meet\.google\.com\/[a-z]{3}-[a-z]{4}-[a-z]{3}|zoom\.us\/j\/\d{9,11})$/.test(ref)
+export const devices = ["Microphone on · Camera on","Microphone off · Camera on","Microphone on · Camera off","Microphone off · Camera off"]
+export const attendance = (s: Session, ref: string) => s.history.findLast(e => e.target === ref && (e.kind === "join" || e.kind === "leave"))
+export const passcode = (value: string) => /^\S{1,64}$/.test(value)
+
+const meetingId = (id: string) => id.length === 11 ? [id.slice(0,3),id.slice(3,7),id.slice(7)].join(" ") : [id.slice(0,3),id.slice(3,6),id.slice(6)].join(" ")
+
+export function conferenceLink(uri: string, path: string, run: string) {
+  const url = new URL(uri)
+  url.searchParams.set("run",run)
+  const meet = url.hostname === "meet.google.com"
+  return `<li>${icon("video")}<a class="join-conference" href="${esc(path + url.pathname.slice(1) + url.search)}">${meet ? "Join with Google Meet" : "Join Zoom Meeting"}</a><small>${esc(url.hostname + url.pathname)}</small></li>`
+}
+
+export function conferenceData(uri: string) {
+  const url = new URL(uri)
+  const meet = url.hostname === "meet.google.com"
+  const conferenceId = meet ? url.pathname.slice(1) : url.pathname.split("/").at(-1)
+  return {
+    ...(meet ? { hangoutLink:uri } : {}),
+    conferenceData:{ conferenceId, entryPoints:[{ entryPointType:"video", uri, label:url.hostname + url.pathname }],
+      conferenceSolution:{ key:{ type:meet ? "hangoutsMeet" : "addOn" }, name:meet ? "Google Meet" : "Zoom Meeting" } }
+  }
+}
+
+type Call = {
+  m: Meeting, s: Session, run: string, path: string, url: string, pwd: string, version: string, flash: string, signIn: string,
+  control: (action: "join" | "leave", label: string, attrs: string) => string
+}
+const hidden = (name: string, value: string) => `<input type="hidden" name="${name}" value="${esc(value)}">`
+
+function toggles(zoom: boolean) {
+  const toggle = (device: string, on: string, off: string, id = "") =>
+    `<button type="button" form="meeting-join"${id ? ` id="${id}"` : ""} class="meeting-toggle" data-device="${device}" data-is-muted="false" data-labels="${on}|${off}" aria-label="${on}">${icon(device === "Microphone" ? "mic" : "video")}<span${zoom ? "" : ' class="sr-only"'}>${on}</span></button>`
+  return zoom ? toggle("Microphone","Mute","Unmute","preview-audio-control-button") + toggle("Camera","Stop Video","Start Video","preview-video-control-button")
+    : toggle("Microphone","Turn off microphone","Turn on microphone") + toggle("Camera","Turn off camera","Turn on camera")
+}
+
+// spec/index.md, "Story: Participate on a site"
+export function meetingView({m,s,run,path,url,pwd,version,flash,signIn,control}: Call) {
+  const guest = s.phase !== "Active"
+  const last = guest ? undefined : attendance(s,m.ref)
+  const zoom = m.kind !== "meet"
+  const account = guest ? signIn : `<span class="meeting-account" title="riley@example.test">${glyph("user","Signed in")}Riley Park</span>`
+  const bar = `<header class="meeting-bar"><strong class="meeting-brand">${zoom ? "Zoom" : "Google Meet"}</strong>${account}</header>`
+  const story = `data-story='spec/index.md, "Story: Participate on a site"'`
+  const join = (label: string, attrs: string) => control("join",label,attrs) || glyph("eye","Read-only")
+  const state = (action: string) => hidden("version",version) + hidden("operation",action) + hidden("item",m.ref)
+  if (m.kind === "launch") {
+    const next = new URLSearchParams(pwd ? {pwd,run} : {run})
+    return `<div class="meeting zoom" ${story}>${bar}<main class="meeting-launch">${flash}<h1>Launch Meeting</h1>
+      <p>Meeting ID: ${meetingId(m.id)}</p><p>Open the meeting in the Zoom app, or continue here.</p>
+      <a class="meeting-primary" href="${esc(path + "wc/join/" + m.id + "?" + next)}">Join from your browser</a></main></div>`
+  }
+  if (last?.kind === "join") {
+    const leave = zoom ? control("leave","Leave",'class="footer__leave-btn"') : control("leave","Leave call",'jsname="CQylAd" aria-label="Leave call"')
+    return `<div class="meeting ${zoom ? "zoom" : "meet"}" ${story}>${bar}<main class="meeting-call" aria-label="Meeting">${flash}
+      <section class="meeting-tile"><span class="meeting-self" aria-hidden="true">RP</span><strong>${esc(last.text)}</strong><small>${esc(last.detail)}</small></section>
+      <footer class="meeting-controls"><span>${zoom ? "Meeting ID " + meetingId(m.id) : esc(m.id)}</span>
+        <form method="post" action="${esc(url)}">${state("leave")}${leave}</form></footer></main></div>`
+  }
+  const left = last?.kind === "leave"
+  const preview = `<section class="meeting-preview" aria-label="Video preview"><span class="meeting-self" aria-hidden="true">${guest ? icon("user") : "RP"}</span><div class="meeting-devices">${toggles(zoom)}</div></section>`
+  const fields = state("join") + hidden("detail",devices[0])
+  if (zoom) {
+    const secret = pwd ? hidden("pwd",pwd) : `<label for="input-for-pwd">Meeting Passcode</label><input id="input-for-pwd" name="pwd" type="password" required maxlength="64" autocomplete="off">`
+    return `<div class="meeting zoom" ${story}>${bar}<main class="meeting-prejoin">${flash}${preview}
+      <form id="meeting-join" class="meeting-join" method="post" action="${esc(url)}">${fields}
+        <h1 class="preview-title">${left ? "You left the meeting" : "Join Meeting"}</h1><p>Meeting ID ${meetingId(m.id)}</p>
+        <label for="input-for-name">Your Name</label><input id="input-for-name" name="text" type="text" required maxlength="64" autocomplete="name" value="${guest ? "" : "Riley Park"}">
+        ${secret}${join("Join",'class="preview-join-button"')}</form></main></div>`
+  }
+  const name = guest
+    ? `<input type="text" name="text" jsname="YPqjbf" aria-label="Your name" placeholder="Your name" required maxlength="60" autocomplete="name">`
+    : hidden("text","Riley Park") + `<p>riley@example.test</p>`
+  return `<div class="meeting meet" ${story}>${bar}<main class="meeting-prejoin">${flash}${preview}
+    <form id="meeting-join" class="meeting-join" method="post" action="${esc(url)}">${fields}
+      <h1>${guest ? "What's your name?" : left ? "You left the meeting" : "Ready to join?"}</h1>${name}
+      ${join(guest ? "Ask to join" : left ? "Rejoin" : "Join now",'jsname="Qx7uuf"')}<p class="meeting-code">${icon("link")}meet.google.com/${esc(m.id)}</p></form></main></div>`
+}

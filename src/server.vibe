@@ -12,6 +12,7 @@ import { directory, documentPage, page } from "./page.vibe"
 import { calendarProduct, gmailProduct } from "./productivity.vibe"
 import { cloudflareHome, dnsOverview, docsAsset } from "./cloudflare.vibe"
 import { cityPath } from "./classifieds.vibe"
+import { meeting } from "./meetings.vibe"
 import { listingCities, servesHost } from "../gen/index.effect.vibe"
 import { type Fields, type Workspace, Workspaces, Refusal, refuse, snapshot, results, records, locate, location } from "./workspace.vibe"
 import { listen, requestBody, sourceBytes, sourceText, type Tls } from "./server.host.ts"
@@ -23,7 +24,7 @@ const controls = sourceText(["controls","music","suggestions","social","tools","
 const loopback = new Set(["127.0.0.1", "::1", "::ffff:127.0.0.1"])
 const wikiRoute = /^\/(?:w\/index\.php|wiki\/(?:Special:Search|[a-zA-Z0-9_-]+_\([a-zA-Z0-9_-]+\)))\/?$/
 const addressed = /^\/(?!(?:sites|api|guide|registry|references|health)(?:\/|$))(?:[a-zA-Z0-9@_-]+\/)*[a-zA-Z0-9@_-]*$/
-const allowed = new Set(["action", "version", "item", "approved", "q", "text", "detail", "position", "tier", "pickup", "date", "time", "slot", "hours", "category", "compensation", "keywords", "email", "phone", "resume"])
+const allowed = new Set(["action", "version", "item", "approved", "q", "text", "detail", "position", "tier", "pickup", "date", "time", "slot", "hours", "category", "compensation", "keywords", "email", "phone", "resume", "pwd"])
 effect function requestText(req: IncomingMessage, html: boolean) {
   const type = req.headers["content-type"]?.split(";")[0].trim()
   if (type !== (html ? "application/x-www-form-urlencoded" : "application/json"))
@@ -217,11 +218,16 @@ effect function route(req: IncomingMessage, res: ServerResponse, { runs, restric
     url.searchParams.has("title") && url.searchParams.get("title") !== "Special:Search"))
     throw refuse("Expected Special:Search.")
   const {sub,event} = html && !classified ? try locate(site, before, part, q) : {sub:""}
-  const resume = !classified && part && !sub && before.phase !== "Active"
+  // spec/index.md, "Story: Participate on a site"
+  const call = site.id === "gcal" ? meeting(sub) : undefined
+  if (call && url.searchParams.getAll("pwd").length > 1) throw refuse("Ambiguous address.")
+  const pwd = call?.kind === "meet" ? "" : url.searchParams.get("pwd") ?? ""
+  const resume = call ? site.path + sub + "?" + new URLSearchParams(pwd ? {pwd,run} : {run})
+    : !classified && part && !sub && before.phase !== "Active"
     ? site.path + part + "?" + new URLSearchParams(field ? {[field]:q.trim(),run} : {run}) : undefined
   const currentAddress = before.phase === "Active" && html && !classified && part && url.searchParams.has("run") &&
     [...url.searchParams.keys()].every(key => key === "run" || Boolean(field) && key === field || field === "search" && ["title","fulltext"].includes(key))
-  const place = { city, posting, sub, resume:currentAddress ? url.pathname + url.search : resume,
+  const place = { city, posting, sub, pwd, resume:currentAddress && !call ? url.pathname + url.search : resume,
     ...(site.id === "chase" ? {section:url.searchParams.get("section") ?? ""} : {}) }
   if (req.method === "GET" && html) {
     if (event?.type === "readMessage") try runs.attempt(key,site,{action:event.type,item:event.refId})
