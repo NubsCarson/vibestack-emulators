@@ -242,7 +242,7 @@ async function events(api,request) {
   assert.equal(schema.name,partiful.title)
   assert.equal(schema.identifier,partiful.id)
   assert.equal((await api(schema.url)).event.title,partiful.title)
-  await api("/events/meetup/gql-ext",post({query:"mutation { eventSearch { count } }"}),400)
+  assert.match((await api("/events/meetup/gql-ext",post({query:"mutation { eventSearch { count } }"}))).errors[0].message,/Field 'eventSearch' in type 'Mutation' is undefined/)
   const create = "mutation($input: CreateEventInput!) { createEvent(input: $input) { event { id title eventUrl } errors { message code field } } }"
   const input = {groupUrlname:"sf-builders",title:"Demo agents night",description:"Local demo",startDateTime:"2026-12-20T02:00:00Z",duration:"PT2H"}
   const meetupAuth = {authorization:"Bearer sim-meetup-token"}
@@ -284,7 +284,8 @@ async function events(api,request) {
   const last = await api(lumaEvents("guests/list?event_id="+id+"&pagination_limit=2&pagination_cursor="+guestPage.next_cursor),{headers:lumaAuth})
   assert.ok(!last.has_more && last.entries.length===1 && !("next_cursor" in last))
   const second = (await api(lumaEvents("create"),signed({...draft,name:"Demo second meetup"},lumaAuth))).id
-  await api(lumaEvents("update"),signed({event_id:id},lumaAuth),405)
+  assert.deepEqual(await api(lumaEvents("update"),signed({event_id:id,name:"Demo rooftop meetup, renamed"},lumaAuth)),{})
+  assert.equal((await calendar()).find(e=>e.api_id===id).event.name,"Demo rooftop meetup, renamed")
   await api(lumaEvents("cancel/request"),signed({event_id:"evt-missing"},lumaAuth),404)
   const cancel = await api(lumaEvents("cancel/request"),signed({event_id:id},lumaAuth))
   assert.deepEqual({...cancel,cancellation_token:undefined},{cancellation_token:undefined,is_paid:false,guest_count:2})

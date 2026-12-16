@@ -135,7 +135,7 @@ export function seedCity(raw: string): SeedCity | "" {
 }
 
 export const discoveryWrites = () => ({
-  seq: 0, events: new Map<string,SeedEvent>(), drafts: new Map<string,SeedEvent>(), cancelled: new Set<string>(),
+  seq: 0, advanceMs: 0, events: new Map<string,SeedEvent>(), drafts: new Map<string,SeedEvent>(), cancelled: new Set<string>(),
   statuses: new Map<string,string>(), tokens: new Map<string,string>(),
   intros: new Map<string,Record<string,unknown>>(), proposals: new Map<string,Record<string,unknown>>(),
   rsvps: new Map<string,MeetupRsvp>(), halted: new Set<string>(), guests: new Map<string,LumaGuest>(),

@@ -211,16 +211,16 @@ it.live("Meetup organizers poll RSVPs, record new ones and cancel events through
   const gql = (query: string, variables: Record<string, unknown> = {}, headers: Record<string, string> = { authorization: "Bearer sim-meetup-token" }) =>
     call("/events/meetup/gql-ext", { body: { query, variables }, headers })
   const poll = "query PollEventRsvps($eventId: ID!) { event(id: $eventId) { id status rsvps(first: 50) { edges { node { id status updated member { id name } answer { text } } } } } }"
-  const cancel = "mutation CancelEvent($input: CancelEventInput!) { cancelEvent(input: $input) { event { id status } errors { message code field } } }"
+  const cancel = "mutation CancelEvent($input: DeleteEventInput!) { deleteEvent(input: $input) { success errors { message code field } } }"
   const anonymousPoll = try gql(poll, { eventId: "meetup-nyc-1" }, {})
-  const anonymousCancel = try gql(cancel, { input: { eventId: "meetup-nyc-1" } }, {})
+  const anonymousCancel = try gql(cancel, { input: { eventId: "meetup-nyc-1", removeFromCalendar: false } }, {})
   const seeded = (try gql(poll, { eventId: "meetup-nyc-1" })).body.data.event
   const inline = try gql('{ event(id: "meetup-nyc-1") { id } }')
   const missing = try gql(poll, { eventId: "999" })
   try Effect.try(() => {
     expect(anonymousPoll.status).toBe(401)
     expect(anonymousCancel.status).toBe(401)
-    expect(seeded.status).toBe("PUBLISHED")
+    expect(seeded.status).toBe("ACTIVE")
     expect(seeded.rsvps.edges.map((e: Json) => e.node.status)).toEqual(["YES", "YES", "NO"])
     expect(seeded.rsvps.edges[0].node).toMatchObject({ member: { name: "Demo Member One" }, answer: { text: "Happy to help set up." } })
     expect(inline.body.data.event.id).toBe("meetup-nyc-1")
@@ -231,8 +231,9 @@ it.live("Meetup organizers poll RSVPs, record new ones and cancel events through
   const input = { groupUrlname: "chicago-builders", title: "Demo hack night", description: "Bring a laptop.", startDateTime: "2027-01-20T23:00:00Z", duration: "PT1H30M", publishStatus: "PUBLISHED" }
   const made = (try gql(create, { input })).body.data.createEvent.event
   const fresh = try gql(poll, { eventId: made.id })
-  try Effect.try(() => expect(fresh.body.data.event.rsvps).toEqual({ totalCount: 0, pageInfo: { hasNextPage: false, endCursor: null }, edges: [] }))
-  for (const body of [{ eventId: made.id, name: "", status: "YES" }, { eventId: made.id, name: "Riley Example", status: "MAYBE" }]) {
+  try Effect.try(() => expect(fresh.body.data.event.rsvps).toEqual({ totalCount: 0, yesCount: 0, noCount: 0, waitlistCount: 0,
+    attendedCount: 0, noShowCount: 0, pageInfo: { hasNextPage: false, endCursor: null }, edges: [] }))
+  for (const body of [{ eventId: made.id, name: "", status: "YES" }, { eventId: made.id, name: "Riley Example", status: "PERHAPS" }]) {
     const refused = try call("/__control/meetup/rsvps", { body })
     try Effect.try(() => expect(refused.status).toBe(400))
   }
@@ -258,19 +259,19 @@ it.live("Meetup organizers poll RSVPs, record new ones and cancel events through
     expect(wrongCity.body.data.keywordSearch.count).toBe(0)
   })
 
-  const cancelled = try gql(cancel, { input: { eventId: made.id } })
+  const cancelled = try gql(cancel, { input: { eventId: made.id, removeFromCalendar: false } })
   const afterCancel = try gql(poll, { eventId: made.id })
-  const again = try gql(cancel, { input: { eventId: made.id } })
-  const cancelMissing = try gql(cancel, { input: { eventId: "999" } })
+  const again = try gql(cancel, { input: { eventId: made.id, removeFromCalendar: false } })
+  const cancelMissing = try gql(cancel, { input: { eventId: "999", removeFromCalendar: false } })
   const hidden = try gql(search, { query: "Demo hack night", lat: 41.88, lon: -87.63 })
   const deletion = try gql("mutation { deleteEvent(input: {eventId: \"1\"}) { success } }")
   try Effect.try(() => {
-    expect(cancelled.body.data.cancelEvent).toEqual({ event: { id: made.id, status: "CANCELLED" }, errors: [] })
+    expect(cancelled.body.data.deleteEvent).toEqual({ success: true, errors: [] })
     expect(afterCancel.body.data.event.status).toBe("CANCELLED")
-    expect(again.body.data.cancelEvent.errors[0].code).toBe("INVALID_ARGUMENT")
-    expect(cancelMissing.body.data.cancelEvent).toEqual({ event: null, errors: [{ message: "Event not found", code: "NOT_FOUND", field: "eventId" }] })
+    expect(again.body.data.deleteEvent.errors[0].code).toBe("INVALID_ARGUMENT")
+    expect(cancelMissing.body.data.deleteEvent).toEqual({ success: false, errors: [{ message: "Event not found", code: "NOT_FOUND", field: "eventId" }] })
     expect(hidden.body.data.keywordSearch.count).toBe(0)
-    expect(deletion.status).toBe(400)
+    expect(deletion.body).toEqual({ data: { deleteEvent: { success: false, errors: [{ message: "Event not found", code: "NOT_FOUND", field: "eventId" }] } } })
   })
 }))
 
@@ -333,15 +334,13 @@ it.live("Luma serves single guests and signs guest and event webhooks to a regis
   try Effect.try(() => {
     expect(wrongSite.status).toBe(404)
     expect(registered.status).toBe(201)
-    expect(registered.body.deliveries).toEqual([{ event: "guest.registered", url: hookUrl, status: 200 }, { event: "guest.updated", url: hookUrl, status: 200 }])
-    expect(hook.hits).toHaveLength(2)
+    expect(registered.body.deliveries).toEqual([{ event: "guest.registered", url: hookUrl, status: 200 }])
+    expect(hook.hits).toHaveLength(1)
   })
   const first = try verify(hook.hits[0]!)
-  const second = try verify(hook.hits[1]!)
   try Effect.try(() => {
     expect(first).toMatchObject({ type: "guest.registered", data: { user_email: "sam.rivera@example.com", user_first_name: "Sam", approval_status: "pending_approval",
       registration_answers: [{ label: "Company", answer: "Example Labs" }], event: { platform: "luma", id: "luma-sf-1" } } })
-    expect(second.type).toBe("guest.updated")
   })
   const id = String(registered.body.guest.id)
   const byEmail = try luma("/v1/events/guests/get?event_id=luma-sf-1&id=sam.rivera@example.com")
@@ -352,7 +351,7 @@ it.live("Luma serves single guests and signs guest and event webhooks to a regis
   })
 
   const approved = try luma("/v1/events/guests/update-status", { event_id: "luma-sf-1", guest_id: id, status: "approved" })
-  const update = try verify(hook.hits[2]!)
+  const update = try verify(hook.hits[1]!)
   try Effect.try(() => {
     expect(approved.body).toEqual({})
     expect(update).toMatchObject({ type: "guest.updated", data: { id, approval_status: "approved" } })
@@ -363,14 +362,14 @@ it.live("Luma serves single guests and signs guest and event webhooks to a regis
   try Effect.try(() => {
     expect(snoozed.status).toBe(400)
     expect(paused.body.status).toBe("paused")
-    expect(hook.hits).toHaveLength(3)
+    expect(hook.hits).toHaveLength(2)
   })
   try luma("/v2/webhooks/update", { id: created.id, status: "active", event_types: ["event.created"] })
   const event = (try luma("/v1/events/create", { name: "Demo picnic", start_at: "2027-02-01T18:00:00.000Z", timezone: "America/Los_Angeles" })).body
   const deleted = try luma("/v1/webhooks/delete", { id: created.id })
   const gone = try luma("/v2/webhooks/get?id=" + String(created.id))
   const deletedAgain = try luma("/v1/webhooks/delete", { id: created.id })
-  const createdEvent = try verify(hook.hits[3]!)
+  const createdEvent = try verify(hook.hits[2]!)
   try Effect.try(() => {
     expect(createdEvent).toMatchObject({ type: "event.created", data: { id: event.id, name: "Demo picnic", platform: "luma" } })
     expect(deleted.body).toEqual({})
