@@ -1,7 +1,9 @@
 import type { Item, Site } from "./catalog.vibe"
-import { handle, marked, playing, type Workspace } from "./workspace.vibe"
+import { authorHandle, handle, marked, playing, token, videoId, type Workspace } from "./workspace.vibe"
 import { graphic, searchIcon } from "./search.vibe"
-import { icon, iconLink, iconize, tip, type IconName } from "./ui.vibe"
+import { esc, icon, iconLink, iconize, tip, type IconName } from "./ui.vibe"
+import { illustration } from "./illustrations.vibe"
+import { mediaSize } from "./media.vibe"
 
 type VideoControls = {
   esc(value: string): string
@@ -754,4 +756,74 @@ export function videoLayout(site: Site, s: Workspace["state"], c: VideoControls)
     </ytd-mini-guide-renderer>
     <ytd-page-manager id="page-manager" class="style-scope ytd-app" tabindex="-1" role="region" aria-labelledby="yt-location">${panel()}</ytd-page-manager>
   </div></ytd-app>`
+}
+
+// spec/index.md, "Story: Find and select"
+function videoFacts(site: Site, s: Workspace["state"], row: Item, origin: string) {
+  const user = authorHandle(row.author)
+  const plays = s.history.filter(e => e.target === row.id && e.kind === "play").length
+  return {
+    id:videoId(row.id), user, name:row.author === "You" ? "Riley Park" : row.author, channelId:"UC" + token("channel:" + user,22),
+    views:String(plays), viewText:plays + (plays === 1 ? " view" : " views"),
+    clip:"/media/" + (row.author === "You" ? "solar" : row.id) + ".webm",
+    image:origin + (illustration(site,row) || "/previews/solar.svg")
+  }
+}
+
+export function playerResponse(site: Site, s: Workspace["state"], row: Item, origin: string) {
+  const {id,user,name,channelId,views,clip,image} = videoFacts(site,s,row,origin)
+  const bytes = mediaSize(clip)
+  const bitrate = Math.round(bytes * 8 / 15)
+  const thumbnail = {thumbnails:[{url:image,width:480,height:300}]}
+  return {
+    playabilityStatus:{status:"OK",playableInEmbed:true},
+    streamingData:{expiresInSeconds:"21540",adaptiveFormats:[{
+      itag:167,url:origin + clip,mimeType:'video/webm; codecs="vp8"',bitrate,width:384,height:216,contentLength:String(bytes),
+      quality:"small",fps:15,qualityLabel:"216p",projectionType:"RECTANGULAR",averageBitrate:bitrate,approxDurationMs:"15000"
+    }]},
+    videoDetails:{videoId:id,title:row.title,lengthSeconds:"15",channelId,isOwnerViewing:row.author === "You",shortDescription:row.body,
+      isCrawlable:true,thumbnail,allowRatings:true,viewCount:views,author:name,isPrivate:false,isUnpluggedCorpus:false,isLiveContent:false},
+    microformat:{playerMicroformatRenderer:{thumbnail,title:{simpleText:row.title},description:{simpleText:row.body},lengthSeconds:"15",
+      ownerProfileUrl:"http://www.youtube.com/@" + user,externalChannelId:channelId,isFamilySafe:true,viewCount:views,ownerChannelName:name}}
+  }
+}
+
+export function initialData(site: Site, s: Workspace["state"], row: Item, rows: Item[], origin: string) {
+  const {id,user,name,channelId,viewText} = videoFacts(site,s,row,origin)
+  const channel = {browseEndpoint:{browseId:channelId,canonicalBaseUrl:"/@" + user}}
+  const related = rows.filter(other => other.id !== row.id).map(other => {
+    const facts = videoFacts(site,s,other,origin)
+    return {compactVideoRenderer:{videoId:facts.id,title:{simpleText:other.title},longBylineText:{runs:[{text:facts.name}]},
+      lengthText:{simpleText:"0:15"},viewCountText:{simpleText:facts.viewText}}}
+  })
+  return {
+    contents:{twoColumnWatchNextResults:{
+      results:{results:{contents:[
+        {videoPrimaryInfoRenderer:{title:{runs:[{text:row.title}]},viewCount:{videoViewCountRenderer:{viewCount:{simpleText:viewText}}}}},
+        {videoSecondaryInfoRenderer:{owner:{videoOwnerRenderer:{title:{runs:[{text:name,navigationEndpoint:channel}]},navigationEndpoint:channel,
+          subscriberCountText:{simpleText:marked(s,row.author,"follow") ? "1 subscriber" : "No subscribers"}}},attributedDescription:{content:row.body}}}
+      ]}},
+      secondaryResults:{secondaryResults:{results:related}}
+    }},
+    currentVideoEndpoint:{watchEndpoint:{videoId:id}}
+  }
+}
+
+export function watchHead(site: Site, s: Workspace["state"], row: Item, rows: Item[], origin: string) {
+  const {id,image,channelId} = videoFacts(site,s,row,origin)
+  const watch = "https://www.youtube.com/watch?v=" + id
+  const embed = "https://www.youtube.com/embed/" + id
+  const data = (name: string, value: unknown) => `<script type="text/plain">var ${name} = ${JSON.stringify(value)
+    .replace(/[<>&\u2028\u2029]/g,c => "\\u" + c.charCodeAt(0).toString(16).padStart(4,"0"))};</script>`
+  const tag = (key: string, name: string, value: string) => `<meta ${key}="${name}" content="${esc(value)}">`
+  return `<link rel="canonical" href="${watch}"><link rel="shortlinkUrl" href="https://youtu.be/${id}">
+    ${tag("name","title",row.title)}${tag("name","description",row.body)}
+    ${tag("property","og:site_name","YouTube")}${tag("property","og:url",watch)}${tag("property","og:title",row.title)}
+    ${tag("property","og:image",image)}${tag("property","og:image:width","480")}${tag("property","og:image:height","300")}
+    ${tag("property","og:description",row.body)}${tag("property","og:type","video.other")}
+    ${tag("property","og:video:url",embed)}${tag("property","og:video:secure_url",embed)}${tag("property","og:video:type","text/html")}
+    ${tag("property","og:video:width","384")}${tag("property","og:video:height","216")}
+    ${tag("itemprop","name",row.title)}${tag("itemprop","description",row.body)}${tag("itemprop","duration","PT0M15S")}
+    ${tag("itemprop","videoId",id)}${tag("itemprop","channelId",channelId)}
+    ${data("ytInitialPlayerResponse",playerResponse(site,s,row,origin))}${data("ytInitialData",initialData(site,s,row,rows,origin))}`
 }

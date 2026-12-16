@@ -7,6 +7,8 @@ const media = new Map(files.map(name => [
   "/media/" + name,repoFile("src/media/" + name)
 ]))
 
+export const mediaSize = (path: string) => media.get(path)?.length ?? 0
+
 // spec/index.md, "Story: Participate on a site"
 export function serveMedia(req: IncomingMessage, res: ServerResponse, path: string) {
   const bytes = media.get(path)

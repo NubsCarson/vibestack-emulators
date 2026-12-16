@@ -6,6 +6,7 @@ import { marketAsset } from "./market.vibe"
 import { publicMark } from "./marks.vibe"
 import { preview } from "./illustrations.vibe"
 import { serveMedia } from "./media.vibe"
+import { playerResponse } from "./video.vibe"
 import { apiRoutes, providerReply } from "./bridge.vibe"
 import { taskFor } from "./tasks.vibe"
 import { directory, documentPage, page } from "./page.vibe"
@@ -13,7 +14,7 @@ import { calendarProduct, gmailProduct } from "./productivity.vibe"
 import { cloudflareHome, dnsOverview, docsAsset } from "./cloudflare.vibe"
 import { cityPath } from "./classifieds.vibe"
 import { listingCities, servesHost } from "../gen/index.effect.vibe"
-import { type Fields, type Workspace, Workspaces, Refusal, refuse, snapshot, results, records, locate, location } from "./workspace.vibe"
+import { type Fields, type Workspace, Workspaces, Refusal, refuse, snapshot, results, records, locate, location, videoId } from "./workspace.vibe"
 import { listen, requestBody, sourceBytes, sourceText, type Tls } from "./server.host.ts"
 
 import { registry, serviceCatalog, upstream } from "./registry.vibe"
@@ -177,6 +178,16 @@ effect function route(req: IncomingMessage, res: ServerResponse, { runs, restric
     if (path === "/favicon.ico") return send(res, 204, "")
     if (path === "/") return send(res, 200, directory(run,base,available(),id => runs.read(id + ":" + run)), "text/html")
   }
+  // spec/index.md, "Story: Find and select"
+  if (path === "/sites/youtube/youtubei/v1/player" && req.method === "POST") {
+    const input = try jsonObject(try requestText(req,false))
+    const site = sites.find(s => s.id === "youtube")!
+    const state = runs.read("youtube:" + run).state
+    if (state.phase !== "Active") throw refuse("Sign in first.",403)
+    const row = typeof input.videoId === "string" ? records(site,state).find(row => videoId(row.id) === input.videoId) : undefined
+    return send(res,200,row ? playerResponse(site,state,row,base)
+      : {playabilityStatus:{status:"ERROR",reason:"This video is unavailable"}})
+  }
   const provider = apiRoutes.find(r => path === r.base || path.startsWith(r.base + "/"))
   if (provider) {
     const body = req.method === "POST" ? try jsonObject(try requestText(req,false)) : {}
@@ -221,7 +232,7 @@ effect function route(req: IncomingMessage, res: ServerResponse, { runs, restric
     ? site.path + part + "?" + new URLSearchParams(field ? {[field]:q.trim(),run} : {run}) : undefined
   const currentAddress = before.phase === "Active" && html && !classified && part && url.searchParams.has("run") &&
     [...url.searchParams.keys()].every(key => key === "run" || Boolean(field) && key === field || field === "search" && ["title","fulltext"].includes(key))
-  const place = { city, posting, sub, resume:currentAddress ? url.pathname + url.search : resume,
+  const place = { city, posting, sub, origin:base, resume:currentAddress ? url.pathname + url.search : resume,
     ...(site.id === "chase" ? {section:url.searchParams.get("section") ?? ""} : {}) }
   if (req.method === "GET" && html) {
     if (event?.type === "readMessage") try runs.attempt(key,site,{action:event.type,item:event.refId})

@@ -7,7 +7,7 @@ import { cities, city, cityPath, citySwitcher, postLink, postingFields } from ".
 import { classifiedDirectory, googleControls, googleLayout, googleSource, searchIcon } from "./search.vibe"
 import { taskMarket, assemblyServices, rides, groceries, groceryDirectory, groceryImage, retailerResults } from "./market.vibe"
 import { stores } from "./stores.vibe"
-import { videoLayout } from "./video.vibe"
+import { videoLayout, watchHead } from "./video.vibe"
 import { article, dnsDocs, wikiMain, wikiResults } from "./reference.vibe"
 import { calendarWidget } from "./calendar.vibe"
 import { taskFor } from "./tasks.vibe"
@@ -95,7 +95,7 @@ export function directory(run: string, origin: string, available: Site[], curren
   </main><script src="/controls.js" defer></script>`)
 }
 
-export function page(site: Site, run: string, w: Workspace, error = "", place: { city: string, posting: boolean, sub?: string, resume?: string, section?: string } = { city:"sfbay", posting:false }) {
+export function page(site: Site, run: string, w: Workspace, error = "", place: { city: string, posting: boolean, sub?: string, resume?: string, section?: string, origin?: string } = { city:"sfbay", posting:false }) {
   const s = w.state
   const supports = (action: string) => site.actions.includes(action)
   const here = city(place.city) ?? cities[0]
@@ -596,7 +596,9 @@ export function page(site: Site, run: string, w: Workspace, error = "", place: {
       const previews = landing ? all.map(row => illustration(site,row)).filter(Boolean).slice(0,2)
         .map(src => `<link rel="preload" as="image" href="${src}">`).join("") : ""
       const player = landing || s.view === "item"
-      return documentPage(site.title,run,player ? previews + controls + flash + layout : flash + layout + controls,site.id,task)
+      const html = documentPage(site.title,run,player ? previews + controls + flash + layout : flash + layout + controls,site.id,task)
+      const watched = s.view === "item" ? pick(s.selected) : undefined
+      return watched ? html.replace("</head>",() => watchHead(site,s,watched,all,place.origin ?? "") + "</head>") : html
     }
     const notifications = `<section tabindex="-1" aria-label="Notifications alt+T" aria-keyshortcuts="Alt+T">
       ${flash}<output role="log" aria-label="Notifications" aria-live="polite">No new notifications</output>

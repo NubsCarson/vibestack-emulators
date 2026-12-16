@@ -60,6 +60,10 @@ export const people = (site: Site) => [...new Set(site.items.map(row => row.auth
 export const jobResults = (site: Site, s: Session) =>
   jobs(site).filter(job => matching(s.query,[job.title,job.author,job.body]))
 export const wikiPath = (row: Item) => "wiki/" + row.title.replaceAll(" ","_")
+const digits = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+export const token = (seed: string, size: number) => Array.from({length:size},(_,i) =>
+  digits[[...i + ":" + seed].reduce((h,c) => Math.imul(h ^ c.charCodeAt(0),16777619) >>> 0,2166136261) >>> 26]).join("")
+export const videoId = (id: string) => token("video:" + id,11)
 function rowPaths(site: Site, row: Item): {item?:string, profile?:string} {
   const user = authorHandle(row.author)
   switch (site.id) {
@@ -136,7 +140,7 @@ export effect function locate(site: Site, s: Session, sub: string, query = ""): 
   const target = site.id === "youtube" && canonical === "watch/" ? "watch?v=" + query : parts.join("/")
   const rows = records(site,s)
   const matches = (path?: string) => path?.replace(/\/$/,"") === target
-  const post = rows.find(row => matches(rowPaths(site,row).item))
+  const post = rows.find(row => matches(rowPaths(site,row).item) || site.id === "youtube" && target === "watch?v=" + videoId(row.id))
   if (post) return { sub: "", ...(active && !shows(s,post.id,"item") ? { event: { type: "selectItem", refId: post.id } } : {}) }
   const creator = rows.find(row => matches(rowPaths(site,row).profile))
   if (creator) {
