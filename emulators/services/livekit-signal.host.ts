@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import { STATUS_CODES } from "node:http";
 import type { Duplex } from "node:stream";
 import type { Kind, Message, Schema } from "./livekit-signal.vibe";
@@ -116,35 +115,6 @@ export function decode(schema: Schema, data: Uint8Array): Message {
     }
   }
   return message;
-}
-
-/** @throws {never} */
-export function answerSdp(offer: string, seed: string): string {
-  const [session = "", ...sections] = offer.replace(/\r?\n/g, "\n").trim().split(/\n(?=m=)/);
-  const hash = createHash("sha256").update(seed).digest();
-  const ufrag = hash.subarray(0, 6).toString("base64url");
-  const pwd = hash.subarray(6, 24).toString("base64url");
-  const fingerprint = [...createHash("sha256").update("fingerprint:" + seed).digest()].map((b) => b.toString(16).padStart(2, "0").toUpperCase()).join(":");
-  const flip: Record<string, string> = { sendonly: "recvonly", recvonly: "sendonly", sendrecv: "recvonly", inactive: "inactive" };
-  const mids: string[] = [];
-  const media = sections.map((section) => {
-    const lines = section.split("\n");
-    const [kind = "audio", port = "9", proto = "", ...formats] = (lines[0] ?? "").slice(2).split(" ");
-    const mid = lines.find((l) => l.startsWith("a=mid:"))?.slice(6) ?? String(mids.length);
-    if (port === "0") return [`m=${kind} 0 ${proto} ${formats.join(" ")}`, `a=mid:${mid}`];
-    mids.push(mid);
-    const direction = lines.map((l) => l.slice(2)).find((l) => l in flip) ?? "sendrecv";
-    const codecs = lines.filter((l) => /^a=(rtpmap|fmtp|rtcp-fb|extmap):/.test(l));
-    return [
-      `m=${kind} 9 ${proto} ${formats.join(" ")}`, "c=IN IP4 127.0.0.1", `a=ice-ufrag:${ufrag}`, `a=ice-pwd:${pwd}`, `a=fingerprint:sha-256 ${fingerprint}`,
-      "a=setup:active", `a=mid:${mid}`,
-      ...(kind === "application" ? ["a=sctp-port:5000", "a=max-message-size:262144"] : [`a=${flip[direction] ?? "recvonly"}`, "a=rtcp-mux", ...codecs]),
-      "a=end-of-candidates",
-    ];
-  });
-  const id = BigInt("0x" + hash.subarray(24, 31).toString("hex")).toString();
-  const head = ["v=0", `o=- ${id} 2 IN IP4 127.0.0.1`, "s=-", "t=0 0", ...(mids.length ? [`a=group:BUNDLE ${mids.join(" ")}`] : []), "a=ice-lite", "a=msid-semantic:WMS *"];
-  return session.startsWith("v=0") ? [...head, ...media.flat()].join("\r\n") + "\r\n" : "";
 }
 
 /** @throws {never} */
