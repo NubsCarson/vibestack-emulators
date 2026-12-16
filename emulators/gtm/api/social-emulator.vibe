@@ -168,6 +168,8 @@ const youtube = S.Struct({
 });
 const videoParts = ["brandPartner", "contentDetails", "id", "liveStreamingDetails", "localizations", "paidProductPlacementDetails",
   "player", "recordingDetails", "snippet", "statistics", "status"];
+const ownerParts = ["fileDetails", "processingDetails", "suggestions", "topicDetails"];
+const listedParts = new Set(["snippet", "status", "statistics"]);
 const privacyOptions = ["PUBLIC_TO_EVERYONE", "MUTUAL_FOLLOW_FRIENDS", "SELF_ONLY"] as const;
 const megabyte = 1_048_576;
 const error = { code: "ok", message: "", log_id: "local" };
@@ -193,7 +195,7 @@ effect function query(state: State, channel: SocialChannel, url: URL, res: Serve
   const owner = socialExamples[channel].accountId;
   const fields = query.get("fields");
   const last = path.split("/").at(-1) ?? "";
-  const { views, likes, comments, shares } = counts;
+  const { likes, comments, shares } = counts;
   if (channel === "instagram" && path === "/v27.0/" + last && fields === "status_code" && state.reels.has(last)) {
     const status = try state.reels.status(last);
     const code = state.reels.interruptStatus(last);
@@ -203,36 +205,8 @@ effect function query(state: State, channel: SocialChannel, url: URL, res: Serve
     const status = { id: last, status_code: "FINISHED", status: "Finished: Media has been uploaded and it is ready to be published." };
     return json(res, Object.fromEntries(Object.entries(status).filter(([key]) => key === "id" || fields.split(",").includes(key))));
   }
-  if (channel === "youtube" && path === "/youtube/v3/videos" && query.get("part") === "snippet,status,statistics") {
-    const id = query.get("id");
-    const upload = [...state.uploads.values()].find(entry => entry.id === id && entry.received && entry.channel === channel);
-    if (!upload) throw new BadRequest();
-    const proof = state.proofs.get(upload.id);
-    if (!proof?.assetHash) throw new BadRequest();
-    const {scenario} = state;
-    if (scenario === "read-auth") return json(res,{},401);
-    const published = state.posts.get(upload.id) === channel;
-    const privacy = published && upload.privacy !== "unlisted" ? "public" : upload.privacy;
-    const at = scenario === "stale" ? 1 : proof.publishedAt;
-    const restored = upload.title === undefined && upload.description === undefined;
-    const audience = proof.selfDeclaredMadeForKids;
-    const synthetic = proof.containsSyntheticMedia;
-    return json(res, { items: [{
-      id:scenario === "wrong-video" ? "wrong_00001" : id,
-      snippet: { channelId:scenario === "wrong-owner" ? "UC"+"x".repeat(22) : owner,
-        title:scenario === "missing-title" ? undefined : scenario === "wrong-title" ? upload.title+"!" : upload.title,
-        description:scenario === "missing-description" ? undefined : scenario === "wrong-description" ? upload.description+"!" : upload.description,
-        ...(at ? {publishedAt:new Date(at).toISOString()} : {}) },
-      ...(restored ? { rehearsal_redacted_snippet_sha256: proof.snippetHash } : {}),
-      rehearsal_request_sha256:scenario === "wrong-request" ? "0".repeat(64) : proof.requestHash,
-      rehearsal_video_sha256:scenario === "wrong-bytes" ? "0".repeat(64) : proof.assetHash,
-      status: { privacyStatus:scenario === "wrong-visibility" ? (privacy === "public" ? "unlisted" : "public") : privacy,
-        selfDeclaredMadeForKids:scenario === "missing-audience" ? undefined : scenario === "wrong-audience" ? !audience : audience,
-        containsSyntheticMedia:scenario === "missing-synthetic" ? undefined : scenario === "wrong-synthetic" ? !synthetic : synthetic,
-        uploadStatus:published ? "processed" : "uploaded" },
-      statistics: { viewCount: String(views), likeCount: String(likes), commentCount: String(comments) },
-    }] });
-  }
+  if (channel === "youtube" && path === "/youtube/v3/videos") return try youtubeList(state, url, res);
+  if (channel === "youtube" && path === "/_rehearsal/videos") return youtubeProof(state, url, res);
   const id = channel === "bluesky" ? query.get("uris") : last === "insights" ? path.split("/").at(-2) : last;
   if (graph(channel) && !(id && state.posts.get(id) === channel)) throw unsupported("get", id ?? "");
   if (!id || state.posts.get(id) !== channel) throw new BadRequest();
@@ -422,12 +396,7 @@ effect function tiktok(state: State, url: URL, input: unknown, res: ServerRespon
 
 effect function videoRequest(url: URL, input: unknown, slug?: string) {
   const { searchParams } = url;
-  const part = searchParams.get("part");
-  if (!part) throw google(400, "required", "Required parameter: part", "global");
-  for (const name of part.split(",")) {
-    if (["fileDetails", "processingDetails", "suggestions", "topicDetails"].includes(name)) throw google(400, "unexpectedPart", "'" + name + "'", "youtube.part");
-    if (!videoParts.includes(name)) throw google(400, "unknownPart", "'" + name + "'", "youtube.part");
-  }
+  try partSet(url, videoParts, ownerParts);
   const notify = searchParams.get("notifySubscribers");
   if (notify !== null && notify !== "true" && notify !== "false") throw google(400, "invalidBooleanValue", "Invalid boolean value: '" + notify + "'.", "global");
   const metadata = S.decodeUnknownEffect(youtube)(input ?? {}) catch effect () => {
@@ -538,12 +507,16 @@ effect function finishYouTube(state: State, upload: Upload, assetHash: string, r
   if (scenario !== "pending" && scenario !== "processed-pending" && upload.privacy !== "private") {
     try publishUpload(state,upload.id,upload.channel);
   }
-  json(res, youtubeVideo(state, upload), code);
+  json(res, writtenVideo(state, upload), code);
 }
+
+const audienceOf = (audience: boolean | undefined) =>
+  audience === undefined ? {} : { madeForKids: audience, selfDeclaredMadeForKids: audience };
 
 function youtubeVideo(state: State, upload: Upload) {
   const {scenario} = state;
-  const published = state.proofs.get(upload.id)?.publishedAt;
+  const proof = state.proofs.get(upload.id);
+  const published = proof?.publishedAt;
   return {
     kind: "youtube#video", etag: hashed("sha256", upload.id, "base64url").slice(0, 27), id: upload.id,
     snippet: { channelId: socialExamples.youtube.accountId, ...(upload.title === undefined ? {} : {
@@ -551,8 +524,145 @@ function youtubeVideo(state: State, upload: Upload) {
       localized: { title: upload.title, description: upload.description } }),
     ...(published ? { publishedAt: new Date(published).toISOString() } : {}) },
     status: { privacyStatus: upload.privacy, uploadStatus:scenario === "pending" || scenario === "uploaded-published" ? "uploaded" : "processed",
-      license: "youtube", embeddable: true, publicStatsViewable: true },
+      license: "youtube", embeddable: true, publicStatsViewable: true, ...audienceOf(proof?.selfDeclaredMadeForKids) },
   };
+}
+
+function writtenVideo(state: State, upload: Upload) {
+  const video = youtubeVideo(state, upload);
+  const {scenario} = state;
+  const synthetic = state.proofs.get(upload.id)?.containsSyntheticMedia;
+  return { ...video, status: { ...video.status, ...(synthetic === undefined || scenario === "missing-synthetic" ? {} :
+    { containsSyntheticMedia: scenario === "wrong-synthetic" ? !synthetic : synthetic }) } };
+}
+
+effect function partSet(url: URL, known: readonly string[], unexpected: readonly string[]) {
+  const part = url.searchParams.get("part");
+  if (!part) throw google(400, "required", "Required parameter: part", "global");
+  const names = part.split(",");
+  for (const name of names) {
+    if (unexpected.includes(name)) throw google(400, "unexpectedPart", "'" + name + "'", "youtube.part");
+    if (!known.includes(name)) throw google(400, "unknownPart", "'" + name + "'", "youtube.part");
+  }
+  return new Set(names);
+}
+
+type Mask = Map<string, Mask | null>;
+
+function addField(mask: Mask, name: string, sub: Mask | null) {
+  const prior = mask.get(name);
+  if (prior === undefined || prior === null || sub === null) {
+    mask.set(name, prior === undefined ? sub : null);
+    return;
+  }
+  for (const [key, value] of sub) addField(prior, key, value);
+}
+
+function fieldMask(text: string) {
+  let at = 0;
+  const field = (depth: number): [string, Mask | null] | undefined => {
+    const name = depth < 8 ? /^(?:\*|[A-Za-z_]\w*)/.exec(text.slice(at))?.[0] : undefined;
+    if (!name) return undefined;
+    at += name.length;
+    if (text[at] === "/") {
+      at++;
+      const sub = field(depth + 1);
+      return sub && [name, new Map([sub])];
+    }
+    if (text[at] !== "(") return [name, null];
+    at++;
+    const sub = fields(depth + 1);
+    if (!sub || text[at] !== ")") return undefined;
+    at++;
+    return [name, sub];
+  };
+  const fields = (depth: number): Mask | undefined => {
+    const mask: Mask = new Map();
+    for (;;) {
+      const entry = field(depth);
+      if (!entry) return undefined;
+      addField(mask, ...entry);
+      if (text[at] !== ",") return mask;
+      at++;
+    }
+  };
+  const mask = text.length <= 1024 ? fields(0) : undefined;
+  return at === text.length ? mask : undefined;
+}
+
+function pick(value: unknown, mask: Mask | null): unknown {
+  if (mask === null || value === null || typeof value !== "object") return value;
+  if (Array.isArray(value)) return value.map(item => pick(item, mask));
+  const kept: Record<string, unknown> = {};
+  for (const [key, item] of Object.entries(value)) {
+    const sub = mask.has(key) ? mask.get(key) : mask.get("*");
+    if (sub !== undefined) kept[key] = pick(item, sub);
+  }
+  return kept;
+}
+
+const listed = (state: State, id: string) => {
+  const upload = [...state.uploads.values()].find(entry => entry.id === id && entry.received && entry.channel === "youtube");
+  const proof = upload && state.proofs.get(upload.id);
+  return upload && proof?.assetHash ? { upload, proof } : undefined;
+};
+
+effect function youtubeList(state: State, url: URL, res: ServerResponse) {
+  const { searchParams: query } = url;
+  const parts = try partSet(url, [...videoParts, ...ownerParts], []);
+  const filter = ["chart", "id", "myRating"].filter(name => query.has(name));
+  if (!filter.length) throw google(400, "missingRequiredParameter", "No filter selected. Expected one of: myRating, id, chart", "youtube.parameter");
+  if (filter.length > 1) throw google(400, "badRequest", "Specify exactly one of chart, id, or myRating.", "global");
+  const chart = query.get("chart");
+  if (chart !== null && chart !== "mostPopular") throw google(400, "videoChartNotFound", "The requested video chart is not supported or is not available.");
+  const rating = query.get("myRating");
+  if (rating !== null && rating !== "like" && rating !== "dislike") throw google(400, "invalidParameter", "Invalid value for myRating: '" + rating + "'.", "global");
+  const ids = (query.get("id") ?? "").split(",").filter(Boolean);
+  if (ids.length > 50) throw google(400, "badRequest", "The request specifies more than 50 video IDs.", "global");
+  const selection = query.get("fields");
+  const mask = selection === null ? null : fieldMask(selection);
+  if (mask === undefined) throw google(400, "invalidParameter", "Invalid field selection " + selection, "global");
+  const found = [...new Set(ids)].flatMap(id => listed(state, id) ?? []);
+  const {scenario} = state;
+  if (scenario === "read-auth" && found.length) return json(res, {}, 401);
+  const { views, likes, comments } = counts;
+  const items = found.map(({ upload, proof }) => {
+    const video = youtubeVideo(state, upload);
+    const published = state.posts.get(upload.id) === "youtube";
+    const privacy = published && upload.privacy !== "unlisted" ? "public" : upload.privacy;
+    const at = scenario === "stale" ? 1 : proof.publishedAt;
+    const audience = scenario === "missing-audience" || proof.selfDeclaredMadeForKids === undefined ? undefined :
+      scenario === "wrong-audience" ? !proof.selfDeclaredMadeForKids : proof.selfDeclaredMadeForKids;
+    const resource = {
+      kind: video.kind, etag: video.etag, id: scenario === "wrong-video" ? "wrong_00001" : upload.id,
+      snippet: { ...video.snippet, publishedAt: at ? new Date(at).toISOString() : undefined,
+        channelId: scenario === "wrong-owner" ? "UC" + "x".repeat(22) : video.snippet.channelId,
+        ...(upload.title === undefined ? {} : {
+          ...(scenario === "missing-title" ? { title: undefined } : scenario === "wrong-title" ? { title: upload.title + "!" } : {}),
+          ...(scenario === "missing-description" ? { description: undefined } :
+            scenario === "wrong-description" ? { description: upload.description + "!" } : {}) }) },
+      status: { ...video.status, privacyStatus: scenario === "wrong-visibility" ? (privacy === "public" ? "unlisted" : "public") : privacy,
+        uploadStatus: published ? "processed" : "uploaded", madeForKids: undefined, selfDeclaredMadeForKids: undefined, ...audienceOf(audience) },
+      statistics: { viewCount: String(views), likeCount: String(likes), favoriteCount: "0", commentCount: String(comments) },
+    };
+    return Object.fromEntries(Object.entries(resource).filter(([key]) => !listedParts.has(key) || parts.has(key)));
+  });
+  const body = { kind: "youtube#videoListResponse", etag: hashed("sha256", JSON.stringify(items), "base64url").slice(0, 27),
+    items, pageInfo: { totalResults: items.length, resultsPerPage: items.length } };
+  const shown = pick(body, mask);
+  json(res, typeof shown === "object" && shown ? shown : {});
+}
+
+function youtubeProof(state: State, url: URL, res: ServerResponse) {
+  const id = url.searchParams.get("id") ?? "";
+  const entry = url.searchParams.size === 1 ? listed(state, id) : undefined;
+  if (!entry) return json(res, {}, 404);
+  const { upload, proof } = entry;
+  const {scenario} = state;
+  json(res, { id,
+    ...(upload.title === undefined && upload.description === undefined ? { rehearsal_redacted_snippet_sha256: proof.snippetHash } : {}),
+    rehearsal_request_sha256: scenario === "wrong-request" ? "0".repeat(64) : proof.requestHash,
+    rehearsal_video_sha256: scenario === "wrong-bytes" ? "0".repeat(64) : proof.assetHash });
 }
 
 effect function putVideo(state: State, url: URL, bytes: Uint8Array, req: IncomingMessage, res: ServerResponse) {
@@ -566,7 +676,7 @@ effect function putVideo(state: State, url: URL, bytes: Uint8Array, req: Incomin
     if (url.pathname !== "/upload/youtube/v3/videos" || req.headers.authorization !== "Bearer rehearsal-youtube") throw new BadRequest();
     if (bytes.length) try mediaType(req.headers["content-type"]);
   }
-  if (upload.received) return tiktok ? json(res, {}, 404) : json(res, youtubeVideo(state, upload));
+  if (upload.received) return tiktok ? json(res, {}, 404) : json(res, writtenVideo(state, upload));
   const offset = upload.offset ?? 0;
   const range = /^bytes (?:(\d+)-(\d+)|\*)\/(\d+|\*)$/.exec(req.headers["content-range"] ?? "");
   if (!tiktok && range && range[1] === undefined && !bytes.length) {

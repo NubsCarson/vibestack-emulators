@@ -516,6 +516,93 @@ function responseShape(value) {
   return "{" + Object.keys(value).sort().map(key => JSON.stringify(key) + ":" + responseShape(value[key])).join(",") + "}";
 }
 
+async function youtubeList(youtube, id) {
+  const list = (query, expected) => youtube("/youtube/v3/videos?" + query, {}, expected);
+  const full = (await list("id=" + id + "&part=snippet,status,statistics")).items[0];
+  const reordered = await list("part=status,snippet&id=" + id);
+  assert.deepEqual(reordered.items, [{ kind: full.kind, etag: full.etag, id, snippet: full.snippet, status: full.status }]);
+  assert.deepEqual((await list("part=id&id=" + id)).items, [{ kind: full.kind, etag: full.etag, id }]);
+  assert.deepEqual((await list("part=statistics&id=missing0001," + id + "," + id)).items.map(item => item.id), [id]);
+  const missing = await list("part=snippet&id=missing0001");
+  assert.deepEqual([missing.kind, missing.items, missing.pageInfo], ["youtube#videoListResponse", [], { totalResults: 0, resultsPerPage: 0 }]);
+  assert.deepEqual(await list("part=snippet&id=" + id + "&fields=items(id,snippet(title))"), { items: [{ id, snippet: { title: full.snippet.title } }] });
+  assert.deepEqual(await list("part=snippet&id=" + id + "&fields=kind,items/snippet/channelId"),
+    { kind: "youtube#videoListResponse", items: [{ snippet: { channelId: full.snippet.channelId } }] });
+  const reason = async (query, code = 400) => (await list(query, code)).error.errors[0].reason;
+  assert.equal(await reason("id=" + id), "required");
+  assert.equal(await reason("part=snippet,bogus&id=" + id), "unknownPart");
+  assert.equal(await reason("part=snippet"), "missingRequiredParameter");
+  assert.equal(await reason("part=snippet&chart=trending"), "videoChartNotFound");
+  assert.equal(await reason("part=snippet&id=" + Array(51).fill(id).join(",")), "badRequest");
+  assert.deepEqual((await list("part=id&id=" + Array(50).fill(id).join(","))).items.map(item => item.id), [id]);
+  assert.equal(await reason("part=snippet&id=" + id + "&fields=items("), "invalidParameter");
+}
+
+async function youtubeRecording(video) {
+  const sample = socialExamples.youtube;
+  const metadata = { snippet: { title: sample.title, description: sample.text }, status: { privacyStatus: sample.privacyStatus,
+    selfDeclaredMadeForKids: sample.madeForKids, containsSyntheticMedia: sample.containsSyntheticMedia } };
+  const { records } = JSON.parse(readFileSync(new URL("../emulators/gtm/fixtures/traffic.json", import.meta.url), "utf8"));
+  const recorded = (scenario, method, path) => {
+    const rows = records.filter(row => row.service === "social" && row.scenario === scenario && row.method === method && row.path === path);
+    assert.equal(rows.length, 1, scenario + " " + method + " " + path);
+    return rows[0];
+  };
+  const start = "/upload/youtube/v3/videos?notifySubscribers=false&part=snippet,status&uploadType=resumable";
+  const read = "/youtube/v3/videos?id=<value>&part=snippet,status,statistics";
+  assert.equal(recorded("youtube", "POST", start).request, responseShape(metadata));
+  const session = async scenario => {
+    const emulator = await startSocialEmulator(0, 100000, undefined, undefined, undefined, scenario);
+    const { request, as } = client(emulator.origin);
+    const auth = { authorization: token("youtube") };
+    const started = await request(start, { method: "POST", body: JSON.stringify(metadata), headers: { ...auth,
+      "content-type": "application/json; charset=UTF-8", "x-upload-content-type": "video/mp4", "x-upload-content-length": String(video.length) } });
+    const stored = await request(started.headers.get("location"), { method: "PUT", body: video, headers: { ...auth, "content-type": "video/mp4" } }, 201);
+    const resource = await stored.json();
+    const youtube = as("youtube");
+    const lookup = () => youtube(read.replace("<value>", resource.id));
+    const publish = () => youtube("/_rehearsal/publish", send({ receipt: "upload:" + resource.id }));
+    return { emulator, resource, youtube, lookup, publish };
+  };
+  const pending = await session("pending");
+  try {
+    assert.equal(responseShape(pending.resource), recorded("youtube", "PUT", "/upload/youtube/v3/videos?uploadType=resumable&upload_id=<value>").response);
+    assert.equal(pending.resource.status.containsSyntheticMedia, sample.containsSyntheticMedia);
+    assert.equal(pending.resource.status.selfDeclaredMadeForKids, sample.madeForKids);
+    const first = await pending.lookup();
+    assert.equal(first.items[0].snippet.publishedAt, undefined);
+    assert.equal(Object.hasOwn(first.items[0].status, "containsSyntheticMedia"), false);
+    assert.equal(responseShape(first), recorded("youtube", "GET", read).response);
+    await pending.publish();
+    const metrics = await pending.lookup();
+    assert.ok(Number.isFinite(Date.parse(metrics.items[0].snippet.publishedAt)));
+    assert.equal(responseShape(metrics), recorded("youtube/metrics", "GET", read).response);
+  } finally { await pending.emulator.close(); }
+  const wrong = await session("wrong-bytes");
+  try {
+    await wrong.publish();
+    assert.equal(responseShape(await wrong.lookup()), recorded("youtube/wrong-bytes", "GET", read).response);
+    assert.equal((await wrong.youtube("/_rehearsal/videos?id=" + wrong.resource.id)).rehearsal_video_sha256, "0".repeat(64));
+  } finally { await wrong.emulator.close(); }
+}
+
+async function youtubeSynthetic(related) {
+  const metadata = { snippet: { title: socialExamples.youtube.title }, status: { privacyStatus: "private", containsSyntheticMedia: true } };
+  for (const [scenario, expected] of [["pending", true], ["wrong-synthetic", false], ["missing-synthetic", undefined]]) {
+    const emulator = await startSocialEmulator(0, 100000, undefined, undefined, undefined, scenario);
+    try {
+      const youtube = client(emulator.origin).as("youtube");
+      const inserted = await youtube("/upload/youtube/v3/videos?uploadType=multipart&part=snippet,status", {
+        method: "POST", body: related(metadata), headers: { "content-type": "multipart/related; boundary=part" },
+      });
+      assert.equal(inserted.status.containsSyntheticMedia, expected, scenario);
+      assert.equal(Object.hasOwn(inserted.status, "containsSyntheticMedia"), expected !== undefined, scenario);
+      const listed = await youtube("/youtube/v3/videos?part=status&id=" + inserted.id);
+      assert.equal(Object.hasOwn(listed.items[0].status, "containsSyntheticMedia"), false, scenario);
+    } finally { await emulator.close(); }
+  }
+}
+
 async function youtubeUploads(as, origin, request) {
   const youtube = as("youtube");
   const video = Buffer.from(socialExamples.youtube.videoBase64, "base64");
@@ -530,7 +617,16 @@ async function youtubeUploads(as, origin, request) {
   assert.equal(inserted.snippet.title, title);
   assert.equal(inserted.status.privacyStatus, "unlisted");
   const listed = await youtube("/youtube/v3/videos?part=snippet,status,statistics&id=" + inserted.id);
-  assert.equal(listed.items[0].rehearsal_video_sha256, createHash("sha256").update(video).digest("hex"));
+  assert.equal(listed.kind, "youtube#videoListResponse");
+  assert.deepEqual(listed.pageInfo, { totalResults: 1, resultsPerPage: 1 });
+  assert.equal(listed.items[0].kind, "youtube#video");
+  assert.equal(listed.items[0].etag, inserted.etag);
+  assert.deepEqual(listed.items[0].snippet, inserted.snippet);
+  assert.equal(listed.items[0].statistics.favoriteCount, "0");
+  assert.deepEqual(Object.keys(listed.items[0]).filter(key => key.startsWith("rehearsal_")), []);
+  assert.equal((await youtube("/_rehearsal/videos?id=" + inserted.id)).rehearsal_video_sha256, createHash("sha256").update(video).digest("hex"));
+  await youtube("/_rehearsal/videos?id=missing", {}, 404);
+  await youtubeList(youtube, inserted.id);
   assert.equal(listed.items[0].snippet.title, title);
   assert.equal(listed.items[0].snippet.description, "");
   assert.equal(Object.hasOwn(listed.items[0].status, "selfDeclaredMadeForKids"), false);
@@ -544,21 +640,29 @@ async function youtubeUploads(as, origin, request) {
     const posted = await owner("/upload/youtube/v3/videos?uploadType=multipart&part=snippet,status", {
       method: "POST", body: related(metadata), headers: { "content-type": "multipart/related; boundary=part" },
     });
+    assert.deepEqual(posted.status, { ...metadata.status, madeForKids: false, uploadStatus: "processed",
+      license: "youtube", embeddable: true, publicStatsViewable: true });
     const path = "/youtube/v3/videos?part=snippet,status,statistics&id=" + posted.id;
+    const proof = "/_rehearsal/videos?id=" + posted.id;
     const current = (await owner(path)).items[0];
     assert.equal(current.snippet.title, title);
     assert.equal(current.snippet.description, description);
-    assert.deepEqual(current.status, { ...metadata.status, uploadStatus: "processed" });
-    assert.equal(Object.hasOwn(current, "rehearsal_redacted_snippet_sha256"), false);
+    const { containsSyntheticMedia, ...listedStatus } = posted.status;
+    assert.equal(containsSyntheticMedia, true);
+    assert.deepEqual(current.status, listedStatus);
+    const hashes = await owner(proof);
+    assert.equal(Object.hasOwn(hashes, "rehearsal_redacted_snippet_sha256"), false);
     const checkpoint = rehearsal.snapshot();
     assert.equal(JSON.stringify(checkpoint).includes(title), false);
     assert.equal(JSON.stringify(checkpoint).includes(description), false);
     const restored = await startSocialEmulator(0, 100000, checkpoint);
     try {
-      const after = (await client(restored.origin).as("youtube")(path)).items[0];
-      assert.equal(after.rehearsal_request_sha256, current.rehearsal_request_sha256);
-      assert.equal(after.rehearsal_video_sha256, current.rehearsal_video_sha256);
-      assert.equal(after.rehearsal_redacted_snippet_sha256, createHash("sha256").update(JSON.stringify({ description, title })).digest("hex"));
+      const reader = client(restored.origin).as("youtube");
+      const after = (await reader(path)).items[0];
+      const kept = await reader(proof);
+      assert.equal(kept.rehearsal_request_sha256, hashes.rehearsal_request_sha256);
+      assert.equal(kept.rehearsal_video_sha256, hashes.rehearsal_video_sha256);
+      assert.equal(kept.rehearsal_redacted_snippet_sha256, createHash("sha256").update(JSON.stringify({ description, title })).digest("hex"));
       assert.deepEqual(after.status, current.status);
       assert.equal(Object.hasOwn(after.snippet, "title"), false);
       assert.equal(Object.hasOwn(after.snippet, "description"), false);
@@ -573,38 +677,21 @@ async function youtubeUploads(as, origin, request) {
       headers: { "content-type": "multipart/related; boundary=part" },
     });
     const lookup = async () => (await review("/youtube/v3/videos?part=snippet,status,statistics&id=" + asset.id)).items[0];
-    assert.deepEqual((await lookup()).status, { privacyStatus: "private", uploadStatus: "uploaded" });
+    const plain = { license: "youtube", embeddable: true, publicStatsViewable: true };
+    assert.deepEqual((await lookup()).status, { privacyStatus: "private", uploadStatus: "uploaded", ...plain });
     const path = "/_rehearsal/publish";
     const body = send({ receipt: "upload:" + asset.id });
     await review(path, send({ receipt: "upload:unknown" }), 400);
     assert.equal((await lookup()).snippet.publishedAt, undefined);
     assert.deepEqual(await review(path, body), { id: asset.id });
     const verified = await lookup();
-    assert.deepEqual(verified.status, { privacyStatus: "public", uploadStatus: "processed" });
+    assert.deepEqual(verified.status, { privacyStatus: "public", uploadStatus: "processed", ...plain });
     assert.ok(Number.isFinite(Date.parse(verified.snippet.publishedAt)));
     await review(path, body, 400);
     assert.deepEqual(await lookup(), verified);
-    const sample = socialExamples.youtube;
-    const clip = await review("/upload/youtube/v3/videos?uploadType=multipart&part=snippet,status", {
-      method: "POST", headers: { "content-type": "multipart/related; boundary=part" },
-      body: related({ snippet: { title, description: sample.text },
-        status: { privacyStatus: "public", selfDeclaredMadeForKids: sample.madeForKids, containsSyntheticMedia: sample.containsSyntheticMedia } }),
-    });
-    const read = () => review("/youtube/v3/videos?id=" + clip.id + "&part=snippet,status,statistics");
-    const first = await read();
-    assert.equal(first.items[0].snippet.publishedAt, undefined);
-    assert.deepEqual(await review(path, send({ receipt: "upload:" + clip.id })), { id: clip.id });
-    const metrics = await read();
-    assert.ok(Number.isFinite(Date.parse(metrics.items[0].snippet.publishedAt)));
-    const traffic = JSON.parse(readFileSync(new URL("../emulators/gtm/fixtures/traffic.json", import.meta.url), "utf8"));
-    const reads = traffic.records.filter(row => row.service === "social" && row.method === "GET" &&
-      row.path === "/youtube/v3/videos?id=<value>&part=snippet,status,statistics");
-    assert.deepEqual(reads.map(row => [row.scenario, row.status, row.response]), [
-      ["youtube", 200, responseShape(first)],
-      ["youtube/metrics", 200, responseShape(metrics)],
-      ["youtube/wrong-bytes", 200, responseShape(await read())],
-    ]);
   } finally { await pending.close(); }
+  await youtubeRecording(video);
+  await youtubeSynthetic(related);
   const invalid = await insert("/upload/youtube/v3/videos?uploadType=multipart&part=snippet", { snippet: { title: "<b>Tour</b>" } }, 400);
   assert.equal(invalid.error.errors[0].reason, "invalidTitle");
   const part = await insert("/upload/youtube/v3/videos?uploadType=multipart&part=snippet,fileDetails", { snippet: { title } }, 400);
