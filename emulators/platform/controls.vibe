@@ -36,6 +36,7 @@ function profile(rec: Record<string, unknown>) {
   return {
     ...text("name"), ...text("bio"), ...text("company"), ...text("location"), ...text("blog"), ...text("email"), ...text("twitterUsername"), ...text("createdAt"),
     ...(typeof rec.hireable === "boolean" ? { hireable: rec.hireable } : {}),
+    ...(typeof rec.sponsorable === "boolean" ? { sponsorable: rec.sponsorable } : {}),
     ...count("followers"), ...count("following"),
   };
 }
@@ -100,6 +101,22 @@ export function seedGithubWorld(active: GitHubFake, body: unknown) {
       }
     }
   }
+  const apps = Array.isArray(rec.apps) ? rec.apps.slice(0, 20).flatMap((raw) => {
+    const a = asRecord(raw);
+    const kind = a?.kind === undefined ? "github_app" : a.kind;
+    const text = (value: unknown) => typeof value === "string" && /^[\w.-]{1,100}$/u.test(value) ? value : undefined;
+    if (a === undefined || (kind !== "github_app" && kind !== "oauth_app") || text(a.slug) === undefined || ((typeof a.id !== "string" || text(a.id) === undefined) && !(typeof a.id === "number" && Number.isSafeInteger(a.id) && a.id > 0))) return [];
+    const id = String(a.id), clientId = text(a.clientId), clientSecret = text(a.clientSecret);
+    const held = world.app(id) ?? world.app(clientId ?? (kind === "oauth_app" ? `Ov23li${String(a.slug)}` : `Iv1.${String(a.slug)}`));
+    if (held === undefined && kind === "github_app" && world.findAccount(`${String(a.slug)}[bot]`) !== undefined) return [];
+    const app = held ?? world.addApp({
+      id, kind, slug: String(a.slug),
+      ...(typeof a.botId === "number" && Number.isSafeInteger(a.botId) && a.botId > 0 && world.accountById(a.botId) === undefined ? { botId: a.botId } : {}),
+      ...(clientId === undefined ? {} : { clientId }),
+      ...(clientSecret === undefined ? {} : { clientSecret }),
+    });
+    return [{ id: app.id, kind: app.kind, slug: app.slug, clientId: app.clientId, ...(app.bot === undefined ? {} : { botId: app.bot.id }) }];
+  }) : undefined;
   if (Array.isArray(rec.repos)) {
     for (const raw of rec.repos) {
       const r = asRecord(raw);
@@ -260,8 +277,9 @@ export function seedGithubWorld(active: GitHubFake, body: unknown) {
   return {
     ok: true,
     seeded: { users, repos, installations, pulls },
-    app: { id: active.app.id, slug: active.app.slug, botId: active.app.bot.id, clientId: active.app.clientId },
+    app: { id: active.app.id, slug: active.app.slug, botId: active.app.bot?.id, clientId: active.app.clientId },
     tokens,
+    ...(apps === undefined ? {} : { apps }),
     ...(runs === undefined ? {} : { runs }),
     ...(releases === undefined ? {} : { releases }),
     ...(artifacts === undefined ? {} : { artifacts }),

@@ -1,6 +1,6 @@
 import { graphql } from "./github/graphql.vibe";
-import { Credentials, type Credential, type TokenScope, label, signAppJwt } from "./github/oauth.vibe";
-import { MalformedPath, failure, installationJson, issueJson, pullJson, raw, releaseAsset, repositoryJson, reply, rest, userJson, visibleTo, web as webPage } from "./github/rest.vibe";
+import { Credentials, type Credential, type TokenScope, label, oauthScopes, signAppJwt } from "./github/oauth.vibe";
+import { MalformedPath, acceptedScopes, failure, installationJson, issueJson, pullJson, raw, releaseAsset, repositoryJson, reply, rest, userJson, visibleTo, web as webPage } from "./github/rest.vibe";
 import { type App, GitHubWorld } from "./github/world.vibe";
 import { randomHex, refuse } from "./github/world.host.ts";
 import { headers, request, respond } from "./platform.host.ts";
@@ -193,6 +193,11 @@ export function githubFake(options: GitHubFakeOptions = {}): GitHubFake {
       : await decodedPath(rest({ world, credentials, credential, method: incoming.method, url, accept: incoming.headers.get("accept") ?? "", authority, webAuthority, assetsAuthority, uploadsAuthority,
         ...(upload ? { upload: { bytes: incoming.bytes, contentType: incoming.headers.get("content-type") }, body: undefined } : { body: parsedBody(incoming.bytes) }) }));
     for (const [name, value] of Object.entries(headers)) answer.headers.set(name, value);
+    const granted = oauthScopes(credential);
+    if (granted !== undefined) {
+      answer.headers.set("x-oauth-scopes", granted.join(", "));
+      answer.headers.set("x-accepted-oauth-scopes", acceptedScopes(path));
+    }
     return answer;
   };
 

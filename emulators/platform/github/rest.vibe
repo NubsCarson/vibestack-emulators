@@ -1,6 +1,6 @@
 import { encodeBase64, respond, sha256Hex } from "../platform.host.ts";
 import { changes, lineDiff } from "./diff.vibe";
-import { type Credential, type Credentials, granted } from "./oauth.vibe";
+import { type Credential, type Credentials, allows, granted } from "./oauth.vibe";
 import {
   type Access, type Account, type Advisory, type App, type Artifact, type ChangedFile, type CheckRun, type Comment, type Commit, type CommitStatus, type Deployment, type GitHubWorld, type Installation, type Item, type Label,
   type MakeLatest, type Permission, type Pull, type Release, type ReleaseAsset, type ReleaseEdit, type Repository, type Review, type Thread, type TimelineEvent, type WorkflowRun, UnsupportedQualifier, blobSha, bytesOf, permissionRank,
@@ -86,7 +86,7 @@ function actorOf(ctx: Context): Account | undefined {
 
 function access(world: GitHubWorld, credential: Credential, repo: Repository): Permission | "none" {
   switch (credential.kind) {
-    case "user": return world.permission(repo, credential.account);
+    case "user": return repo.private && !allows(credential, "repo") ? "none" : world.permission(repo, credential.account);
     case "installation": return granted(credential, repo, world, "metadata", "read") === "hidden" ? "none" : "read";
     case "anonymous": return repo.private ? "none" : "read";
     case "app": return "none";
@@ -1665,6 +1665,7 @@ effect function repoRoute(ctx: Context, repo: Repository, rest: string) {
       const outcomes = [route.need.permission].flat().map((permission) => granted(credential, repo, ctx.world, permission, route.need.level));
       if (!outcomes.includes("granted")) return outcomes.includes("hidden") ? notFound() : failure(403, "Resource not accessible by integration");
     } else if (ctx.method !== "GET" && credential.kind === "anonymous") return failure(401, "Requires authentication");
+    else if (ctx.method !== "GET" && !(rest === "/notifications" ? allows(credential, "notifications") || allows(credential, "repo") : allows(credential, "public_repo"))) return notFound();
     return route.run(ctx, repo, params);
   }
   return notFound();
@@ -1822,6 +1823,11 @@ const routes: ReadonlyArray<Route> = [
 function withAccount(ctx: Context, login: string, run: (account: Account) => Answer): Answer {
   const account = ctx.world.findAccount(login);
   return account === undefined ? notFound() : run(account);
+}
+
+export function acceptedScopes(path: string): string {
+  const repo = /^\/(?:repos\/[^/]+\/[^/]+|repositories\/\d+)(\/.*)?$/u.exec(path.replace(/\/+$/u, ""));
+  return repo === null ? "" : repo[1] === "/notifications" ? "notifications, repo" : "repo";
 }
 
 export effect function rest(ctx: Context) {

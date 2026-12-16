@@ -80,7 +80,7 @@ const behindFront = req => req.headers["x-forwarded-proto"] === "https" &&
 async function answer(res, response, origin, localize, namespace, fronted) {
   const headers = {}
   for (const [key, value] of response.headers) {
-    if (/^(?:x-ratelimit-\w+|x-request-id|x-si-[a-z-]+|x-github-[a-z-]+|retry-after|etag|last-modified|content-type|content-disposition|content-security-policy)$/.test(key)) headers[key] = value
+    if (/^(?:x-ratelimit-\w+|x-request-id|x-si-[a-z-]+|x-github-[a-z-]+|x-(?:accepted-)?oauth-scopes|retry-after|etag|last-modified|content-type|content-disposition|content-security-policy)$/.test(key)) headers[key] = value
     if (key === "link") headers.link = value.replace(/<([^>]*)>/g, (whole, target) => URL.parse(target)?.origin === origin ? "<" + carry(target, namespace) + ">" : whole)
     const target = key === "location" ? URL.parse(value, origin) : null
     if (target?.origin === origin) headers.location = target.pathname.startsWith("/__release-assets/") ? value : carry(value, namespace)
@@ -178,7 +178,7 @@ export async function startPlatform(service, port = 0) {
         if (req.headers[key]) headers.set(key,req.headers[key])
       }
       if (github && req.headers.authorization) {
-        if (!/^(?:Bearer|token) local_gh[us]_[a-f0-9-]{36}$/i.test(req.headers.authorization))
+        if (!/^(?:Bearer|token) local_gh[uso]_[a-f0-9-]{36}$/i.test(req.headers.authorization))
           return await send(refuse("Bad credentials",401,path))
         headers.set("authorization",req.headers.authorization)
       }
