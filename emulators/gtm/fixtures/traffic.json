@@ -1289,7 +1289,7 @@
       "request": null,
       "status": 200,
       "location": false,
-      "response": "{\"items\":[{\"id\":string,\"rehearsal_request_sha256\":string,\"rehearsal_video_sha256\":string,\"snippet\":{\"channelId\":string},\"statistics\":{\"commentCount\":string,\"likeCount\":string,\"viewCount\":string},\"status\":{\"privacyStatus\":string,\"uploadStatus\":string}}]}"
+      "response": "{\"items\":[{\"id\":string,\"rehearsal_request_sha256\":string,\"rehearsal_video_sha256\":string,\"snippet\":{\"channelId\":string,\"description\":string,\"title\":string},\"statistics\":{\"commentCount\":string,\"likeCount\":string,\"viewCount\":string},\"status\":{\"containsSyntheticMedia\":boolean,\"privacyStatus\":string,\"selfDeclaredMadeForKids\":boolean,\"uploadStatus\":string}}]}"
     },
     {
       "service": "social",
@@ -1313,7 +1313,7 @@
       "request": null,
       "status": 200,
       "location": false,
-      "response": "{\"items\":[{\"id\":string,\"rehearsal_request_sha256\":string,\"rehearsal_video_sha256\":string,\"snippet\":{\"channelId\":string,\"publishedAt\":string},\"statistics\":{\"commentCount\":string,\"likeCount\":string,\"viewCount\":string},\"status\":{\"privacyStatus\":string,\"uploadStatus\":string}}]}"
+      "response": "{\"items\":[{\"id\":string,\"rehearsal_request_sha256\":string,\"rehearsal_video_sha256\":string,\"snippet\":{\"channelId\":string,\"description\":string,\"publishedAt\":string,\"title\":string},\"statistics\":{\"commentCount\":string,\"likeCount\":string,\"viewCount\":string},\"status\":{\"containsSyntheticMedia\":boolean,\"privacyStatus\":string,\"selfDeclaredMadeForKids\":boolean,\"uploadStatus\":string}}]}"
     },
     {
       "service": "social",
@@ -1337,7 +1337,7 @@
       "request": null,
       "status": 200,
       "location": false,
-      "response": "{\"items\":[{\"id\":string,\"rehearsal_request_sha256\":string,\"rehearsal_video_sha256\":string,\"snippet\":{\"channelId\":string,\"publishedAt\":string},\"statistics\":{\"commentCount\":string,\"likeCount\":string,\"viewCount\":string},\"status\":{\"privacyStatus\":string,\"uploadStatus\":string}}]}"
+      "response": "{\"items\":[{\"id\":string,\"rehearsal_request_sha256\":string,\"rehearsal_video_sha256\":string,\"snippet\":{\"channelId\":string,\"description\":string,\"publishedAt\":string,\"title\":string},\"statistics\":{\"commentCount\":string,\"likeCount\":string,\"viewCount\":string},\"status\":{\"containsSyntheticMedia\":boolean,\"privacyStatus\":string,\"selfDeclaredMadeForKids\":boolean,\"uploadStatus\":string}}]}"
     },
     {
       "service": "community",
