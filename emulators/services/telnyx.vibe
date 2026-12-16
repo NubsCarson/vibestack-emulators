@@ -115,6 +115,7 @@ const decoded = (value: string) => {
     return undefined;
   }
 };
+const pageOf = (raw: unknown, fallback: number) => raw === undefined ? fallback : typeof raw === "string" && /^[0-9]{1,10}$/.test(raw) ? Number(raw) : NaN;
 const transcript = (text: string, confidence = 0.98, isFinal = true) => ({ transcription_data: { confidence, is_final: isFinal, transcript: text } });
 
 function gatherOf(body: Body): Gather | Refusal {
@@ -266,7 +267,7 @@ export async function createTelnyxEmulator(options: EmulatorOptions = {}): Promi
           const index = queue.calls.findIndex((w) => w.callControlId === decoded(queues[3] ?? ""));
           return index < 0 ? notFound() : sendJson(res, 200, { data: run.queueCallJson(queue, index) });
         }
-        const [number, size] = [Number(req.query["page[number]"] ?? 1), Number(req.query["page[size]"] ?? req.query["page[limit]"] ?? 20)];
+        const [number, size] = [pageOf(req.query["page[number]"], 1), pageOf(req.query["page[size]"] ?? req.query["page[limit]"], 20)];
         if (!isCount(number, INT32)) return refuse(res, [400, "10015", "Bad Request", "The 'page[number]' parameter must be an integer of at least 1."]);
         if (!isCount(size, 250)) return refuse(res, [400, "10015", "Bad Request", "The 'page[size]' parameter must be an integer between 1 and 250."]);
         const total = queue.calls.length;
@@ -289,7 +290,7 @@ export async function createTelnyxEmulator(options: EmulatorOptions = {}): Promi
       const calls = /^\/v2\/calls\/([^/]+)(?:\/actions\/([a-z_]+))?$/.exec(req.pathname);
       if (!calls) return notFound();
       const [, id, action] = calls;
-      const call = state.calls.find((c) => c.callControlId === decodeURIComponent(id ?? ""));
+      const call = state.calls.find((c) => c.callControlId === decoded(id ?? ""));
       if (action === undefined) return req.method === "GET" && call ? sendJson(res, 200, { data: callJson(call) }) : notFound();
       if (req.method !== "POST" || !["answer", "hangup", "speak", "gather_using_speak", "playback_start", "transfer", "transcription_start", "transcription_stop", "bridge", "enqueue", "leave_queue"].includes(action)) return notFound();
       if (!call) return refuse(res, [422, "90015", "Invalid Call Control ID", "The provided call_control_id was not valid."]);
@@ -361,6 +362,7 @@ export async function createTelnyxEmulator(options: EmulatorOptions = {}): Promi
         }
         if (existing && existing.calls.length >= existing.maxSize) return refuse(res, [422, "90036", "Queue full", `The '${name}' queue is full and can't accept more calls.`]);
         adopt();
+        run.unbridge(call);
         effects = run.enqueue(call, existing ?? run.queue(name, asNumber(body.max_size) ?? 100), asNumber(body.max_wait_time_secs) ?? null, body.keep_after_hangup === true);
       } else if (action === "leave_queue") {
         const place = run.placeOf(call);
@@ -391,13 +393,16 @@ export async function createTelnyxEmulator(options: EmulatorOptions = {}): Promi
           refuse(res, problem);
           return settle(left);
         }
-        for (const partner of state.calls.filter((c) => c.callControlId === call.bridgedTo || c.callControlId === other.bridgedTo)) partner.bridgedTo = null;
+        const own = run.placeOf(call);
+        const moved = own ? run.dequeue(own.queue, own.index, "bridged") : [];
+        run.unbridge(call);
+        run.unbridge(other);
         call.bridgedTo = other.callControlId;
         other.bridgedTo = call.callControlId;
         call.keepAfterUnbridge = park !== undefined || body.hold_after_unbridge === true;
         other.keepAfterUnbridge = park === "both";
         adopt();
-        effects = [...left, ...(other.state === "answered" ? [...run.emit(call, "call.bridged"), ...run.emit(other, "call.bridged")] : [])];
+        effects = [...left, ...moved, ...(other.state === "answered" ? [...run.emit(call, "call.bridged"), ...run.emit(other, "call.bridged")] : [])];
       } else {
         const to = asString(body.to);
         if (!to) return refuse(res, required("to"));
@@ -406,7 +411,8 @@ export async function createTelnyxEmulator(options: EmulatorOptions = {}): Promi
           connectionId: call.connectionId, from: asString(body.from) ?? call.to, to, direction: "outgoing",
           webhookUrl: loopbackUrl(body.webhook_url) ?? call.webhookUrl, clientState: clientState ?? null, transferOf: call.callControlId,
         });
-        effects = run.emit(leg, "call.initiated");
+        const own = run.placeOf(call);
+        effects = [...(own ? run.dequeue(own.queue, own.index, "bridged") : []), ...run.emit(leg, "call.initiated")];
       }
       if (commandId !== undefined) call.commands.push(commandId);
       ok();
@@ -501,6 +507,10 @@ function runner(state: TelnyxEmulatorState, namespace: string) {
     q.updated = new Date(now()).toISOString();
     return w && c ? emit(c, "call.dequeued", { queue: q.name, queue_position: index + 1, reason, wait_time_secs: waited(w) }) : [];
   };
+  const unbridge = (c: Call) => {
+    for (const partner of state.calls.filter((p) => p.callControlId === c.bridgedTo)) partner.bridgedTo = null;
+    c.bridgedTo = null;
+  };
   const expire = (): Effect[] => {
     const due = state.queues.flatMap((q) => q.calls.filter((w) => w.maxWaitSecs !== null && now() - w.enqueuedAt >= w.maxWaitSecs * 1000).map((w) => [q, w] as const));
     return due.flatMap(([q, w]) => dequeue(q, q.calls.indexOf(w), "timeout"));
@@ -524,5 +534,5 @@ function runner(state: TelnyxEmulatorState, namespace: string) {
       ...(partner && established && partner.state === "answered" && !partner.keepAfterUnbridge ? hangup(partner, "normal_clearing", "unknown") : []),
     ];
   };
-  return { made, call, emit, hangup, placeOf, queue, queueJson, queueCallJson, enqueue, dequeue, expire };
+  return { made, call, emit, hangup, placeOf, queue, queueJson, queueCallJson, enqueue, dequeue, expire, unbridge };
 }

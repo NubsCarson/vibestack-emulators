@@ -21,6 +21,7 @@ effect function telnyxWorld() {
   }
   const api = (path:string, payload:object) => send("/v2" + path,{ method:"POST", headers:{ authorization:bearer, "content-type":"application/json" }, body:JSON.stringify(payload) })
   const get = (path:string) => send("/v2" + path,{ headers:{ authorization:bearer } })
+  const remove = (path:string, authorization:string = bearer) => send("/v2" + path,{ method:"DELETE", headers:{ authorization } })
   const control = (path:string, payload:object) => send("/__control/" + path,{ method:"POST", headers:{ "content-type":"application/json" }, body:JSON.stringify(payload) })
   let seen = 0
   const next = effect (count:number) => {
@@ -46,7 +47,7 @@ effect function telnyxWorld() {
     expect(result.status,JSON.stringify(result.body)).toBe(422)
     expect(result.body.errors?.[0]).toMatchObject({ code, ...extra })
   })
-  return { action, answered, api, control, get, next, quiet, refused }
+  return { action, answered, api, control, get, next, quiet, refused, remove }
 }
 
 const ok = { status:200, body:{ data:{ result:"ok" } } }
@@ -96,7 +97,9 @@ it.live("Telnyx enqueue and leave_queue emit call.enqueued and call.dequeued and
       { call_control_id:bo, queue_position:2 }],
     meta:{ page_number:1, page_size:20, total_pages:1, total_results:2 } } }))
   try assert(try t.get("/queues/support/calls?page[size]=1&page[number]=2"), (actual) => expect(actual.body).toMatchObject({ data:[{ call_control_id:bo, queue_position:2 }], meta:{ page_number:2, page_size:1, total_pages:2, total_results:2 } }))
-  try assert(try t.get("/queues/support/calls?page[size]=251"), (actual) => expect(actual).toMatchObject({ status:400, body:{ errors:[{ code:"10015" }] } }))
+  for (const query of ["page[size]=251","page[size]=1e2","page[size]=0x10","page[size]=%20%205","page[size]=1.5","page[size]=0","page[number]=abc","page[number]=2e0"]) {
+    try assert(try t.get(`/queues/support/calls?${query}`), (actual) => expect(actual,query).toMatchObject({ status:400, body:{ errors:[{ code:"10015" }] } }))
+  }
   try assert(try t.get(`/queues/support/calls/${encodeURIComponent(bo)}`), (actual) => expect(actual.body.data).toMatchObject({ call_control_id:bo, queue_position:2 }))
   try assert(try t.get(`/queues/support/calls/${encodeURIComponent(cy)}`), (actual) => expect(actual).toMatchObject({ status:404, body:{ errors:[{ code:"10005" }] } }))
   try assert(try t.get("/queues/nobody"), (actual) => expect(actual).toMatchObject({ status:404, body:{ errors:[{ code:"10005" }] } }))
@@ -162,4 +165,68 @@ it.live("Telnyx transcription_stop with no transcription running is an idempoten
   try assert(try t.action(call,"hangup"), (actual) => expect(actual).toEqual(ok))
   try t.next(1)
   try t.refused(try t.action(call,"transcription_stop"),"90018")
+},60000)
+
+it.live("Telnyx enqueue unbridges a bridged call, so its old partner's hangup leaves it queued and a double-bridge guard lets it be taken", () => effect {
+  const t = try telnyxWorld()
+  const [a, b] = [try t.answered("+15555550141"), try t.answered("+15555550142")]
+  try assert(try t.action(a,"bridge",{ call_control_id:b }), (actual) => expect(actual).toEqual(ok))
+  try t.next(2)
+  try assert(try t.action(b,"enqueue",{ queue_name:"held" }), (actual) => expect(actual).toEqual(ok))
+  try assert(try t.next(1), (actual) => expect(kinds(actual)).toEqual([["call.enqueued",b,null]]))
+  try assert(try t.action(a,"hangup"), (actual) => expect(actual).toEqual(ok))
+  try assert(try t.next(1), (actual) => expect(kinds(actual)).toEqual([["call.hangup",a,null]]))
+  try t.quiet()
+  try assert(try t.get(`/calls/${encodeURIComponent(b)}`), (actual) => expect(actual.body.data).toMatchObject({ call_control_id:b, is_alive:true }))
+  try assert(try t.get("/queues/held/calls"), (actual) => expect(actual.body.data).toMatchObject([{ call_control_id:b, queue_position:1, is_alive:true }]))
+
+  const [x1, x2, x3] = [try t.answered("+15555550143"), try t.answered("+15555550144"), try t.answered("+15555550145")]
+  try assert(try t.action(x1,"bridge",{ call_control_id:x2 }), (actual) => expect(actual).toEqual(ok))
+  try t.next(2)
+  try t.action(x1,"enqueue",{ queue_name:"dq" })
+  try t.next(1)
+  try assert(try t.action(x3,"bridge",{ queue:"dq", prevent_double_bridge:true }), (actual) => expect(actual).toEqual(ok))
+  try assert(try t.next(3), (actual) => expect(kinds(actual)).toEqual([["call.dequeued",x1,"bridged"],["call.bridged",x3,null],["call.bridged",x1,null]]))
+  try t.refused(try t.action(x2,"bridge",{ call_control_id:x1, prevent_double_bridge:true }),"90071",failed("/call_control_id"))
+  try t.quiet()
+},60000)
+
+it.live("Telnyx bridge and transfer issued by a queued call take it out of its queue with call.dequeued bridged, and a refused bridge keeps it queued", () => effect {
+  const t = try telnyxWorld()
+  const [agent, head] = [try t.answered("+15555550151"), try t.answered("+15555550152")]
+  for (const [id, queue] of [[agent,"agents"],[head,"sq"]]) {
+    try t.action(id,"enqueue",{ queue_name:queue })
+    try t.next(1)
+  }
+  try assert(try t.action(agent,"bridge",{ queue:"sq" }), (actual) => expect(actual).toEqual(ok))
+  try assert(try t.next(4), (actual) => expect(kinds(actual)).toEqual([["call.dequeued",head,"bridged"],["call.dequeued",agent,"bridged"],["call.bridged",agent,null],["call.bridged",head,null]]))
+  for (const queue of ["agents","sq"]) try assert(try t.get(`/queues/${queue}/calls`), (actual) => expect(actual.body).toMatchObject({ data:[], meta:{ total_results:0 } }))
+
+  const b = try t.answered("+15555550153")
+  try t.action(b,"enqueue",{ queue_name:"q1" })
+  try t.next(1)
+  try assert(try t.action(b,"transfer",{ to:"+15555550109" }), (actual) => expect(actual).toEqual(ok))
+  try assert(try t.next(2), (actual) => expect(actual.map(e => [e.event_type,e.payload.reason ?? e.payload.to])).toEqual([["call.dequeued","bridged"],["call.initiated","+15555550109"]]))
+  try assert(try t.get("/queues/q1/calls"), (actual) => expect(actual.body).toMatchObject({ data:[], meta:{ total_results:0 } }))
+
+  const [c, d, gone] = [try t.answered("+15555550154"), try t.answered("+15555550155"), try t.answered("+15555550156")]
+  try t.action(c,"enqueue",{ queue_name:"q2" })
+  try t.next(1)
+  try t.action(gone,"hangup")
+  try t.next(1)
+  try t.refused(try t.action(c,"bridge",{ call_control_id:gone }),"90071",failed("/call_control_id"))
+  try t.quiet()
+  try assert(try t.get("/queues/q2/calls"), (actual) => expect(actual.body.data).toMatchObject([{ call_control_id:c, queue_position:1 }]))
+  try assert(try t.action(c,"bridge",{ call_control_id:d }), (actual) => expect(actual).toEqual(ok))
+  try assert(try t.next(3), (actual) => expect(kinds(actual)).toEqual([["call.dequeued",c,"bridged"],["call.bridged",c,null],["call.bridged",d,null]]))
+  try assert(try t.get("/queues/q2/calls"), (actual) => expect(actual.body.data).toEqual([]))
+},60000)
+
+it.live("Telnyx answers a malformed call id with its own envelopes and a DELETE with a valid key reaches the routes", () => effect {
+  const t = try telnyxWorld()
+  try assert(try t.get("/calls/%ZZ"), (actual) => expect(actual).toMatchObject({ status:404, body:{ errors:[{ code:"10005" }] } }))
+  try t.refused(try t.api("/calls/%ZZ/actions/hangup",{}),"90015")
+  try assert(try t.get("/queues/%ZZ"), (actual) => expect(actual).toMatchObject({ status:404, body:{ errors:[{ code:"10005" }] } }))
+  try assert(try t.remove("/queues/support"), (actual) => expect(actual).toMatchObject({ status:404, body:{ errors:[{ code:"10005", title:"Resource not found" }] } }))
+  try assert(try t.remove("/queues/support","Bearer KEYSIMTELNYX_wrong"), (actual) => expect(actual).toMatchObject({ status:401, body:{ errors:[{ code:"10009" }] } }))
 },60000)

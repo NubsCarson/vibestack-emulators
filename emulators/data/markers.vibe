@@ -49,7 +49,7 @@ export const markers: readonly Marker[] = [
   { service: "openfda", route: /^GET \/drug\/label\.json$/, name: "?api_key", values: ["sim-openfda-api-key"] },
   { service: "twilio", route: /^(?:GET|POST|DELETE) \/(?:(?:2010-04-01|v2)\/|lookups\/v2\/PhoneNumbers\/|verify\/v2\/Services(?:\/|$))/, name: "basic auth",
     values: [twilioAccount.sid + ":" + twilioAccount.authToken, twilioAccount.apiKey + ":" + twilioAccount.apiSecret] },
-  bearer("telnyx", /^(?:GET|POST|PATCH) \/v2\//, "KEYSIMTELNYX_sim-telnyx-api-key"),
+  bearer("telnyx", /^(?:GET|POST|PATCH|DELETE) \/v2\//, "KEYSIMTELNYX_sim-telnyx-api-key"),
   bearer("blooio", /^(?:GET|POST|PATCH|DELETE) \/v4\//, "sim-blooio-api-key"),
   bearer("resend", /^(?:GET|POST|PATCH|DELETE) \//, "re_sim_resend_api_key"),
   bearer("resend", /^POST \/emails(?:\/batch)?$/, "re_sim_resend_sending_key"),
