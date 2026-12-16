@@ -72,6 +72,37 @@ it.live("a Blooio client finds or creates a chat, then reads the contact behind 
   const rest = try api("GET", "/contacts?limit=200&cursor=" + first.body.next_cursor)
   try assert([...first.body.data, ...rest.body.data].map((c: Json) => c.id), (actual) => expect(new Set(actual).size).toBe(4))
   try refused(try api("GET", "/contacts?limit=0"), 422, "invalid_parameter")
+
+  const everyone = try api("GET", "/contacts?offset=0&limit=4")
+  try assert(everyone.body, (actual) => expect(actual).toMatchObject({ has_more: false, next_cursor: null, pagination: { limit: 4, offset: 0, total: 4 } }))
+  try assert(try api("GET", "/contacts?offset=1&limit=1"), (actual) => expect(actual.body).toEqual({
+    data: [everyone.body.data[1]], has_more: true, next_cursor: null, pagination: { limit: 1, offset: 1, total: 4 }
+  }))
+  try assert(try api("GET", "/contacts?q=AVERY"), (actual) => expect(actual.body).toMatchObject({ data: [{ id: avery.body.data.id }], has_more: false, pagination: { offset: 0, total: 1 } }))
+  try assert(try api("GET", "/contacts?q=example.test"), (actual) => expect(actual.body.data.map((c: Json) => c.id)).toEqual([mail.body.data.id]))
+  try assert(try api("GET", "/contacts?tag=vip"), (actual) => expect(actual.body).toMatchObject({ data: [], pagination: { total: 0 } }))
+  try assert(try api("GET", "/contacts?sort=name_asc"), (actual) => expect(actual.body.data.map((c: Json) => c.name)).toEqual(["Avery Example", "No handle yet", null, null]))
+  try assert(try api("GET", "/contacts?sort=name_desc"), (actual) => expect(actual.body.data.map((c: Json) => c.name)).toEqual([null, null, "No handle yet", "Avery Example"]))
+  try assert(try api("GET", "/contacts?filter=outbound_last"), (actual) => expect(actual.body.data.map((c: Json) => c.id)).toEqual([created.body.contact_id]))
+  try assert(try api("GET", "/contacts?filter=no_tags"), (actual) => expect(actual.body.pagination.total).toBe(4))
+  try refused(try api("GET", "/contacts?offset=-1"), 422, "invalid_parameter")
+  try refused(try api("GET", "/contacts?sort=alphabetical"), 422, "invalid_parameter")
+  try refused(try api("GET", "/contacts?filter=starred"), 422, "invalid_parameter")
+  try refused(try api("GET", "/contacts?agent_id=agt_missing"), 422, "invalid_parameter")
+  try refused(try api("GET", "/contacts?offset=0&cursor=" + first.body.next_cursor), 422, "invalid_parameter")
+  try refused(try api("GET", "/contacts?q=" + "x".repeat(257)), 422, "invalid_parameter")
+
+  const longest = "a".repeat(64) + "@" + "b".repeat(250) + ".test"
+  try assert(try api("POST", "/contacts", { identifier: longest }), (actual) => expect(actual.status).toBe(201))
+  try refused(try api("POST", "/contacts", { identifier: "a" + longest }), 422, "invalid_parameter")
+  try refused(try api("POST", "/chats", { channel_id: imessage, to: "a@" + ".".repeat(398) + "@" }), 422, "invalid_parameter")
+  const hostile = "a@" + ".".repeat(100000) + "@"
+  const started = Date.now()
+  try refused(try api("POST", "/chats", { channel_id: imessage, to: hostile }), 422, "invalid_parameter")
+  try refused(try api("POST", "/contacts", { identifier: hostile }), 422, "invalid_parameter")
+  try refused(try api("POST", "/groups", { channel_id: imessage, members: [hostile] }), 422, "invalid_members")
+  try refused(try api("POST", "/messages", { to: hostile, text: "Hi" }), 422, "invalid_recipient")
+  try assert(Date.now() - started, (elapsed) => expect(elapsed).toBeLessThan(2000))
 }, 60000)
 
 it.live("a Blooio client creates a group and pages through groups and members", () => effect {
@@ -112,15 +143,34 @@ it.live("a Blooio client sends a poll on its iMessage line, votes by index or te
   } } }))
   const pollId = poll.body.data.id
   try assert(try api("GET", `/chats/${chat}/messages/${pollId}`), (actual) => expect(actual.body.data).toMatchObject({ type: "poll", poll: { title: "Dinner?" } }))
+  try assert(try api("GET", `/chats/${chat}/messages/${pollId}/status`), (actual) => expect(actual.body.data).toMatchObject({ status: "sent", protocol: "imessage" }))
+  try assert(try api("GET", `/channels/${imessage}/capabilities`), (actual) => expect(actual.body.data.capabilities.content).toContain("poll"))
+  try assert(try api("GET", `/channels/${sms}/capabilities`), (actual) => expect(actual.body.data.capabilities.content).not.toContain("poll"))
 
-  try assert(try api("POST", `/chats/${chat}/polls/${pollId}/vote`, { option_index: 1 }), (actual) => expect(actual).toEqual({ status: 201, body: { data: {
+  const ramen = try api("POST", `/chats/${chat}/polls/${pollId}/vote`, { option_index: 1 })
+  try assert(ramen, (actual) => expect(actual).toEqual({ status: 201, body: { data: {
     id: expect.stringMatching(/^msg_/), poll_id: pollId, voted_option: "Ramen", toggled: "on", active_votes: ["Ramen"], active_vote_indices: [1]
+  } } }))
+  try assert(try api("GET", `/chats/${chat}/messages/${ramen.body.data.id}`), (actual) => expect(actual).toMatchObject({ status: 200, body: { data: {
+    id: ramen.body.data.id, chat_id: chat, type: "poll_vote", reply_to_message_id: pollId, direction: "outbound", status: "queued"
   } } }))
   try assert(try api("POST", `/chats/${chat}/polls/${pollId}/vote`, { option: "Tacos" }), (actual) => expect(actual).toMatchObject({ status: 201, body: { data: { voted_option: "Tacos", toggled: "on", active_votes: ["Tacos", "Ramen"], active_vote_indices: [0, 1] } } }))
   try assert(try api("GET", `/chats/${chat}/polls/${pollId}`), (actual) => expect(actual.body.data).toEqual({ poll_id: pollId, chat_id: chat, title: "Dinner?",
     options: [{ text: "Tacos", votes: 1 }, { text: "Ramen", votes: 1 }, { text: "Pizza", votes: 0 }], total_votes: 2 }))
   try assert(try api("POST", `/chats/${chat}/polls/${pollId}/vote`, { option_index: 0, option: "Tacos" }), (actual) => expect(actual).toMatchObject({ status: 201, body: { data: { toggled: "off", active_votes: ["Ramen"] } } }))
-  try assert(try api("POST", `/chats/${chat}/polls/${pollId}/vote`, { option: "Ramen" }), (actual) => expect(actual).toMatchObject({ status: 200, body: { data: { toggled: "off", active_votes: [], active_vote_indices: [] } } }))
+  const cleared = try api("POST", `/chats/${chat}/polls/${pollId}/vote`, { option: "Ramen" })
+  try assert(cleared, (actual) => expect(actual).toMatchObject({ status: 200, body: { data: { toggled: "off", active_votes: [], active_vote_indices: [] } } }))
+  try assert(try api("GET", `/chats/${chat}/messages/${ramen.body.data.id}`), (actual) => expect(actual.body.data.status).toBe("superseded"))
+  try assert(try api("GET", `/chats/${chat}/messages/${ramen.body.data.id}/status`), (actual) => expect(actual.body.data.status).toBe("superseded"))
+  try assert(try api("GET", `/chats/${chat}/messages`), (actual) => expect(actual.body.data.map((m: Json) => [m.type, m.status])).toEqual([
+    ["poll_vote", "queued"], ["poll_vote", "superseded"], ["poll_vote", "superseded"], ["poll_vote", "superseded"], ["poll", "sent"]
+  ]))
+  try assert(cleared.body.data.id, (id) => expect(id).not.toBe(ramen.body.data.id))
+
+  const greenBubble = (try api("POST", "/chats", { channel_id: imessage, to: "+15555550125" })).body.id
+  try refused(try api("POST", `/chats/${greenBubble}/polls`, { title: "Dinner?", options: ["Tacos", "Ramen"] }), 422, "invalid_content")
+  try refused(try api("POST", `/chats/${greenBubble}/polls/${pollId}/vote`, { option_index: 0 }), 422, "invalid_content")
+  try assert(try api("GET", `/chats/${greenBubble}/messages`), (actual) => expect(actual.body.data).toEqual([]))
 
   try refused(try api("POST", `/chats/${chat}/polls`, { options: ["Tacos", "Ramen"] }), 422, "invalid_content")
   try refused(try api("POST", `/chats/${chat}/polls`, { title: "Dinner?", options: ["Tacos"] }), 422, "invalid_content")
