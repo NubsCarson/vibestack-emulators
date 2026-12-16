@@ -214,10 +214,18 @@ async function page(port, expected, signal, visit = {}) {
         "const action=" + JSON.stringify(action) + ";" +
         "if(action && !(" + validControl + ")(e,action)) return false;" +
         "const destination=" + JSON.stringify(destination) + ";if(destination && e.href !== destination)return false;" +
-        "const center = () => {const b=e.getBoundingClientRect(),x=b.left+b.width/2,y=b.top+b.height/2;" +
-        "return e.isConnected && e.contains(document.elementFromPoint(x,y)) ? {x,y} : null};" +
-        "if(!center()) e.scrollIntoView({block:'center',behavior:'instant'});" +
-        "return new Promise(done => requestAnimationFrame(() => done(center() || 1)))})()");
+        "const center = () => {const b=e.getBoundingClientRect(),lx=b.left+b.width/2,ly=b.top+b.height/2;" +
+        "const vv=window.visualViewport,ox=vv?vv.offsetLeft:0,oy=vv?vv.offsetTop:0,scale=vv?vv.scale:1;" +
+        "const vvw=vv?vv.width:innerWidth,vvh=vv?vv.height:innerHeight;" +
+        "if(!e.isConnected||lx<ox||lx>ox+vvw||ly<oy||ly>oy+vvh||!e.contains(document.elementFromPoint(lx,ly)))return null;" +
+        "return {x:(lx-ox)*scale,y:(ly-oy)*scale,vh:innerHeight,vvh,oy,scale}};" +
+        "if(!center()) e.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'});" +
+        "return new Promise(done => requestAnimationFrame(() => {" +
+        "const first=center();if(!first)return done(1);" +
+        "setTimeout(() => requestAnimationFrame(() => {" +
+        "const second=center();" +
+        "if(!second||Math.abs(first.x-second.x)>=1||Math.abs(first.y-second.y)>=1||Math.abs(first.vh-second.vh)>=1||Math.abs(first.vvh-second.vvh)>=1||Math.abs(first.oy-second.oy)>=1||Math.abs(first.scale-second.scale)>=0.01)return done(1);" +
+        "done({x:second.x,y:second.y})}),100)}))})()");
       assert.notEqual(point,false,"Unexpected form target or binding");
       if (Number.isSafeInteger(point)) { count = point; return; }
       return point;
@@ -370,9 +378,19 @@ async function researchSite(session,site,visit,full = false,mediaVerified = []) 
         await tab.send("Input.dispatchKeyEvent",{ ...key,type:"keyDown",text:"\r" });
         await tab.send("Input.dispatchKeyEvent",{ ...key,type:"keyUp" });
       } else await tab.tap(selector,compactGoogle ? "Google Search" : label,undefined,expected);
+      const started = Date.now();
+      let retried = false;
       state = await until(async () => {
         const next = await read();
-        return next.version !== version && next;
+        if (next.version !== version) return next;
+        if (!enter && !retried && Date.now() - started >= 5000) {
+          const ready = await tab.evaluate("document.readyState === 'complete' && document.querySelector('input[name=version]')?.value === " + JSON.stringify(version)).catch(() => false);
+          if (ready) {
+            retried = true;
+            process.stderr.write("Retrying local " + action + " tap on " + id + "\n");
+            await tab.tap(selector,compactGoogle ? "Google Search" : label,undefined,expected);
+          }
+        }
       },tab.signal,"local " + action + " result");
       assert.equal(state.phase,phase);
     },version);
@@ -380,8 +398,16 @@ async function researchSite(session,site,visit,full = false,mediaVerified = []) 
   async function fillField(selector, text) {
     await visit(scope,async tab => {
       await tab.tap(selector);
-      await until(() => tab.evaluate("(() => { const el = document.activeElement; return !!el && el.matches(" + JSON.stringify(selector) + "); })()"),
-        tab.signal,"the focused field " + selector);
+      let lastTap = Date.now();
+      await until(async () => {
+        const focused = await tab.evaluate("(() => { const el = document.activeElement; return !!el && el.matches(" + JSON.stringify(selector) + "); })()");
+        if (focused) return true;
+        if (Date.now() - lastTap >= 2000) {
+          process.stderr.write("Retrying tap to focus " + selector + " on " + id + "\n");
+          await tab.tap(selector);
+          lastTap = Date.now();
+        }
+      },tab.signal,"the focused field " + selector);
       const existing = await tab.evaluate("document.activeElement.value");
       if (existing) {
         await tab.evaluate("document.activeElement.select()");
@@ -392,6 +418,7 @@ async function researchSite(session,site,visit,full = false,mediaVerified = []) 
       }
       await tab.send("Input.insertText",{text});
       await until(() => tab.evaluate("document.activeElement.value === " + JSON.stringify(text)),tab.signal,"filling " + selector);
+      await tab.evaluate("document.activeElement?.blur?.()");
     },state.version);
   }
   async function selectOption(selector, value) {
