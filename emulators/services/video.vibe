@@ -83,12 +83,22 @@ const HEYGEN_AVATARS = [
   ["Avery_Desk_Front_public", "Avery at a desk", "female"],
   ["Rowan_Studio_Side_public", "Rowan in a studio", "male"],
   ["Sage_Outdoor_Casual_public", "Sage outdoors", "female"],
+  ["Angela-inblackskirt-20220820", "Angela in Black Skirt", "female"],
+  ["Angela-inTshirt-20220820", "Angela in T-shirt", "female"],
+  ["Daisy-inskirt-20220818", "Daisy in Skirt", "female"],
+  ["Monica_inSleeveless_20220819", "Monica in Sleeveless", "female"],
+  ["Tyler-incasualsuit-20220721", "Tyler in Casual Suit", "male"],
+  ["Anna_public_3_20240108", "Anna in Brown T-shirt", "female"],
+  ["Kristin_public_2_20240108", "Kristin in Black Suit", "female"],
+  ["Josh_lite3_20230714", "Josh Lite 3", "male"],
 ] as const;
 const HEYGEN_TALKING_PHOTOS = [["tp_emu_lighthouse_keeper", "Lighthouse keeper"]] as const;
 const HEYGEN_VOICES = [
   ["hv_emu_clear_en_f", "Clear", "English", "female"],
   ["hv_emu_steady_en_m", "Steady", "English", "male"],
   ["hv_emu_bright_es_f", "Brillante", "Spanish", "female"],
+  ["1bd001e7e50f421d891986aad5158bc8", "Stock English voice", "English", "female"],
+  ["2d5b0e6cf36f460aa7fc47e3eee4ba54", "Stock English narrator", "English", "female"],
 ] as const;
 const HEDRA_MODELS = [{
   id: "d1dd37a3-e39a-4854-a298-6510289f9cf2", slug: "character-3", name: "Character-3", type: "video",

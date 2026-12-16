@@ -3,13 +3,16 @@ import { asNumber, asRecord, asString, sendJson, type EmulatorOptions, type Runn
 import { isMarker } from "../data/markers.vibe";
 import { body, createLoopbackService, deliver, digest, isLoopbackUrl, type Delivery, type Json } from "./commerce.vibe";
 
-type Variant = { id: number; external_id: string; product: number; variant_id: number; catalog_product: number; name: string; cost: number; retail: number; sku: string };
+type Variant = { id: number | null; external_id: string | null; product: number; variant_id: number; catalog_product: number; name: string; cost: number; retail: number; sku: string | null; image?: string };
+type CatalogVariant = { id: number; name: string; size: string; color: string | null; price: string };
+type CatalogProduct = { id: number; type: string; type_name: string; title: string; brand: string | null; model: string; image: string; variants: CatalogVariant[] };
 type Config = { url: string; types: string[]; params: unknown[] };
 export interface PrintfulEmulatorState {
   seq: number;
   orders: Json[];
   webhook: Config | null;
   deliveries: Delivery[];
+  catalog: CatalogProduct[];
 }
 
 const PRODUCTS = [
@@ -21,6 +24,12 @@ const VARIANTS: Variant[] = [
     name: `Fictional Trail Tee / ${size}`, cost: 12.95, retail: 24, sku: `TT-${size}` })),
   { id: 401010, external_id: "harbor-poster-18x24", product: 301002, variant_id: 1349, catalog_product: 1, name: "Harbor Lights Poster / 18x24", cost: 9.25, retail: 18, sku: "HLP-1824" },
 ];
+const CATALOG: CatalogProduct[] = [
+  { id: 71, type: "T-SHIRT", type_name: "T-Shirt", title: "Unisex Staple T-Shirt | Bella + Canvas 3001", brand: "Bella + Canvas", model: "3001",
+    image: "https://files.example.test/printful/catalog/71.png", variants: ["S", "M", "L"].map((size, i) => ({ id: 4011 + i, name: `Unisex Staple T-Shirt | Bella + Canvas 3001 (White / ${size})`, size, color: "White", price: "12.95" })) },
+  { id: 1, type: "POSTER", type_name: "Poster", title: "Enhanced Matte Paper Poster (in)", brand: null, model: "Enhanced Matte Paper Poster (in)",
+    image: "https://files.example.test/printful/catalog/1.png", variants: [{ id: 1349, name: "Enhanced Matte Paper Poster (in) (18″×24″)", size: "18″×24″", color: null, price: "9.25" }] },
+];
 const TYPES = ["package_shipped", "package_returned", "order_created", "order_updated", "order_failed", "order_canceled", "order_put_hold", "order_remove_hold", "product_synced", "product_updated", "product_deleted"];
 const STATES_REQUIRED = ["US", "CA", "AU"];
 const money = (n: number) => n.toFixed(2);
@@ -30,9 +39,44 @@ const ok = (res: ServerResponse, result: unknown, extra: Json = {}) => sendJson(
 const unix = () => Math.floor(Date.now() / 1000);
 const storeOf = (namespace: string) => 10_000_000 + (Number.parseInt(digest(`printful:${namespace}`, 6), 16) % 9_000_000);
 
-function variantFrom(item: Json): Variant | undefined {
-  return VARIANTS.find((v) => item.sync_variant_id !== undefined ? v.id === asNumber(item.sync_variant_id)
+const catalogOf = (state: PrintfulEmulatorState) => [...state.catalog, ...CATALOG.filter((p) => !state.catalog.some((s) => s.id === p.id))];
+const catalogVariant = (state: PrintfulEmulatorState, id: number | undefined) =>
+  catalogOf(state).flatMap((product) => product.variants.map((variant) => ({ product, variant }))).find(({ variant }) => variant.id === id);
+const productView = (p: CatalogProduct) => ({ id: p.id, main_category_id: 24, type: p.type, type_name: p.type_name, title: p.title, brand: p.brand, model: p.model, image: p.image,
+  variant_count: p.variants.length, currency: "USD", options: [], dimensions: null, is_discontinued: false, avg_fulfillment_time: null, description: `${p.title}.`, techniques: [], files: [], origin_country: null });
+const variantView = (p: CatalogProduct, v: CatalogVariant) => ({ id: v.id, product_id: p.id, name: v.name, size: v.size, color: v.color, color_code: null, color_code2: null, image: p.image,
+  price: v.price, in_stock: true, availability_regions: { US: "United States" }, availability_status: [{ region: "US", status: "in_stock" }], material: [] });
+
+function variantFrom(state: PrintfulEmulatorState, item: Json): Variant | undefined {
+  const synced = VARIANTS.find((v) => item.sync_variant_id !== undefined ? v.id === asNumber(item.sync_variant_id)
     : item.external_variant_id !== undefined ? v.external_id === item.external_variant_id : v.variant_id === asNumber(item.variant_id));
+  const found = synced || item.sync_variant_id !== undefined || item.external_variant_id !== undefined ? undefined : catalogVariant(state, asNumber(item.variant_id));
+  return synced ?? (found && { id: null, external_id: null, product: 0, variant_id: found.variant.id, catalog_product: found.product.id, name: found.variant.name,
+    cost: Number(found.variant.price), retail: Number(found.variant.price), sku: null, image: found.product.image });
+}
+
+function seedCatalog(input: Json): CatalogProduct[] | string {
+  const products = Array.isArray(input.products) ? input.products.map((p) => asRecord(p) ?? {}) : [];
+  if (products.length === 0 || products.length > 500) return "products must list 1 to 500 catalog products";
+  const seeded: CatalogProduct[] = [];
+  for (const [index, p] of products.entries()) {
+    const variants = Array.isArray(p.variants) ? p.variants.map((v) => asRecord(v) ?? {}) : [];
+    const id = asNumber(p.id);
+    const title = asString(p.title);
+    if (id === undefined || !Number.isInteger(id) || id < 1 || !title || variants.length === 0 || variants.length > 500) return `products[${String(index)}] needs an integer id, a title and 1 to 500 variants`;
+    const list: CatalogVariant[] = [];
+    for (const v of variants) {
+      const vid = asNumber(v.id);
+      const price = Number(v.price ?? "0");
+      if (vid === undefined || !Number.isInteger(vid) || vid < 1 || !Number.isFinite(price) || price < 0) return `products[${String(index)}] variants need an integer id and a non-negative price`;
+      const size = asString(v.size) ?? "";
+      const color = asString(v.color) ?? null;
+      list.push({ id: vid, size, color, price: money(price), name: asString(v.name) ?? `${title} (${[color, size].filter(Boolean).join(" / ")})` });
+    }
+    seeded.push({ id, title, type: asString(p.type) ?? "T-SHIRT", type_name: asString(p.type_name) ?? "Catalog product", brand: asString(p.brand) ?? null, model: asString(p.model) ?? title,
+      image: asString(p.image) ?? `https://files.example.test/printful/catalog/${String(id)}.png`, variants: list });
+  }
+  return seeded;
 }
 
 function recipientProblem(recipient: Json | undefined): string | undefined {
@@ -60,8 +104,15 @@ function rates(recipient: Json, count: number) {
 export async function createPrintfulEmulator(options: EmulatorOptions = {}): Promise<RunningEmulator<PrintfulEmulatorState>> {
   return createLoopbackService<PrintfulEmulatorState>({
     options,
-    createInitial: () => ({ seq: 0, orders: [], webhook: null, deliveries: [] }),
+    createInitial: () => ({ seq: 0, orders: [], webhook: null, deliveries: [], catalog: [] }),
     onControl: async (req, res, ctx) => {
+      if (req.pathname === "/__control/catalog" && req.method === "POST") {
+        const seeded = seedCatalog(body(req));
+        if (typeof seeded === "string") return sendJson(res, 400, { ok: false, error: seeded });
+        const state = ctx.getState();
+        state.catalog = [...state.catalog.filter((p) => !seeded.some((s) => s.id === p.id)), ...seeded];
+        return sendJson(res, 200, { ok: true, products: state.catalog.length, variants: state.catalog.reduce((n, p) => n + p.variants.length, 0) });
+      }
       const match = /^\/__control\/orders\/(\d+)\/ship$/.exec(req.pathname);
       if (!match || req.method !== "POST") return undefined;
       const state = ctx.getState();
@@ -113,6 +164,20 @@ export async function createPrintfulEmulator(options: EmulatorOptions = {}): Pro
             files: [], options: [], main_category_id: 24, warehouse_product_variant_id: null, availability_status: "active" })),
         });
       }
+      if (path === "/products" && method === "GET") {
+        const category = query.category_id === undefined ? undefined : query.category_id.split(",").map(Number);
+        return ok(res, catalogOf(state).filter(() => !category || category.includes(24)).map(productView));
+      }
+      const catalogProduct = /^\/products\/(\d+)$/.exec(path);
+      if (catalogProduct && method === "GET") {
+        const found = catalogOf(state).find((p) => p.id === Number(catalogProduct[1]));
+        return found ? ok(res, { product: productView(found), variants: found.variants.map((v) => variantView(found, v)) }) : fail(res, 404, "Product not found");
+      }
+      const variantPath = /^\/products\/variant\/(\d+)$/.exec(path);
+      if (variantPath && method === "GET") {
+        const found = catalogVariant(state, Number(variantPath[1]));
+        return found ? ok(res, { variant: variantView(found.product, found.variant), product: productView(found.product) }) : fail(res, 404, "Variant not found");
+      }
       if (path === "/shipping/rates" && method === "POST") {
         const input = body(req);
         const recipient = asRecord(input.recipient);
@@ -120,7 +185,7 @@ export async function createPrintfulEmulator(options: EmulatorOptions = {}): Pro
         if (problem || !recipient) return fail(res, 400, problem ?? "");
         const items = Array.isArray(input.items) ? input.items.map((i) => asRecord(i) ?? {}) : [];
         if (items.length === 0) return fail(res, 400, "Items: Items are missing");
-        const bad = items.findIndex((i) => !variantFrom(i));
+        const bad = items.findIndex((i) => !variantFrom(state, i));
         if (bad >= 0) return fail(res, 400, `Item ${String(bad)}: Variant not found`);
         return ok(res, rates(recipient, items.reduce((n, i) => n + (asNumber(i.quantity) ?? 1), 0)));
       }
@@ -156,7 +221,7 @@ export async function createPrintfulEmulator(options: EmulatorOptions = {}): Pro
         const items = Array.isArray(input.items) ? input.items.map((i) => asRecord(i) ?? {}) : [];
         if (items.length === 0) return fail(res, 400, "Items: Items are missing");
         for (const [index, item] of items.entries()) {
-          if (!variantFrom(item)) return fail(res, 400, `Item ${String(index)}: Variant not found`);
+          if (!variantFrom(state, item)) return fail(res, 400, `Item ${String(index)}: Variant not found`);
           const quantity = item.quantity ?? 1;
           if (typeof quantity !== "number" || !Number.isInteger(quantity) || quantity < 1) return fail(res, 400, `Item ${String(index)}: Quantity must be a positive integer`);
         }
@@ -167,10 +232,10 @@ export async function createPrintfulEmulator(options: EmulatorOptions = {}): Pro
         if (!rate) return fail(res, 400, `Shipping method ${shippingId} is not available`);
         const id = 90_000_000 + Number.parseInt(digest(`${ctx.namespace}:order:${String(++state.seq)}`, 6), 16) % 9_000_000;
         const lines = items.map((item, index) => {
-          const v = variantFrom(item) as Variant;
+          const v = variantFrom(state, item) as Variant;
           return { id: id * 10 + index, external_id: item.external_id ?? null, variant_id: v.variant_id, sync_variant_id: v.id, external_variant_id: v.external_id,
             quantity: item.quantity ?? 1, price: money(v.cost), retail_price: money(asNumber(item.retail_price) ?? v.retail), name: v.name, sku: v.sku,
-            product: { variant_id: v.variant_id, product_id: v.catalog_product, image: PRODUCTS.find((p) => p.id === v.product)?.thumbnail_url, name: v.name },
+            product: { variant_id: v.variant_id, product_id: v.catalog_product, image: v.image ?? PRODUCTS.find((p) => p.id === v.product)?.thumbnail_url, name: v.name },
             files: Array.isArray(item.files) ? item.files : [], options: Array.isArray(item.options) ? item.options : [], discontinued: false, out_of_stock: false };
         });
         const subtotal = lines.reduce((n, l) => n + Number(l.price) * Number(l.quantity), 0);

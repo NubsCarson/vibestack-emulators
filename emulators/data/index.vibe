@@ -2,7 +2,7 @@ import type { IncomingMessage, ServerResponse } from "node:http"
 import { sendBytes, sendJson } from "vibestack/emulate"
 import { googleMaps } from "./google-maps.vibe"
 import { isStationRead, radio } from "./radio.vibe"
-import { cacheRequest, emptyCache } from "./redis-rest.vibe"
+import { cacheRequest, emptyCache, requestLimit } from "./redis-rest.vibe"
 import { weather } from "./weather.vibe"
 import { invalidDiscoveryInput, discoveryControl, discoveryRequest } from "./discovery/index.vibe"
 import { discoveryWrites } from "./discovery/fixtures.vibe"
@@ -12,7 +12,7 @@ import { listen } from "./index.host.ts"
 export const dataServices = {
   radio:["http","VITE_RADIO_STREAM_ORIGIN","GET or HEAD /news.mp3 and 11 other stations. Synthetic WAV streams support byte ranges and play cross-origin like a public stream CDN."],
   "connectivity-check":["http","CONNECTIVITY_CHECK_BASE_URL","GET /generate_204 and POST /__control/mode with mode online or offline."],
-  "redis-rest":["http","INFERENCE_CACHE_REST_URL","POST JSON arrays to / or /pipeline. Synthetic ephemeral cache only. EVAL, EVAL_RO, EVALSHA, EVALSHA_RO and SCRIPT LOAD|EXISTS|FLUSH run a sandboxed Lua subset: local, assignment, if/elseif/else, numeric for, return, arithmetic, comparison, and/or/not, .., #, tables, KEYS, ARGV, redis.call/pcall with the supported commands, tonumber, tostring, type and math.floor|ceil|min|max|abs. Other scripts are refused with an ERR error."],
+  "redis-rest":["http","INFERENCE_CACHE_REST_URL","Upstash Redis REST with Authorization: Bearer sim-redis-token (or ?_token=); a missing or wrong token gets 401 Unauthorized. POST a JSON command array to /, arrays of commands to /pipeline or /multi-exec, or GET/POST path-style /{command}/{arg}... with a POST body as the last argument; Upstash-Encoding: base64 encodes string results. Requests up to 1 MiB; each namespace keeps 8 MiB and evicts least recently used keys. Strings, counters, expiry and hashes: GET, SET (NX XX GET KEEPTTL EX PX EXAT PXAT), SETNX, SETEX, PSETEX, GETDEL, GETSET, MGET, MSET, DEL, UNLINK, EXISTS, TYPE, INCR(BY), DECR(BY), EXPIRE, PEXPIRE, PERSIST, TTL, PTTL, HSET, HSETNX, HGET, HMGET, HDEL, HGETALL, HKEYS, HVALS, HLEN, HEXISTS, HINCRBY, KEYS, SCAN, DBSIZE and FLUSHDB. EVAL, EVAL_RO, EVALSHA, EVALSHA_RO and SCRIPT LOAD|EXISTS|FLUSH run a sandboxed Lua subset: local, assignment, if/elseif/else, numeric for, return, arithmetic, comparison, and/or/not, .., #, tables, KEYS, ARGV, redis.call/pcall with the supported commands, tonumber, tostring, type and math.floor|ceil|min|max|abs. Other scripts are refused with an ERR error."],
   "open-meteo":["http","OPEN_METEO_BASE_URL","GET /v1/search?name=London or /v1/forecast?latitude=37.77&longitude=-122.42. Fixed QA weather."],
   nominatim:["http","NOMINATIM_BASE_URL","GET /search?q=London, /reverse?lat=51.5&lon=-0.12&zoom=10 or /lookup?osm_ids=R65606 with format json, jsonv2 or geojson and an identifying User-Agent such as VibestackTest/1.0."],
   met:["http","MET_BASE_URL","GET /weatherapi/locationforecast/2.0/compact?lat=37.77&lon=-122.42 with User-Agent VibestackTest/1.0."],
@@ -32,18 +32,24 @@ function snapshot(id: Id, { requests, played, mode, checks, cache }: World) {
   return {requests}
 }
 
-async function json(req: IncomingMessage) {
+async function read(req: IncomingMessage, limit: number) {
   const decoder = new TextDecoder("utf-8",{ignoreBOM:true})
   let text = ""
   let bytes = 0
   for await (const chunk of req as AsyncIterable<Uint8Array>) {
     bytes += chunk.length
-    if (bytes > 16384) throw new Error("Fixture too large")
+    if (bytes > limit) return undefined
     text += decoder.decode(chunk,{stream:true})
   }
-  if (bytes && req.headers["content-type"]?.split(";")[0].trim() !== "application/json") throw new Error("Expected JSON")
-  const payload: unknown = bytes ? JSON.parse(text + decoder.decode()) : {}
-  return {payload,bytes}
+  return {text:text + decoder.decode(),bytes}
+}
+
+async function json(req: IncomingMessage) {
+  const raw = await read(req,16384)
+  if (!raw) throw new Error("Fixture too large")
+  if (raw.bytes && req.headers["content-type"]?.split(";")[0].trim() !== "application/json") throw new Error("Expected JSON")
+  const payload: unknown = raw.bytes ? JSON.parse(raw.text) : {}
+  return {payload}
 }
 
 async function startData(id: Id, { port }: { port: number }) {
@@ -66,7 +72,8 @@ async function startData(id: Id, { port }: { port: number }) {
       if (req.url !== url.pathname + url.search || url.origin !== origin || (!shared && foreign)) {
         return sendJson(res,403,{error:"Local requests only"})
       }
-      const unsupportedHeader = ["authorization","proxy-authorization","x-goog-api-key","x-api-key","x-luma-api-key","x-app-token"].some(name => {
+      const cache = id === "redis-rest" && !url.pathname.startsWith("/__control/") && url.pathname !== "/health"
+      const unsupportedHeader = [...(cache ? [] : ["authorization"]),"proxy-authorization","x-goog-api-key","x-api-key","x-luma-api-key","x-app-token"].some(name => {
         const value = headers[name]
         if (value === undefined) return false
         return req.headersDistinct[name]?.length !== 1 || !isMarker(id,method,url.pathname,name,value)
@@ -91,7 +98,8 @@ async function startData(id: Id, { port }: { port: number }) {
       const namespace = headers["x-vibestack-namespace"] ?? named[0] ?? "default"
       if (typeof namespace !== "string" || !/^[a-zA-Z0-9_-]{1,64}$/.test(namespace) ||
           named.length > 1 || (named.length && named[0] !== namespace)) return sendJson(res,400,{error:"Invalid namespace"})
-      const {payload,bytes} = method === "POST" ? await json(req) : {payload:undefined,bytes:0}
+      const raw = cache ? await read(req,requestLimit) : undefined
+      const {payload} = method === "POST" && !cache ? await json(req) : {payload:undefined}
       if (path === "/__control/state" && method === "GET") return sendJson(res,200,{ok:true,namespace,state:getState(namespace)})
       if (path === "/__control/reset" && method === "POST") {
         states.delete(namespace)
@@ -122,7 +130,7 @@ async function startData(id: Id, { port }: { port: number }) {
         return
       }
       if (id === "redis-rest") {
-        const answer = runSync(cacheRequest(state.cache,method,path,payload,bytes))
+        const answer = runSync(cacheRequest(state.cache,method,url,headers,raw))
         return sendJson(res,answer.status,answer.body)
       }
       if (id === "google-maps") {

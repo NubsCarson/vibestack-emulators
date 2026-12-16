@@ -10,20 +10,40 @@ export interface TremendousEmulatorState {
   orders: Obj[];
   webhook: Obj | null;
   deliveries: { event: string; status: number }[];
+  products: Product[];
 }
 
 type Payload = Record<string, string[]>;
 
 const upper = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
-const products = [
+const product = (id: string, name: string, category: string, min: number, max: number) => ({
+  id, name, category, currency_codes: ["USD"], countries: [{ abbr: "US" }], description: `${name} for reward recipients.`, disclosure: "Synthetic reward product.",
+  images: [{ src: `https://example.com/rewards/${id}.png`, type: "card" }], skus: [{ min, max }], usage_instructions: "Redeem from the delivery link.",
+});
+type Product = ReturnType<typeof product>;
+const fixtures = ([
   ["Q24BD9EZ332J", "Example Books gift card", "merchant_card", 5, 500],
   ["OKMHM2X2OHYV", "Northwind prepaid card", "visa_card", 5, 2000],
   ["ET0ZVETV5ILN", "Bank transfer (ACH)", "ach", 1, 2500],
   ["CHARITYEXMPL", "Example Food Bank donation", "charity", 1, 10000],
-].map(([id, name, category, min, max]) => ({
-  id, name, category, currency_codes: ["USD"], countries: [{ abbr: "US" }], description: `${String(name)} for reward recipients.`, disclosure: "Synthetic reward product.",
-  images: [{ src: `https://example.com/rewards/${String(id)}.png`, type: "card" }], skus: [{ min, max }], usage_instructions: "Redeem from the delivery link.",
-}));
+] as const).map(([id, name, category, min, max]) => product(id, name, category, min, max));
+const categories = ["ach", "charity", "merchant_card", "paypal", "venmo", "visa_card", "cash_app", "instant_debit_transfer"];
+const catalogOf = (state: TremendousEmulatorState) => [...state.products, ...fixtures.filter((p) => !state.products.some((s) => s.id === p.id))];
+
+function seedProducts(input: Obj): Product[] | string {
+  const rows = Array.isArray(input.products) ? input.products.map((p) => asRecord(p) ?? {}) : [];
+  if (rows.length === 0 || rows.length > 500) return "products must list 1 to 500 products";
+  const seeded: Product[] = [];
+  for (const [index, row] of rows.entries()) {
+    const sku = asRecord(Array.isArray(row.skus) ? row.skus[0] : undefined) ?? {};
+    const [min, max] = [Number(sku.min ?? 1), Number(sku.max ?? 2000)];
+    const category = typeof row.category === "string" ? row.category : "merchant_card";
+    if (typeof row.id !== "string" || !/^[A-Z0-9]{4,32}$/.test(row.id) || typeof row.name !== "string" || !row.name.trim() || !categories.includes(category) ||
+        !(min > 0) || !(max >= min)) return `products[${String(index)}] needs an uppercase alphanumeric id, a name, a known category and skus [{min, max}]`;
+    seeded.push(product(row.id, row.name.trim(), category, min, max));
+  }
+  return seeded;
+}
 const events = ["ORDERS.CREATED", "ORDERS.APPROVED", "ORDERS.DECLINED", "ORDERS.FAILED", "REWARDS.DELIVERY.SUCCEEDED", "REWARDS.DELIVERY.FAILED", "REWARDS.CANCELED", "TEST"];
 const iso = () => new Date().toISOString().replace(/\.\d+Z$/, "Z");
 const fail = (res: ServerResponse, status: number, message: string, payload: Payload = {}) => sendJson(res, status, { errors: { message, payload } });
@@ -42,7 +62,7 @@ function rewardsOf(state: TremendousEmulatorState, ns: string, origin: string, b
     const denomination = value.denomination;
     const currency = typeof value.currency_code === "string" ? value.currency_code : "USD";
     const ids = Array.isArray(reward.products) ? reward.products.filter((id): id is string => typeof id === "string") : [];
-    const chosen = ids.map((id) => products.find((p) => p.id === id));
+    const chosen = ids.map((id) => catalogOf(state).find((p) => p.id === id));
     const recipient = asRecord(reward.recipient) ?? {};
     const method = (asRecord(reward.delivery) ?? {}).method ?? "EMAIL";
     const add = (key: string, message: string) => (payload[at(key)] = [...(payload[at(key)] ?? []), message]);
@@ -82,7 +102,18 @@ async function deliver(state: TremendousEmulatorState, ns: string, items: readon
 export async function createTremendousEmulator(options: EmulatorOptions = {}): Promise<RunningEmulator<TremendousEmulatorState>> {
   return createFixtureServer<TremendousEmulatorState>({
     options,
-    createInitial: () => ({ seq: 0, balanceCents: 1_000_000, orders: [], webhook: null, deliveries: [] }),
+    createInitial: () => ({ seq: 0, balanceCents: 1_000_000, orders: [], webhook: null, deliveries: [], products: [] }),
+    onControl: (req, res, ctx) => {
+      if (req.pathname !== "/__control/products" || req.method !== "POST") return false;
+      const seeded = seedProducts(asRecord(req.body) ?? {});
+      const state = ctx.getState();
+      if (typeof seeded === "string") sendJson(res, 400, { ok: false, error: seeded });
+      else {
+        state.products = [...state.products.filter((p) => !seeded.some((s) => s.id === p.id)), ...seeded];
+        sendJson(res, 200, { ok: true, products: catalogOf(state).map((p) => p.id) });
+      }
+      return true;
+    },
     onRequest: async (req, res, ctx) => {
       if (!isLocalHost(req, res)) return fail(res, 403, "Local requests only");
       const redeem = /^\/rewards\/([A-Z0-9]{12})\/redeem$/.exec(req.pathname);
@@ -90,7 +121,7 @@ export async function createTremendousEmulator(options: EmulatorOptions = {}): P
         const reward = ctx.getState(pageNamespace(req)).orders.flatMap((o) => (Array.isArray(o.rewards) ? o.rewards : [])).map((r) => asRecord(r) ?? {}).find((r) => r.id === redeem[1]);
         if (!reward) return sendPage(res, 404, "Reward", "<h1>Reward not found</h1>");
         const value = asRecord(reward.value) ?? {};
-        return sendPage(res, 200, "Your reward", `<h1>You received a reward</h1><p>${escapeHtml(String(value.denomination))} ${escapeHtml(String(value.currency_code))}</p><p>Choose from: ${escapeHtml((Array.isArray(reward.products) ? reward.products : []).map((id) => products.find((p) => p.id === id)?.name ?? String(id)).join(", "))}</p>`);
+        return sendPage(res, 200, "Your reward", `<h1>You received a reward</h1><p>${escapeHtml(String(value.denomination))} ${escapeHtml(String(value.currency_code))}</p><p>Choose from: ${escapeHtml((Array.isArray(reward.products) ? reward.products : []).map((id) => catalogOf(ctx.getState(pageNamespace(req))).find((p) => p.id === id)?.name ?? String(id)).join(", "))}</p>`);
       }
       const auth = req.headers.authorization;
       if (!auth || !isMarker("tremendous", req.method, req.pathname, "authorization", auth)) return fail(res, 401, "Authentication failed");
@@ -103,12 +134,12 @@ export async function createTremendousEmulator(options: EmulatorOptions = {}): P
       if (req.method === "GET" && path === "/api/v2/products") {
         const country = req.query.country?.toUpperCase();
         const currency = req.query.currency?.toUpperCase();
-        return sendJson(res, 200, { products: products.filter((p) => (!country || p.countries.some((c) => c.abbr === country)) && (!currency || p.currency_codes.includes(currency))) });
+        return sendJson(res, 200, { products: catalogOf(state).filter((p) => (!country || p.countries.some((c) => c.abbr === country)) && (!currency || p.currency_codes.includes(currency))) });
       }
       const productId = match(/^\/api\/v2\/products\/([^/]+)$/);
       if (req.method === "GET" && productId) {
-        const product = products.find((p) => p.id === productId);
-        return product ? sendJson(res, 200, { product }) : fail(res, 404, "Record not found");
+        const found = catalogOf(state).find((p) => p.id === productId);
+        return found ? sendJson(res, 200, { product: found }) : fail(res, 404, "Record not found");
       }
       if (req.method === "GET" && path === "/api/v2/funding_sources") return sendJson(res, 200, { funding_sources: fundingSources(state) });
       const sourceId = match(/^\/api\/v2\/funding_sources\/([^/]+)$/);
@@ -122,7 +153,7 @@ export async function createTremendousEmulator(options: EmulatorOptions = {}): P
         if (existing) return sendJson(res, 201, { order: existing });
         const payload: Payload = {};
         const payment = asRecord(body.payment) ?? {};
-        const sourceKey = payment.funding_source_id === "balance" ? "BALANCEEXMPL" : payment.funding_source_id;
+        const sourceKey = typeof payment.funding_source_id === "string" && payment.funding_source_id.toLowerCase() === "balance" ? "BALANCEEXMPL" : payment.funding_source_id;
         const source = fundingSources(state).find((s) => s.id === sourceKey);
         if (!source) payload["payment.funding_source_id"] = [payment.funding_source_id === undefined ? "can't be blank" : "is invalid"];
         const orderId = token(`${ns}:order:${String((state.seq += 1))}`, 12, upper);

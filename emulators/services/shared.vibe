@@ -459,7 +459,8 @@ export type RideDispatchStatus =
   | "completed"
   | "rider_canceled"
   | "driver_canceled"
-  | "no_drivers_available";
+  | "no_drivers_available"
+  | "failed";
 
 export interface RideQuoteRecord {
   readonly quoteRef: string;
@@ -480,10 +481,10 @@ export interface RideDispatchTrip {
   readonly pickupTimeMin: number;
   readonly mobilityClass: string;
   readonly driverNote: string;
-  readonly driverName: string;
-  readonly carModel: string;
-  readonly plate: string;
-  readonly driver?: {
+  driverName?: string;
+  carModel?: string;
+  plate?: string;
+  driver?: {
     readonly firstName: string;
     readonly carModel: string;
     readonly plate: string;
@@ -505,6 +506,8 @@ export interface RideDispatchEmulatorState {
   trips: Record<string, RideDispatchTrip>;
   quotes: Record<string, RideQuoteRecord>;
   byIdempotencyKey: Record<string, IdempotentRecordEntry>;
+  outcomes: RideDispatchStatus[];
+  scripted: Record<string, RideDispatchStatus>;
 }
 
 export interface RideDispatchEmulatorOptions extends EmulatorOptions {
@@ -602,11 +605,13 @@ export function requireBearerAndList<T>(
 }
 
 export const RIDE_PROGRESSION: readonly RideDispatchStatus[] = ["processing", "accepted", "arriving", "in_progress", "completed"];
-const RIDE_STATUSES: readonly RideDispatchStatus[] = [...RIDE_PROGRESSION, "rider_canceled", "driver_canceled", "no_drivers_available"];
 export const RIDE_TERMINAL: readonly RideDispatchStatus[] = ["completed", "rider_canceled", "driver_canceled", "no_drivers_available"];
+const RIDE_OUTCOMES: readonly RideDispatchStatus[] = [...RIDE_TERMINAL, "failed"];
+const RIDE_STATUSES: readonly RideDispatchStatus[] = [...RIDE_PROGRESSION, ...RIDE_OUTCOMES.slice(1)];
 
 export function rideMayBecome(from: RideDispatchStatus, to: RideDispatchStatus): boolean {
   if (to === "no_drivers_available") return from === "processing";
+  if (to === "failed") return from === "processing" || from === "accepted" || from === "arriving";
   if (to === "driver_canceled") return from === "accepted" || from === "arriving";
   if (to === "rider_canceled") return from === "processing" || from === "accepted" || from === "arriving";
   return RIDE_PROGRESSION.indexOf(to) > RIDE_PROGRESSION.indexOf(from);
@@ -617,6 +622,11 @@ export const RIDE_DRIVER_ROSTER = [
   { driverName: "Denise Morales", carModel: "Blue Honda Odyssey", plate: "OH-GRC-819" },
   { driverName: "Kevin Brooks", carModel: "White Subaru Forester", plate: "OH-GRC-205" },
 ] as const;
+
+function assignDriver(trip: RideDispatchTrip, seq: number) {
+  if (trip.driver || !["accepted", "arriving", "in_progress", "completed", "driver_canceled"].includes(trip.status)) return;
+  Object.assign(trip, buildDriverFields(RIDE_DRIVER_ROSTER[seq % RIDE_DRIVER_ROSTER.length] ?? RIDE_DRIVER_ROSTER[0]));
+}
 
 function buildDriverFields(driver: (typeof RIDE_DRIVER_ROSTER)[number]) {
   return {
@@ -688,10 +698,26 @@ export async function createRideDispatchEmulator(
         },
         quotes: {},
         byIdempotencyKey: {},
+        outcomes: [],
+        scripted: {},
       };
     },
     onControl: async (req, res, ctx) => {
       if (config.onExtraControl && (await config.onExtraControl(req, res, ctx.getState()))) {
+        return true;
+      }
+      if (req.method === "POST" && req.pathname === "/__control/outcome") {
+        const body = asRecord(req.body) ?? {};
+        const count = asNumber(body.count) ?? 1;
+        const script = Array.isArray(body.script) ? body.script : Array.from({ length: Number.isInteger(count) && count > 0 && count <= 100 ? count : 0 }, () => body.status);
+        const queued = script.map((status) => RIDE_OUTCOMES.find((outcome) => outcome === status));
+        const state = ctx.getState();
+        if (queued.length === 0 || queued.length > 100 || queued.some((status) => !status)) {
+          sendJson(res, 400, { error: "invalid_outcome", allowed: RIDE_OUTCOMES, message: "Send status (with count 1-100) or script, a list of terminal outcomes" });
+        } else {
+          state.outcomes.push(...queued.filter((status) => status !== undefined));
+          sendJson(res, 200, { ok: true, outcomes: state.outcomes });
+        }
         return true;
       }
       if (req.method !== "POST" || req.pathname !== "/__control/advance") return false;
@@ -707,7 +733,7 @@ export async function createRideDispatchEmulator(
         sendJson(res, 404, { error: "trip_not_found", tripRef });
         return true;
       }
-      if (RIDE_TERMINAL.includes(trip.status)) {
+      if (RIDE_OUTCOMES.includes(trip.status)) {
         sendJson(res, 409, { error: "trip_already_terminal", tripRef, status: trip.status });
         return true;
       }
@@ -723,6 +749,7 @@ export async function createRideDispatchEmulator(
       }
       trip.status = next;
       trip.etaMin = next === "accepted" ? Math.max(1, Math.min(trip.etaMin, 6)) : 0;
+      assignDriver(trip, state.seq + Object.keys(state.trips).length);
       sendJson(res, 200, trip);
       return true;
     },
@@ -796,7 +823,7 @@ export async function createRideDispatchEmulator(
         }
         state.seq += 1;
         const tripRef = `${config.tripPrefix}-${String(state.seq)}`;
-        const driver = RIDE_DRIVER_ROSTER[state.seq % RIDE_DRIVER_ROSTER.length] ?? RIDE_DRIVER_ROSTER[0];
+        const outcome = state.outcomes.shift();
         const quote = quoteRef ? state.quotes[quoteRef] : undefined;
         const trip: RideDispatchTrip = {
           trip_id: tripRef,
@@ -808,13 +835,13 @@ export async function createRideDispatchEmulator(
           pickupTimeMin,
           mobilityClass,
           driverNote,
-          ...buildDriverFields(driver),
           fareCents: quote?.fareCents ?? 2450,
           etaMin: Math.max(3, Math.min(pickupTimeMin, 12)),
           status: "processing",
           createdAt: new Date(1764000000000 + state.seq * 1000).toISOString(),
         };
         state.trips[tripRef] = trip;
+        if (outcome) state.scripted[tripRef] = outcome;
         if (idempotencyKey) state.byIdempotencyKey[idempotencyKey] = { id: tripRef, fingerprint };
         sendJson(res, 200, trip);
         return;
@@ -845,6 +872,13 @@ export async function createRideDispatchEmulator(
           sendJson(res, 404, { error: "trip_not_found", tripRef });
           return;
         }
+        const scripted = state.scripted[tripRef];
+        if (scripted && existing.status === "processing") {
+          existing.status = scripted;
+          existing.etaMin = 0;
+          assignDriver(existing, state.seq);
+        }
+        Reflect.deleteProperty(state.scripted, tripRef);
         sendJson(res, 200, existing);
         return;
       }

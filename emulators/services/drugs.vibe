@@ -173,7 +173,8 @@ const LABELS: readonly Label[] = PRODUCTS.map(([family, rxcui, brand, maker, ndc
       indications_and_usage: [`Uses ${uses}`], warnings: [`Warnings ${warning}`], do_not_use: [`Do not use if ${substance} or another pain or fever medicine has ever caused you an allergic reaction.`],
       stop_use: ["Stop taking this and talk to a clinician if pain lasts beyond 10 days or fever beyond 3 days, or if either gets worse."],
       keep_out_of_reach_of_children: ["Store where children cannot reach it. If too much is swallowed, seek medical help or call a poison center at once."],
-      dosage_and_administration: [`Directions ${directions}`], inactive_ingredient: ["Inactive ingredients colloidal silicon dioxide, corn starch, microcrystalline cellulose, stearic acid"],
+      dosage_and_administration: [`Directions ${directions}`], storage_and_handling: ["Other information store at 20-25°C (68-77°F) avoid high humidity and excessive heat above 40°C (104°F)"],
+      inactive_ingredient: ["Inactive ingredients colloidal silicon dioxide, corn starch, microcrystalline cellulose, stearic acid"],
       questions: ["Questions or comments? Call 1-555-0100 (synthetic emulator number)."] };
   }
   const [kind, indication, dosing, contraindication, boxed] = RX_TEXT[family as keyof typeof RX_TEXT];
@@ -182,6 +183,8 @@ const LABELS: readonly Label[] = PRODUCTS.map(([family, rxcui, brand, maker, ndc
     indications_and_usage: [`1 INDICATIONS AND USAGE ${substance} is ${kind} indicated ${indication}.`],
     dosage_and_administration: [`2 DOSAGE AND ADMINISTRATION ${dosing}`], contraindications: [`4 CONTRAINDICATIONS ${contraindication}`],
     adverse_reactions: [`6 ADVERSE REACTIONS The most common adverse reactions reported in synthetic trial summaries for ${substance} were headache, nausea and dizziness.`],
+    how_supplied: [`16 HOW SUPPLIED/STORAGE AND HANDLING ${substance} ${form}s, ${strength}, are supplied in bottles of 30 (NDC ${ndc}-01) and bottles of 90 (NDC ${ndc}-02).`],
+    storage_and_handling: [`Store at 20° to 25°C (68° to 77°F); excursions permitted to 15° to 30°C (59° to 86°F). Dispense in a tight, light-resistant container. Keep ${substance} out of the reach of children.`],
     ...(boxed ? { boxed_warning: [`WARNING: ${boxed}`] } : {}) };
 });
 

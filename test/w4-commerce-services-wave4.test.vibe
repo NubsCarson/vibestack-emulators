@@ -1,0 +1,287 @@
+// spec/index.md, "Story: Enter a simulation"
+import { expect, it } from "@effect/vitest"
+import { assert, http, listen, parse, readBuffer, readJson, readText } from "./journeys.vibe"
+import { digest, hmac, toText } from "./journeys.host.ts"
+import { startProvider } from "../emulators/providers.vibe"
+
+type Provider = Awaited<ReturnType<typeof startProvider>>
+
+const sha = (text: string) => digest("sha256", text)
+
+function client(origin: string, base: Record<string, string>, ns = "wave4") {
+  return effect (method: string, path: string, data?: unknown, headers: Record<string, string> = {}) => {
+    const plain = typeof data === "string"
+    const response = try http(origin + path, { method, redirect: "manual",
+      headers: { "x-vibestack-namespace": ns, ...(data === undefined ? {} : { "content-type": plain ? "text/plain" : "application/json" }), ...base, ...headers },
+      ...(data === undefined ? {} : { body: plain ? data : JSON.stringify(data) }) })
+    const text = try readText(response)
+    const body = /json/.test(response.headers.get("content-type") ?? "") && text ? try parse(text) : text
+    return { status: response.status, body, text, headers: response.headers }
+  }
+}
+
+effect function control(origin: string, path: string, body: unknown) {
+  const response = try http(origin + path, { method: "POST", headers: { "content-type": "application/json", "x-vibestack-namespace": "wave4" }, body: JSON.stringify(body) })
+  return { status: response.status, body: try readJson(response) }
+}
+
+effect function run<E>(id: string, journey: (provider: Provider) => void!E!Scope) {
+  try scoped(effect {
+    const provider = try acquireRelease(tryPromise(() => startProvider(id)), (provider) => promise(() => provider.stop()))
+    try journey(provider)
+  })
+}
+
+it.live("Upstash Redis REST authenticates, serves path-style and transactional commands and evicts instead of refusing", () => run("redis-rest", effect (provider) => {
+  const call = client(provider.origin, { authorization: "Bearer sim-redis-token" })
+  try assert(try call("POST", "/", ["SET", "k", "v"], { authorization: "" }), (actual) => expect(actual).toMatchObject({ status: 401, body: { error: "Unauthorized" } }))
+  try assert(try call("POST", "/", ["SET", "k", "v"], { authorization: "Bearer live-upstash-token" }), (actual) => expect(actual).toMatchObject({ status: 401, body: { error: "Unauthorized" } }))
+  try assert(try call("GET", "/set/greeting/hello%20world?_token=sim-redis-token", undefined, { authorization: "" }), (actual) => expect(actual.body).toEqual({ result: "OK" }))
+  try assert(try call("GET", "/get/greeting"), (actual) => expect(actual.body).toEqual({ result: "hello world" }))
+  const value = "x".repeat(200_000)
+  try assert(try call("POST", "/set/large", value), (actual) => expect(actual.body).toEqual({ result: "OK" }))
+  try assert(try call("POST", "/", ["STRLEN", "large"]), (actual) => expect(actual.body).toEqual({ error: "ERR unknown command 'STRLEN'" }))
+  try assert(try call("POST", "/", ["GET", "large"]), (actual) => expect(actual.body.result).toHaveLength(200_000))
+  const encoded = try call("POST", "/pipeline", [["SET", "user", "Avery", "EX", 60], ["GET", "user"], ["INCR", "visits"]], { "upstash-encoding": "base64" })
+  try Effect.try(() => expect(encoded.body).toEqual([{ result: "OK" }, { result: toText("Avery", "base64") }, { result: 1 }]))
+  const tx = try call("POST", "/multi-exec", [["SETEX", "session", 30, "s1"], ["HSET", "profile", "name", "Avery", "visits", "1"], ["HINCRBY", "profile", "visits", 2],
+    ["HGETALL", "profile"], ["GETDEL", "session"], ["HDEL", "profile", "name"], ["PTTL", "session"]])
+  try Effect.try(() => expect(tx.body).toEqual([{ result: "OK" }, { result: 2 }, { result: 3 }, { result: ["name", "Avery", "visits", "3"] }, { result: "s1" }, { result: 1 }, { result: -2 }]))
+  try assert(try call("POST", "/multi-exec", [["SET", "a", "1"], ["NOPE"]]), (actual) => expect(actual.body).toEqual({ error: "ERR unknown command 'NOPE'" }))
+  try assert(try call("POST", "/", ["GET", "a"]), (actual) => expect(actual.body).toEqual({ result: null }))
+  try assert(try call("POST", "/", ["GET", "profile"]), (actual) => expect(actual.body.error).toMatch(/^WRONGTYPE/))
+  try assert(try call("POST", "/", ["KEYS", "gre*"]), (actual) => expect(actual.body).toEqual({ result: ["greeting"] }))
+  try assert(try call("POST", "/", ["SCAN", 0, "MATCH", "*", "COUNT", 2]), (actual) => expect(actual.body.result).toEqual(["2", ["greeting", "large"]]))
+  try assert(try call("POST", "/", ["SET", "k", "v", "EX", 0]), (actual) => expect(actual.body).toEqual({ error: "ERR invalid expire time in 'set' command" }))
+  try assert(try call("POST", "/set/huge", "y".repeat(1024 * 1024 + 1)), (actual) => expect(actual.body.error).toMatch(/^ERR max request size exceeded/))
+  const chunk = "z".repeat(900_000)
+  for (let i = 0; i < 12; i++) try assert(try call("POST", "/set/chunk" + String(i), chunk), (actual) => expect(actual.status).toBe(200))
+  try assert(try call("POST", "/", ["EXISTS", "greeting", "chunk0"]), (actual) => expect(actual.body).toEqual({ result: 0 }))
+  try assert(try call("POST", "/", ["GET", "chunk11"]), (actual) => expect(actual.body.result).toHaveLength(900_000))
+  try assert(try call("POST", "/", ["DBSIZE"]), (actual) => expect(actual.body.result).toBeLessThan(12))
+}), 60000)
+
+it.live("Upstash Redis REST matches KEYS and SCAN globs in bounded time and evicts the oldest cached scripts", () => run("redis-rest", effect (provider) => {
+  const call = client(provider.origin, { authorization: "Bearer sim-redis-token" }, "wave4-glob")
+  for (const key of ["hello", "hallo", "hxllo", "hllo", "a*b", "user:1:cart", "user:22:cart", "user:1:cart:old"]) try call("POST", "/", ["SET", key, "v"])
+  const keys = effect (pattern: string) => (try call("POST", "/", ["KEYS", pattern])).body.result
+  try assert(try keys("h?llo"), (actual) => expect(actual).toEqual(["hallo", "hello", "hxllo"]))
+  try assert(try keys("h[ae]llo"), (actual) => expect(actual).toEqual(["hallo", "hello"]))
+  try assert(try keys("h[^e]llo"), (actual) => expect(actual).toEqual(["hallo", "hxllo"]))
+  try assert(try keys("a\\*b"), (actual) => expect(actual).toEqual(["a*b"]))
+  try assert(try keys("user:*:cart"), (actual) => expect(actual).toEqual(["user:1:cart", "user:22:cart"]))
+  try assert(try keys("["), (actual) => expect(actual).toEqual([]))
+  try assert(try call("POST", "/", ["KEYS", "*".repeat(1025)]), (actual) => expect(actual.body.error).toMatch(/^ERR pattern longer than/))
+  try call("POST", "/set/long", "a".repeat(900_000))
+  const started = Date.now()
+  try assert(try keys("*a*a*a*a*a*a*a*a*b"), (actual) => expect(actual).toEqual([]))
+  try assert(try call("POST", "/", ["SCAN", 0, "MATCH", "*a*a*a*a*a*a*a*a*b", "COUNT", 100]), (actual) => expect(actual.body.result).toEqual(["0", []]))
+  try assert(try call("POST", "/", ["KEYS", "*" + "a".repeat(200) + "b*"]), (actual) => expect(actual.body.result ?? actual.body.error).toEqual(expect.anything()))
+  try Effect.try(() => expect(Date.now() - started).toBeLessThan(5000))
+  try assert(try call("POST", "/", ["PING"]), (actual) => expect(actual.body).toEqual({ result: "PONG" }))
+  const big = (tag: string) => "return '" + tag + "'" + " ".repeat(600_000)
+  const first = (try call("POST", "/", ["SCRIPT", "LOAD", big("one")])).body.result
+  const second = (try call("POST", "/", ["SCRIPT", "LOAD", big("two")])).body.result
+  try assert(try call("POST", "/", ["SCRIPT", "EXISTS", first, second]), (actual) => expect(actual.body).toEqual({ result: [0, 1] }))
+  try assert(try call("POST", "/", ["EVALSHA", first, 0]), (actual) => expect(actual.body).toEqual({ error: "NOSCRIPT No matching script. Please use EVAL." }))
+  try assert(try call("POST", "/", ["EVALSHA", second, 0]), (actual) => expect(actual.body).toEqual({ result: "two" }))
+  const loaded: { result: string }[] = (try call("POST", "/pipeline", Array.from({ length: 257 }, (_, i) => ["SCRIPT", "LOAD", "return " + String(i)]))).body
+  const loads = loaded.map((r) => r.result)
+  try assert(try call("POST", "/", ["SCRIPT", "EXISTS", loads[0], loads[1], loads[256]]), (actual) => expect(actual.body).toEqual({ result: [0, 1, 1] }))
+}), 60000)
+
+it.live("Printful serves its catalog and accepts seeded catalog variants in orders", () => run("printful", effect (provider) => {
+  const call = client(provider.origin, { authorization: "Bearer sim-printful-token" })
+  const other = client(provider.origin, { authorization: "Bearer sim-printful-token" }, "elsewhere")
+  try assert(try call("GET", "/products"), (actual) => expect(actual.body.result.map((p: { id: number }) => p.id)).toEqual([71, 1]))
+  try assert(try call("GET", "/products/71"), (actual) => expect(actual.body.result).toMatchObject({ product: { id: 71, variant_count: 3 }, variants: [{ id: 4011, size: "S", color: "White" }, { id: 4012 }, { id: 4013 }] }))
+  try assert(try call("GET", "/products/variant/1349"), (actual) => expect(actual.body.result).toMatchObject({ variant: { id: 1349, product_id: 1 }, product: { id: 1 } }))
+  try assert(try call("GET", "/products/variant/77777"), (actual) => expect(actual.body).toMatchObject({ code: 404, error: { reason: "NotFound" } }))
+  const recipient = { name: "Avery Example", address1: "100 Example Street", city: "Springfield", state_code: "CA", country_code: "US", zip: "90001" }
+  try assert(try call("POST", "/orders?confirm=1", { recipient, items: [{ variant_id: 77777, quantity: 1 }] }), (actual) => expect(actual.body.result).toBe("Item 0: Variant not found"))
+  try assert(try control(provider.origin, "/__control/catalog", { products: [{ id: 700, title: "Example Hoodie", variants: [{ id: "x" }] }] }), (actual) => expect(actual.status).toBe(400))
+  try assert(try control(provider.origin, "/__control/catalog", { products: [{ id: 700, title: "Example Hoodie", brand: "Example Mills", variants: [{ id: 77777, size: "M", color: "Black", price: "21.50" }] }] }),
+    (actual) => expect(actual.body).toEqual({ ok: true, products: 1, variants: 1 }))
+  try assert(try call("GET", "/products/variant/77777"), (actual) => expect(actual.body.result.variant).toMatchObject({ name: "Example Hoodie (Black / M)", price: "21.50" }))
+  try assert(try call("POST", "/orders?confirm=1", { recipient, items: [{ variant_id: 77777, quantity: 2 }] }), (actual) => expect(actual.body.result)
+    .toMatchObject({ status: "pending", items: [{ variant_id: 77777, sync_variant_id: null, quantity: 2, price: "21.50", product: { product_id: 700 } }], costs: { subtotal: "43.00" } }))
+  try assert(try call("POST", "/orders?confirm=1", { recipient, items: [{ variant_id: 4012, quantity: 1 }] }), (actual) => expect(actual.status).toBe(200))
+  try assert(try other("POST", "/orders", { recipient, items: [{ variant_id: 77777 }] }), (actual) => expect(actual.body.result).toBe("Item 0: Variant not found"))
+}))
+
+it.live("Tremendous matches the balance alias in any case and orders seeded catalog products", () => run("tremendous", effect (provider) => {
+  const call = client(provider.origin, { authorization: "Bearer TEST_sim-tremendous-api-key" })
+  const reward = (product: string) => ({ value: { denomination: 25, currency_code: "USD" }, products: [product], delivery: { method: "EMAIL" }, recipient: { name: "Sam Example", email: "sam@example.test" } })
+  try assert(try call("POST", "/api/v2/orders", { payment: { funding_source_id: "BALANCE" }, reward: reward("OKMHM2X2OHYV") }),
+    (actual) => expect(actual).toMatchObject({ status: 200, body: { order: { status: "EXECUTED", payment: { funding_source_id: "BALANCEEXMPL" } } } }))
+  try assert(try call("POST", "/api/v2/orders", { payment: { funding_source_id: "ballance" }, reward: reward("OKMHM2X2OHYV") }),
+    (actual) => expect(actual.body.errors.payload).toEqual({ "payment.funding_source_id": ["is invalid"] }))
+  try assert(try call("POST", "/api/v2/orders", { payment: { funding_source_id: "Balance" }, reward: reward("GIFTEXAMPLE01") }),
+    (actual) => expect(actual.body.errors.payload).toEqual({ "reward.products": ["contains an unknown product"] }))
+  try assert(try control(provider.origin, "/__control/products", { products: [{ id: "lower-case", name: "Bad" }] }), (actual) => expect(actual.status).toBe(400))
+  try assert(try control(provider.origin, "/__control/products", { products: [{ id: "GIFTEXAMPLE01", name: "Example Market gift card", category: "merchant_card", skus: [{ min: 5, max: 100 }] }] }),
+    (actual) => expect(actual.body.products).toContain("GIFTEXAMPLE01"))
+  try assert(try call("GET", "/api/v2/products/GIFTEXAMPLE01"), (actual) => expect(actual.body.product).toMatchObject({ name: "Example Market gift card", skus: [{ min: 5, max: 100 }] }))
+  try assert(try call("POST", "/api/v2/orders", { payment: { funding_source_id: "balance" }, reward: reward("GIFTEXAMPLE01") }),
+    (actual) => expect(actual.body.order.rewards[0].products).toEqual(["GIFTEXAMPLE01"]))
+  try assert(try call("POST", "/api/v2/orders", { payment: { funding_source_id: "balance" }, reward: { ...reward("GIFTEXAMPLE01"), value: { denomination: 500 } } }),
+    (actual) => expect(actual.status).toBe(400))
+}))
+
+it.live("ElevenLabs speaks with the public premade voices and still refuses unknown voices", () => run("elevenlabs", effect (provider) => {
+  const call = client(provider.origin, { "xi-api-key": "sim-elevenlabs-api-key" })
+  try assert(try call("GET", "/v1/voices/21m00Tcm4TlvDq8ikWAM"), (actual) => expect(actual.body).toMatchObject({ voice_id: "21m00Tcm4TlvDq8ikWAM", name: "Rachel", category: "premade" }))
+  try assert(try call("GET", "/v2/voices?search=george"), (actual) => expect(actual.body.voices.map((v: { voice_id: string }) => v.voice_id)).toEqual(["JBFqnCBsd6RMkjVDRZzb"]))
+  const speech = try http(provider.origin + "/v1/text-to-speech/21m00Tcm4TlvDq8ikWAM", { method: "POST",
+    headers: { "xi-api-key": "sim-elevenlabs-api-key", "content-type": "application/json" }, body: JSON.stringify({ text: "Your ride is on the way.", model_id: "eleven_multilingual_v2" }) })
+  try Effect.try(() => expect([speech.status, speech.headers.get("content-type")]).toEqual([200, "audio/mpeg"]))
+  try assert(try readBuffer(speech), (actual) => expect(toText(new Uint8Array(actual, 0, 3))).toBe("ID3"))
+  try assert(try call("POST", "/v1/text-to-speech/NotARealVoice0000000", { text: "Hi" }), (actual) => expect(actual.body).toMatchObject({ detail: { status: "voice_not_found" } }))
+}))
+
+it.live("HeyGen lists and renders its public stock avatars and voices", () => run("video", effect (provider) => {
+  const call = client(provider.origin, { "x-api-key": "sim-heygen-api-key" })
+  try assert(try call("GET", "/v2/avatars"), (actual) => expect(actual.body.data.avatars.map((a: { avatar_id: string }) => a.avatar_id)).toContain("Angela-inblackskirt-20220820"))
+  try assert(try call("GET", "/v2/voices"), (actual) => expect(actual.body.data.voices.map((v: { voice_id: string }) => v.voice_id)).toContain("1bd001e7e50f421d891986aad5158bc8"))
+  const scene = (avatar_id: string) => ({ video_inputs: [{ character: { type: "avatar", avatar_id, avatar_style: "normal" },
+    voice: { type: "text", input_text: "Welcome to the example tour.", voice_id: "1bd001e7e50f421d891986aad5158bc8" } }], dimension: { width: 1280, height: 720 } })
+  try assert(try call("POST", "/v2/video/generate", scene("Angela-inblackskirt-20220820")), (actual) => expect(actual.body).toMatchObject({ error: null, data: { video_id: expect.any(String) } }))
+  try assert(try call("POST", "/v2/video/generate", scene("Nobody-public-20990101")), (actual) => expect(actual.body).toMatchObject({ error: { code: "avatar_not_found" } }))
+}))
+
+it.live("Google Ads accepts enhanced conversions for leads keyed by hashed identifiers", () => run("google-ads", effect (provider) => {
+  const call = client(provider.origin, { authorization: "Bearer ya29.sim-google-ads-token", "developer-token": "sim-google-ads-developer-token" })
+  const path = "/v19/customers/1234567890:uploadClickConversions"
+  const lead = { conversionAction: "customers/1234567890/conversionActions/987654321", conversionDateTime: new Date(Date.now() - 86_400_000).toISOString().slice(0, 10) + " 09:30:00+00:00",
+    userIdentifiers: [{ hashedEmail: sha("lead@example.test"), userIdentifierSource: "FIRST_PARTY" }, { hashedPhoneNumber: sha("+15555550123") }] }
+  const accepted = (try call("POST", path, { partialFailure: true, conversions: [lead] })).body
+  try Effect.try(() => {
+    expect(accepted.partialFailureError).toBeUndefined()
+    expect(accepted.results).toEqual([{ conversionAction: lead.conversionAction, conversionDateTime: lead.conversionDateTime, userIdentifiers: lead.userIdentifiers }])
+  })
+  const codes = effect (conversions: unknown[]) => {
+    const errors: { errorCode: { conversionUploadError: string } }[] = (try call("POST", path, { partialFailure: true, conversions })).body.partialFailureError.details[0].errors
+    return errors.map((e) => e.errorCode.conversionUploadError)
+  }
+  try assert(try codes([lead]), (actual) => expect(actual).toEqual(["CLICK_CONVERSION_ALREADY_EXISTS"]))
+  try assert(try codes([{ ...lead, userIdentifiers: [{ hashedEmail: "lead@example.test" }] }]), (actual) => expect(actual).toEqual(["INVALID_USER_IDENTIFIER"]))
+  try assert(try codes([{ ...lead, userIdentifiers: [] }]), (actual) => expect(actual).toEqual(["UNPARSEABLE_GCLID"]))
+  try assert(try codes([{ ...lead, gclid: "bad" }]), (actual) => expect(actual).toEqual(["UNPARSEABLE_GCLID"]))
+  try assert(try codes([{ ...lead, gbraid: "GbraidExample123", wbraid: "WbraidExample123" }]), (actual) => expect(actual).toEqual(["GBRAID_WBRAID_BOTH_SET"]))
+}))
+
+it.live("Checkbook mails physical checks, replays idempotent creates and signs status webhooks", () => run("checkbook", effect (provider) => {
+  const call = client(provider.origin, { authorization: "sim-checkbook-key:sim-checkbook-secret" })
+  const hooks = try listen(() => ({ status: 200, body: "ok" }))
+  const url = hooks.url("/hooks")
+  try assert(try control(provider.origin, "/__control/webhook", { url: "https://hooks.example.com/checkbook" }), (actual) => expect(actual.status).toBe(400))
+  try assert(try control(provider.origin, "/__control/webhook", { url }), (actual) => expect(actual.body).toEqual({ ok: true, url, key: "sim-checkbook-webhook-key" }))
+  const mailing = { line_1: "100 Example Street", line_2: "Suite 4", city: "Springfield", state: "IL", zip: "62701" }
+  try assert(try call("POST", "/v3/check/physical", { name: "Pat Example", amount: 42.5, recipient: { ...mailing, zip: "" } }), (actual) => expect(actual.body).toEqual({ error: "Missing parameter: recipient.zip" }))
+  try assert(try call("POST", "/v3/check/physical", { name: "Pat Example", amount: 42.5, recipient: "pat@example.test" }), (actual) => expect(actual.status).toBe(400))
+  const body = { name: "Pat Example", amount: 42.5, recipient: mailing, description: "Invoice 7" }
+  const first = try call("POST", "/v3/check/physical", body, { "idempotency-key": "bill-7" })
+  try Effect.try(() => expect(first).toMatchObject({ status: 201, body: { status: "UNPAID", recipient: mailing, amount: 42.5 } }))
+  try assert(try call("POST", "/v3/check/physical", body, { "idempotency-key": "bill-7" }), (actual) => expect(actual).toMatchObject({ status: 201, body: first.body }))
+  const changed = try call("POST", "/v3/check/physical", { ...body, amount: 50 }, { "idempotency-key": "bill-7" })
+  try Effect.try(() => expect(changed.body.id).not.toBe(first.body.id))
+  try assert(try call("GET", "/v3/check"), (actual) => expect(actual.body.total).toBe(2))
+  try assert(try call("GET", "/v3/check?idempotency_key=bill-7"), (actual) => expect(actual.body).toMatchObject({ total: 1, checks: [{ id: first.body.id }] }))
+  try assert(try call("GET", "/v3/check?idempotency_key=bill-unknown"), (actual) => expect(actual.body).toMatchObject({ total: 0, checks: [] }))
+  try assert(try control(provider.origin, "/__control/checks/" + String(first.body.id), { status: "IN_PROCESS" }), (actual) => expect(actual.status).toBe(409))
+  for (const status of ["PRINTED", "MAILED"]) {
+    try assert(try control(provider.origin, "/__control/checks/" + String(first.body.id), { status }), (actual) => expect(actual.body).toMatchObject({ ok: true, check: { status } }))
+  }
+  try assert(try call("GET", "/v3/check/" + String(first.body.id)), (actual) => expect(actual.body.status).toBe("MAILED"))
+  try assert(try call("DELETE", "/v3/check/" + String(changed.body.id)), (actual) => expect(actual.status).toBe(200))
+  try hooks.until(() => hooks.hits.length >= 3)
+  const stamp = expect.stringMatching(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}$/)
+  try Effect.try(() => {
+    expect(hooks.hits.map(hit => JSON.parse(hit.body))).toEqual([
+      { id: first.body.id, status: "PRINTED", type: "CHECK", deposit_option: "MAIL", event_ts: stamp },
+      { id: first.body.id, status: "MAILED", type: "CHECK", deposit_option: "MAIL", event_ts: stamp },
+      { id: changed.body.id, status: "VOID", type: "CHECK", deposit_option: "MAIL", event_ts: stamp },
+    ])
+    for (const hit of hooks.hits) {
+      const [, nonce = "", signature = ""] = /^nonce=(\d+),signature=([0-9a-f]{64})$/.exec(String(hit.headers.signature)) ?? []
+      expect(signature).toBe(hmac("sha256", "sim-checkbook-webhook-key", hit.body + nonce))
+    }
+  })
+}))
+
+it.live("Rides hide the driver until acceptance, reach failed and follow queued outcomes", () => run("rides", effect (provider) => {
+  const call = client(provider.origin, { authorization: "Bearer sim-rides-key" })
+  const trip = (try call("POST", "/v1/trips", { pickupTimeMin: 10 })).body
+  try Effect.try(() => {
+    expect(trip).toMatchObject({ status: "processing" })
+    expect(trip.driver).toBeUndefined()
+    expect(trip.plate).toBeUndefined()
+  })
+  try assert(try control(provider.origin, "/__control/advance", { tripRef: trip.tripRef }), (actual) => expect(actual.body).toMatchObject({ status: "accepted", driver: { firstName: expect.any(String), plate: expect.any(String) } }))
+  try assert(try control(provider.origin, "/__control/advance", { tripRef: trip.tripRef, status: "failed" }), (actual) => expect(actual.body).toMatchObject({ status: "failed", etaMin: 0 }))
+  try assert(try control(provider.origin, "/__control/advance", { tripRef: trip.tripRef }), (actual) => expect(actual.body).toMatchObject({ error: "trip_already_terminal" }))
+  try assert(try control(provider.origin, "/__control/outcome", { status: "completed_early" }), (actual) => expect(actual.status).toBe(400))
+  try assert(try control(provider.origin, "/__control/outcome", { script: ["no_drivers_available", "driver_canceled"] }),
+    (actual) => expect(actual.body).toEqual({ ok: true, outcomes: ["no_drivers_available", "driver_canceled"] }))
+  const stranded = (try call("POST", "/v1/trips", { pickupTimeMin: 5 })).body
+  const dropped = (try call("POST", "/v1/trips", { pickupTimeMin: 5 })).body
+  const normal = (try call("POST", "/v1/trips", { pickupTimeMin: 5 })).body
+  try Effect.try(() => expect([stranded.status, dropped.status, normal.status]).toEqual(["processing", "processing", "processing"]))
+  const first = (try call("GET", "/v1/trips/" + String(stranded.tripRef))).body
+  try Effect.try(() => {
+    expect(first).toMatchObject({ status: "no_drivers_available" })
+    expect(first.driver).toBeUndefined()
+  })
+  try assert(try call("GET", "/v1/trips/" + String(dropped.tripRef)), (actual) => expect(actual.body).toMatchObject({ status: "driver_canceled", driver: { firstName: expect.any(String) } }))
+  try assert(try call("GET", "/v1/trips/" + String(normal.tripRef)), (actual) => expect(actual.body).toMatchObject({ status: "processing" }))
+  try assert(try call("POST", "/v1/trips/" + String(stranded.tripRef) + "/cancel", {}), (actual) => expect(actual.body).toMatchObject({ error: "trip_not_cancellable" }))
+}))
+
+it.live("Uber Health issues sandbox-scoped tokens and still refuses unknown scopes", () => run("uber-health", effect (provider) => {
+  const token = (scope: string) => http(provider.origin + "/oauth/v2/token", { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded", "x-vibestack-namespace": "wave4" },
+    body: new URLSearchParams({ grant_type: "client_credentials", scope, client_id: "sim-uber-health-client-id", client_secret: "sim-uber-health-client-secret" }).toString() })
+  const sandbox = try token("health.sandbox")
+  const issued = try readJson(sandbox)
+  try Effect.try(() => expect([sandbox.status, issued.scope, issued.token_type]).toEqual([200, "health.sandbox", "Bearer"]))
+  const estimate = try http(provider.origin + "/v1/health/trips/estimates", { method: "POST", headers: { authorization: "Bearer " + String(issued.access_token), "content-type": "application/json", "x-vibestack-namespace": "wave4" },
+    body: JSON.stringify({ pickup: { latitude: 37.7749, longitude: -122.4194 }, dropoff: { latitude: 37.7849, longitude: -122.4094 } }) })
+  try Effect.try(() => expect(estimate.status).toBe(200))
+  try assert(try token("health.admin"), (actual) => expect(actual.status).toBe(400))
+  const call = client(provider.origin, { authorization: "Bearer " + String(issued.access_token) })
+  const ride = { product_id: "5b1f8a3e-6c2d-4e7a-9f10-2a6b8c4d0e01", pickup: { latitude: 37.7749, longitude: -122.4194 }, dropoff: { latitude: 37.7849, longitude: -122.4094 },
+    guest: { first_name: "Avery", phone_number: "+15555550123" } }
+  const one = (try call("POST", "/v1/health/trips", ride, { "idempotency-key": "ride-1" })).body
+  const two = (try call("POST", "/v1/health/trips", ride, { "x-uber-idempotency-key": "ride-2" })).body
+  try Effect.try(() => expect(one.request_id).not.toBe(two.request_id))
+  try assert(try call("GET", "/v1/health/trips?idempotency_key=ride-2"), (actual) => expect(actual.body).toMatchObject({ count: 1, trips: [{ request_id: two.request_id }] }))
+  try assert(try call("GET", "/v1/health/trips?idempotency_key=ride-1"), (actual) => expect(actual.body).toMatchObject({ count: 1, trips: [{ request_id: one.request_id }] }))
+  try assert(try call("GET", "/v1/health/trips?idempotency_key=ride-unknown"), (actual) => expect(actual.body).toMatchObject({ count: 0, trips: [] }))
+  try assert(try call("GET", "/v1/health/trips"), (actual) => expect(actual.body.count).toBe(2))
+}))
+
+it.live("Instacart product links return to the partner and expire on the emulator clock", () => run("grocery", effect (provider) => {
+  const call = client(provider.origin, { authorization: "Bearer sim-instacart-api-key" })
+  const link = (try call("POST", "/idp/v1/products/products_link", { title: "Weekly groceries", link_type: "shopping_list", expires_in: 1,
+    line_items: [{ name: "Whole milk", quantity: 2, unit: "gallon" }], landing_page_configuration: { partner_linkback_url: "https://partner.example.com/lists/7" } })).body
+  const page = try http(link.products_link_url, { headers: { "x-vibestack-namespace": "wave4" } })
+  try Effect.try(() => expect(page.status).toBe(200))
+  try assert(try readText(page), (actual) => expect(actual).toContain('href="https://partner.example.com/lists/7"'))
+  try assert(try control(provider.origin, "/__control/clock", { advance_ms: 2 * 86_400_000 }), (actual) => expect(actual.status).toBe(200))
+  const expired = try http(link.products_link_url, { headers: { "x-vibestack-namespace": "wave4" } })
+  try Effect.try(() => expect(expired.status).toBe(410))
+  try assert(try readText(expired), (actual) => expect(actual).toContain("This link has expired"))
+}))
+
+it.live("openFDA labels carry storage and how-supplied sections that search can find", () => run("openfda", effect (provider) => {
+  const call = client(provider.origin, {})
+  try assert(try call("GET", "/drug/label.json?search=_exists_:storage_and_handling&limit=1"), (actual) => expect(actual.body.meta.results.total).toBe(7))
+  try assert(try call("GET", "/drug/label.json?search=_exists_:how_supplied&limit=1"), (actual) => expect(actual.body.meta.results.total).toBe(4))
+  const label = (try call("GET", "/drug/label.json?search=openfda.rxcui:%22861007%22&limit=1")).body.results[0]
+  try Effect.try(() => {
+    expect(label.how_supplied[0]).toMatch(/^16 HOW SUPPLIED\/STORAGE AND HANDLING/)
+    expect(label.storage_and_handling[0]).toContain("Store at 20° to 25°C")
+  })
+  const otc = (try call("GET", "/drug/label.json?search=openfda.rxcui:%22198440%22&limit=1")).body.results[0]
+  try Effect.try(() => expect([otc.storage_and_handling[0], otc.how_supplied]).toEqual([expect.stringContaining("store at 20-25°C"), undefined]))
+  try assert(try call("GET", "/drug/label.json?search=storage_and_handling:freezer"), (actual) => expect(actual.status).toBe(404))
+}))
