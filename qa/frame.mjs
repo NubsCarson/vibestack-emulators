@@ -1,7 +1,8 @@
 // spec/index.md, "Story: Enter a simulation / Only this machine reaches a site, by a loopback name or a hostname the catalog lists"
-import { startTwins } from "../src/server.vibe"
+import "vibelang/register"
 
 export async function startFrameTwins(origin, run) {
+  const { startTwins } = await import("../src/server.vibe")
   const server = await startTwins({port:0,frame:{origin,run}})
   const url = new URL(server.origin)
   url.hostname = new URL(origin).hostname

@@ -38,7 +38,10 @@ effect function wireParams(req: WireRequest) {
       catch: () => invalid(),
     });
     if (!body || typeof body !== "object" || Array.isArray(body)) throw invalid();
-    for (const [key, value] of Object.entries(body)) try add(key, value, true);
+    for (const [key, value] of Object.entries(body)) {
+      const merge = req.url.pathname !== matchPath || Object.hasOwn(matchOptions.fields, key);
+      try add(key, value, merge);
+    }
   }
   return values;
 }

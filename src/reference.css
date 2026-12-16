@@ -396,7 +396,7 @@ body:has(> .cf-reference) { background:#141414; }
 .mediawiki.page-Main_Page #mp-tfa-img { float:left; margin:.5em .9em .4em 0; }
 .mediawiki.page-Main_Page #mp-tfa-img img { display:block; width:137px; height:auto; border:1px solid var(--line); }
 .mediawiki.page-Main_Page.skin-minerva {
-  & #mw-mf-page-center { --minerva-font:-apple-system, "system-ui", "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif; display:block; padding:0 0 64px; font:16px/1.4 var(--minerva-font); }
+  & #mw-mf-page-center { --minerva-font:-apple-system, "Segoe UI", Roboto, Inter, "DejaVu Sans Condensed", "system-ui", Helvetica, Arial, sans-serif; display:block; padding:0 0 64px; font:16px/1.4 var(--minerva-font); }
   & .header-chrome { background:var(--line); }
   & .minerva-header { position:relative; display:flex; align-items:center; height:54px; padding:0 16px; }
   & .minerva-header .navigation-drawer { display:block; flex:none; width:32px; height:44px; margin-right:5px; }
@@ -431,9 +431,9 @@ body:has(> .cf-reference) { background:#141414; }
   & .vector-page-toolbar { order:1; }
   & .mw-body-content { margin-top:0; }
   & #mp-welcomecount { font-family:var(--minerva-font); line-height:1.65; }
-  & #mp-welcome > h1 { display:inline; margin:0; padding:0; border:0; font:inherit; letter-spacing:normal; color:inherit; }
+  & #mp-welcome > h1 { display:inline; margin:0; padding:0; border:0; font:inherit; font-family:-apple-system, "Segoe UI", Roboto, Inter, "Minerva Heading", var(--minerva-font); letter-spacing:normal; color:inherit; }
   & #mp-free { font-size:.95em; }
-  & #articlecount { font-size:.85em; }
+  & #articlecount { font-size:.85em; letter-spacing:.01em; }
   & #articlecount a[href="#mp-other"] { letter-spacing:-.04em; }
   & #mp-tfa-img { float:none; width:max-content; margin:.5em auto; }
 }
@@ -485,7 +485,7 @@ body:has(> .cf-reference) { background:#141414; }
 .mw-special-search .iw-results { list-style:none; padding:0; margin:0; }
 .mw-special-search .iw-resultset { margin:0 0 29.8px; }
 .mw-special-search .iw-result__header { font:1.2em/1.57143 sans-serif; margin-bottom:2px; }
-.mw-special-search .iw-result__header a { color:var(--ink); }
+.mw-special-search .iw-result__header a { display:inline-block; line-height:1.25rem; color:var(--ink); }
 .mw-special-search .iw-result__title { font:1.08em/1.57143 sans-serif; }
 .mw-special-search .iw-result__content { min-height:88px; }
 .mw-special-search .iw-result__footer { padding-top:2px; }
@@ -518,6 +518,7 @@ body:has(> .cf-reference) { background:#141414; }
 .mw-special-search .searchResultImage-thumbnail a:focus-visible > * { outline:2px solid var(--accent); }
 .mw-special-search .searchResultImage-text { min-width:0; }
 .mw-special-search .mw-search-result-heading { font:calc(var(--body-size) * .9975)/1.57143 sans-serif; overflow-wrap:anywhere; }
+.mw-special-search .mw-search-result-heading a { display:inline-block; line-height:calc(var(--body-size) * 1.125); }
 .mw-special-search .searchmatch { font-weight:bold; }
 .mw-special-search .mw-search-result-data { color:var(--muted); line-height:20px; }
 @media(max-width:1152px) {
@@ -532,3 +533,4 @@ body:has(> .cf-reference) { background:#141414; }
   .mw-special-search .searchResultImage-thumbnail { width:56px; height:56px; }
   .mw-special-search .searchResultImage-thumbnail :is(img,[role=img]) { width:56px; height:56px; transform:translateY(-19px); }
 }
+@font-face { font-family:"Minerva Heading"; src:local("DejaVu Sans Condensed"); size-adjust:97.2%; }

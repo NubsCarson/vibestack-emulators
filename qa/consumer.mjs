@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { parseArgs } from "node:util";
-import { agentPrompt } from "../src/prompt.vibe";
+import "vibelang/register";
 
 const siteId = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 const runId = /^[A-Za-z0-9_-]{1,64}$/;
@@ -74,6 +74,7 @@ export async function discoverWebsiteTwins({
 }
 
 export async function practiceTasks(catalog) {
+  const { agentPrompt } = await import("../src/prompt.vibe")
   const { origin, run, sites } = catalog
   if (!local.test(origin) || !runId.test(run)) throw new Error("Use a local catalog with a valid run.")
   const res = await fetch(origin + "/api/tasks?run=" + run, { redirect:"error",signal:AbortSignal.timeout(10_000) })

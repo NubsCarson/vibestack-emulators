@@ -436,6 +436,7 @@ layer(TwinsLive, { excludeTestServices: true, timeout: "60 seconds" })((it) => {
           ["A","inline","minerva","15.2px","400","25.08px","rgb(51, 102, 204)"],
           ["A","inline","minerva","13.6px","400","22.44px","rgb(51, 102, 204)"]]))
         try Effect.try(() => expect(measured.slice(4).map((row,i) => Math.abs(Number(row[7]) - [191.97,228.31,228.31,274.81][i]) < 1)).toEqual([true,true,true,true]))
+        try assert(try tryPromise(() => page.$eval("#mp-welcome h1 a",el => el.getBoundingClientRect().width)), (actual) => expect(Math.abs(actual-110.453125)).toBeLessThanOrEqual(1))
         try assert(try tryPromise(() => page.$$eval("#mp-welcome, #mp-free",(els,win = els[0]?.ownerDocument.defaultView as Window & typeof globalThis) => els.map(el => {
           const range = win.document.createRange()
           range.selectNodeContents(el)
@@ -3072,10 +3073,20 @@ layer(TwinsLive, { excludeTestServices: true, timeout: "60 seconds" })((it) => {
       const services = ["Hanging Lights","Holiday Decorating","Tree Setup","Gift Wrapping","Running Errands","Furniture Assembly","Storage","Snow Removal"]
       try assert(try tryPromise(() => page.$$eval("ul.tr-hero-b__pills a",links => links.map(el => el.textContent))), (actual) => expect(actual).toEqual(services))
       for (const title of services.filter(s => s !== "Furniture Assembly")) {
-        const anchor = try tryPromise(() => page.$(`::-p-aria([role="link"][name="${title}"])`))
-        try assert(try tryPromise(() => anchor!.evaluate(el => [el.getAttribute("data-story"),el.getAttribute("data-quint")])), (actual) => expect(actual)
-          .toEqual(['spec/index.md, "Story: Find and select"',"search"]))
-        try tryPromise(() => Promise.all([page.waitForNavigation({waitUntil:"load"}),anchor!.click()]))
+        const selector = `ul.tr-hero-b__pills ::-p-aria([role="link"][name="${title}"])`
+        try assert(try tryPromise(() => page.$eval(selector,async el => {
+          await el.ownerDocument.fonts.ready
+          el.scrollIntoView({behavior:"instant",block:"center",inline:"center"})
+          const {left,top,width,height} = el.getBoundingClientRect()
+          const hit = el.ownerDocument.elementFromPoint(left+width/2,top+height/2)
+          return [el.getAttribute("data-story"),el.getAttribute("data-quint"),el.contains(hit)]
+        })), (actual) => expect(actual,title).toEqual(['spec/index.md, "Story: Find and select"',"search",true]))
+        const [navigation] = try tryPromise(() => Promise.all([page.waitForNavigation({waitUntil:"load"}),page.locator(selector).click()]))
+        try Effect.try(() => expect(navigation?.status(),title).toBe(200))
+        const redirects = try Effect.try(() => navigation!.request().redirectChain())
+        try Effect.try(() => expect(redirects.map(post => [
+          post.method(),post.response()?.status(),new URLSearchParams(post.postData()).get("q")
+        ])).toEqual([["POST",303,title]]))
         try assert(try state(), (actual) => expect(actual.results.map(r => r.title)).toEqual([title]))
         try home()
       }
@@ -4504,6 +4515,7 @@ layer(TwinsLive, { excludeTestServices: true, timeout: "60 seconds" })((it) => {
             try Effect.try(() => expect([y,height,hit]).toEqual([416,40,true]))
             try Effect.try(() => expect(Number(x)).toBeCloseTo(left,0))
             try Effect.try(() => expect(Number(width)).toBeCloseTo(size,0))
+            try Effect.try(() => expect(Number(width)).toBeGreaterThanOrEqual(65))
             try Effect.try(() => expect(Number(x) + Number(width) / 2).toBeCloseTo(center,0))
             try assert(try tryPromise(() => page.$eval(selector,el => [
               el.matches('header > section > ul > li > div > a.x1i10hfl.x5n08af.x9n4tj2._a6hd[tabindex="0"]'),el.getAttribute("data-ig-open"),el.getAttribute("href")
@@ -4759,6 +4771,11 @@ layer(TwinsLive, { excludeTestServices: true, timeout: "60 seconds" })((it) => {
               try Effect.try(() => expect(posts.slice(0,2)).toEqual([16,actionsTop+actionsHeight+17]))
               try Effect.try(() => expect([posts[3],about[3],photos[3]]).toEqual([60,60,60]))
               try Effect.try(() => expect([about[1],photos[1]]).toEqual([posts[1],posts[1]]))
+              if (width === 390) {
+                try Effect.try(() => expect(Math.abs(posts[2]-72.03125)).toBeLessThanOrEqual(1))
+                try Effect.try(() => expect(Math.abs(about[2]-75.390625)).toBeLessThanOrEqual(1))
+                try Effect.try(() => expect(Math.abs(photos[2]-82.21875)).toBeLessThanOrEqual(1))
+              }
               try Effect.try(() => expect(Math.abs(about[0]-posts[0]-posts[2])).toBeLessThanOrEqual(1))
               try Effect.try(() => expect(Math.abs(photos[0]-about[0]-about[2])).toBeLessThanOrEqual(1))
               try Effect.try(() => expect(photos[0]+photos[2]).toBeLessThanOrEqual(width-64))
@@ -5088,6 +5105,15 @@ layer(TwinsLive, { excludeTestServices: true, timeout: "60 seconds" })((it) => {
     if (supports("save")) {
       try assert(try step(id === "x" ? "Bookmark" : "Save","save"), (actual) => expect(actual.history.at(-1)?.target).toBe(row.id))
       if (id === "craigslist") {
+        // spec/index.md, "Story: Participate on a site"
+        const relay = try tryPromise(() => page.$eval('details.reply-info:not([open]) a[href^="mailto:"]',el => el.getAttribute("aria-label")))
+        try Effect.try(() => expect(relay).toMatch(/^[a-f0-9]{32}@sale\.craigslist\.example\.test$/))
+        const replyLink = '::-p-aria([role="link"][name="' + relay + '"])'
+        try assert(try tryPromise(() => page.$(replyLink)), (actual) => expect(actual).toBeNull())
+        try tryPromise(() => page.click("details.reply-info > summary"))
+        try assert(try tryPromise(() => page.$eval(replyLink,el => [el.getAttribute("href"),el.textContent])), (actual) => expect(actual).toEqual(["mailto:" + relay,relay]))
+        try tryPromise(() => page.click("details.reply-info > summary"))
+        try assert(try tryPromise(() => page.$(replyLink)), (actual) => expect(actual).toBeNull())
         try home()
         try tryPromise(() => page.click(".cl-goto-favorites"))
         try assert(try tryPromise(() => page.$eval("#cl-saved:target h3",el => el.textContent)), (actual) => expect(actual).toBe("Saved"))
@@ -6314,7 +6340,12 @@ layer(TwinsLive, { excludeTestServices: true, timeout: "60 seconds" })((it) => {
     try assert(try go((try Effect.try(() => page.click('::-p-aria([role="link"][name="Brass lamp"])')))), (actual) => expect(actual).toBe(200))
     const reply = try tryPromise(() => page.$("details.reply-info > summary"))
     try assert(try tryPromise(() => reply!.evaluate(el => [el.textContent,el.getAttribute("data-story")])), (actual) => expect(actual).toEqual(["reply",'spec/index.md, "Story: Participate on a site"']))
+    try assert(try tryPromise(() => page.$$eval("details.reply-info:not([open]) a",links => links.map(el => [el.getAttribute("aria-label"),el.getAttribute("href")]))), (actual) => expect(actual).toEqual([
+      ["riley.park@example.test","mailto:riley.park@example.test"],["718-555-0130","tel:7185550130"]]))
     try tryPromise(() => reply!.click())
+    for (const name of ["riley.park@example.test","718-555-0130"]) {
+      try assert(try tryPromise(() => page.$eval('details.reply-info[open] ::-p-aria([role="link"][name="' + name + '"])',el => el.textContent)), (actual) => expect(actual).toBe(name))
+    }
     try assert(try tryPromise(() => page.$eval("details.reply-info[open] ul",el => (el as HTMLElement).innerText)), (actual) => expect(actual)
       .toBe("reply by email: riley.park@example.test\ncall or text: 718-555-0130"))
     try assert(try tryPromise(() => page.$eval(".cl-location",el => el.textContent)), (actual) => expect(actual).toBe("Astoria 11102"))

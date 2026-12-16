@@ -73,7 +73,9 @@ try {
     : id.startsWith(".") ? href(path,publicPath(resolveImport(root,from,id))) : id
   for (const [path,{from,text}] of code) {
     mkdirSync(join(stage,posix.dirname(path)),{recursive:true})
-    writeFileSync(join(stage,path),rewrite(text,id => local(path,from,id)))
+    const portable = text.replace(/^import "vibelang\/register";?\r?\n/m,"")
+    assert.ok(!bareImports(portable).includes("vibelang/register"),path)
+    writeFileSync(join(stage,path),rewrite(portable,id => local(path,from,id)))
   }
   const lib = import.meta.resolve("vibestack/emulate")
   const dir = join(stage,"emulators/vibestack")
