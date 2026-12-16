@@ -117,6 +117,15 @@ const uuid = (seed: string) => {
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-a${h.slice(17, 20)}-${h.slice(20, 32)}`;
 };
 const clampSeconds = (n: number) => Math.min(60, Math.max(1, Math.round(n)));
+const HEYGEN_INVALID_JSON = "The request body is not valid JSON or is not a JSON object.";
+
+function heygenId(value: unknown, field: string, max: number): { readonly id: string } | { readonly issue: string } {
+  if (value === undefined || value === null) return { issue: `${field} is required` };
+  const id = asString(value);
+  if (id === undefined) return { issue: `${field} must be a string` };
+  if (!id.trim() || id.length > max) return { issue: `${field} must be 1-${String(max)} characters` };
+  return { id };
+}
 
 export function isLoopbackUrl(value: string): boolean {
   try {
@@ -371,7 +380,8 @@ export async function createVideoEmulator(options: EmulatorOptions = {}): Promis
 
       const heygen = ["/v2/video/generate", "/v1/video_status.get", "/v2/avatars", "/v2/voices"].includes(path) || path.startsWith("/v1/webhook/");
       if (heygen) {
-        const fail = (status: number, code: string, message: string) => sendJson(res, status, { data: null, error: { code, message } });
+        const fail = (status: number, code: string, message: string, param?: string) =>
+          sendJson(res, status, { data: null, error: { code, message, ...(param ? { param } : {}) } });
         if (!isMarker("video", req.method, path, "x-api-key", req.headers["x-api-key"])) {
           return fail(401, "unauthorized", "Invalid or expired API key. Verify your x-api-key header.");
         }
@@ -389,6 +399,7 @@ export async function createVideoEmulator(options: EmulatorOptions = {}): Promis
             emotion_support: false, support_interactive_avatar: false, support_locale: false })) } });
         }
         if (req.method === "POST" && path === "/v1/webhook/endpoint.add") {
+          if (!body) return fail(400, "invalid_parameter", HEYGEN_INVALID_JSON);
           const url = asString(body?.url);
           const events = body?.events === undefined || body.events === null ? null : Array.isArray(body.events) ? body.events.map(String) : undefined;
           if (!url || !isLoopbackUrl(url)) return fail(400, "invalid_parameter", "url must be a loopback URL (127.0.0.1, localhost or [::1]) in the emulator");
@@ -412,6 +423,7 @@ export async function createVideoEmulator(options: EmulatorOptions = {}): Promis
           return sendJson(res, 200, { code: 100, data: null, msg: null, message: null });
         }
         if (req.method === "POST" && path === "/v2/video/generate") {
+          if (!body) return fail(400, "invalid_parameter", HEYGEN_INVALID_JSON);
           const inputs = Array.isArray(body?.video_inputs) ? body.video_inputs.map((v) => asRecord(v) ?? {}) : [];
           if (!inputs.length || inputs.length > 50) return fail(400, "invalid_parameter", "video_inputs must contain between 1 and 50 scenes");
           let seconds = 0;
@@ -419,17 +431,23 @@ export async function createVideoEmulator(options: EmulatorOptions = {}): Promis
             const character = asRecord(scene.character);
             const voice = asRecord(scene.voice);
             const at = `video_inputs[${String(index)}]`;
-            if (character?.type === "avatar" && !HEYGEN_AVATARS.some(([id]) => id === character.avatar_id)) {
-              return fail(400, "avatar_not_found", `Avatar ${String(character.avatar_id)} not found or no longer available`);
+            const kind = character?.type;
+            if (kind !== "avatar" && kind !== "talking_photo") return fail(400, "invalid_parameter", `${at}.character.type must be avatar or talking_photo`, `${at}.character.type`);
+            const field = `${at}.character.${kind}_id`;
+            const subject = heygenId(character?.[`${kind}_id`], field, 128);
+            if ("issue" in subject) return fail(400, "invalid_parameter", subject.issue, field);
+            if (kind === "avatar" && !HEYGEN_AVATARS.some(([id]) => id === subject.id)) {
+              return fail(400, "avatar_not_found", `Avatar ${subject.id} not found or no longer available`);
             }
-            if (character?.type === "talking_photo" && !HEYGEN_TALKING_PHOTOS.some(([id]) => id === character.talking_photo_id)) {
-              return fail(400, "talking_photo_not_found", `Talking photo ${String(character.talking_photo_id)} not found`);
+            if (kind === "talking_photo" && !HEYGEN_TALKING_PHOTOS.some(([id]) => id === subject.id)) {
+              return fail(400, "talking_photo_not_found", `Talking photo ${subject.id} not found`);
             }
-            if (character?.type !== "avatar" && character?.type !== "talking_photo") return fail(400, "invalid_parameter", `${at}.character.type must be avatar or talking_photo`);
             if (voice?.type === "text") {
               const text = asString(voice.input_text) ?? "";
-              if (!text.trim() || text.length > 5000) return fail(400, "invalid_parameter", `${at}.voice.input_text must be 1-5000 characters`);
-              if (!HEYGEN_VOICES.some(([id]) => id === voice.voice_id)) return fail(400, "voice_not_found", `Voice ${String(voice.voice_id)} not found`);
+              if (!text.trim() || text.length > 5000) return fail(400, "invalid_parameter", `${at}.voice.input_text must be 1-5000 characters`, `${at}.voice.input_text`);
+              const voiceId = heygenId(voice.voice_id, `${at}.voice.voice_id`, 64);
+              if ("issue" in voiceId) return fail(400, "invalid_parameter", voiceId.issue, `${at}.voice.voice_id`);
+              if (!HEYGEN_VOICES.some(([id]) => id === voiceId.id)) return fail(400, "voice_not_found", `Voice ${voiceId.id} not found`);
               seconds += characterTimeline(text).seconds;
             } else if (voice?.type === "audio") {
               if (!asString(voice.audio_url) && !asString(voice.audio_asset_id)) return fail(400, "invalid_parameter", `${at}.voice.audio_url is required`);
@@ -459,7 +477,7 @@ export async function createVideoEmulator(options: EmulatorOptions = {}): Promis
             error: job.stage === "failed" ? { code: 40119, message: job.error, detail: job.error } : null,
           } });
         }
-        return fail(404, "not_found", `No route for ${req.method} ${path}`);
+        return fail(404, "resource_not_found", `No route for ${req.method} ${path}`);
       }
 
       if (path.startsWith("/web-app/public/")) {
