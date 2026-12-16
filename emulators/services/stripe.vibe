@@ -28,9 +28,11 @@ interface Call {
   readonly version: string;
   readonly request: { id: string | null; idempotency_key: string | null };
   readonly events: Obj[];
+  readonly due?: Obj[];
 }
 
-type Item = { price: Obj; quantity: number };
+type Item = { price: Obj; quantity: number; metadata?: Obj };
+type Applied = { id: string; coupon: Obj };
 
 error StripeFailure { status: number; body: Obj; message: string }
 
@@ -63,7 +65,7 @@ const cards: Readonly<Record<string, { brand: string; last4: string; decline?: r
   pm_card_createDisputeInquiry: { brand: "visa", last4: "1220", dispute: ["fraudulent", "10.4", "warning_needs_response"] },
 };
 const expandable = new Set(["account", "balance_transaction", "charge", "confirmation_secret", "customer", "default_payment_method", "default_price", "destination", "invoice", "latest_charge",
-  "latest_invoice", "payment_intent", "payment_method", "price", "product", "released_subscription", "schedule", "setup_intent", "source_transaction", "subscription", "transfer"]);
+  "latest_invoice", "payment_intent", "payment_method", "price", "product", "released_subscription", "schedule", "setup_intent", "source_transaction", "subscription", "test_clock", "transfer"]);
 const checkoutCards = ["pm_card_visa", "pm_card_mastercard", "pm_card_chargeDeclined", "pm_card_chargeDeclinedInsufficientFunds"];
 
 const failWith = (status: number, body: Obj) => new StripeFailure({ status, body, message: String(body.message) });
@@ -73,6 +75,9 @@ function invalid(message: string, param?: string, code?: string, status = 400): 
   return failWith(status, { type: "invalid_request_error", message, ...(code ? { code, doc_url: docs(code) } : {}), ...(param ? { param } : {}) });
 }
 const absent = (param: string) => invalid(`Missing required param: ${param}.`, param, "parameter_missing");
+const unmodelled = (param: string, value?: string) => value === undefined
+  ? invalid(`Received unknown parameter: ${param}. The emulator does not model this Stripe parameter yet.`, param, "parameter_unknown")
+  : invalid(`Invalid ${param}: the emulator does not model \`${value}\` yet.`, param);
 const missing = (label: string, id: string, param = "id", status = 400) => invalid(`No such ${label}: '${id}'`, param, "resource_missing", status);
 
 const num = (o: Obj, key: string) => Number(o[key] ?? 0);
@@ -121,7 +126,7 @@ effect function need(p: Obj, key: string, param = key): string!StripeFailure {
 effect function int(p: Obj, key: string, param = key): (number | undefined)!StripeFailure {
   const value = try text(p, key, param);
   if (value === undefined || value === "") return undefined;
-  if (!/^-?\d+$/.test(value)) throw invalid(`Invalid integer: ${value}`, param);
+  if (!/^-?\d+$/.test(value) || !Number.isSafeInteger(Number(value))) throw invalid(`Invalid integer: ${value}`, param);
   return Number(value);
 }
 effect function flag(p: Obj, key: string, param = key): (boolean | undefined)!StripeFailure {
@@ -171,9 +176,15 @@ effect function currencyOf(value: string, param = "currency"): string!StripeFail
 effect function allow(p: Obj, keys: readonly string[]) {
   for (const key of Object.keys(p)) if (key !== "expand" && !keys.includes(key)) throw invalid(`Received unknown parameter: ${key}`, key, "parameter_unknown");
 }
-effect function timestamp(p: Obj, key: string, param = key): (number | undefined)!StripeFailure {
+effect function only(p: Obj, keys: readonly string[], base: string, refused: readonly string[] = []) {
+  for (const key of Object.keys(p)) {
+    if (refused.includes(key)) throw unmodelled(`${base}[${key}]`);
+    if (!keys.includes(key)) throw invalid(`Received unknown parameter: ${base}[${key}]`, `${base}[${key}]`, "parameter_unknown");
+  }
+}
+effect function timestamp(p: Obj, key: string, param = key, now = nowSeconds()): (number | undefined)!StripeFailure {
   const value = try int(p, key, param);
-  if (value !== undefined && value <= nowSeconds()) throw invalid("Invalid timestamp: must be an integer Unix timestamp in the future.", param);
+  if (value !== undefined && value <= now) throw invalid("Invalid timestamp: must be an integer Unix timestamp in the future.", param);
   return value;
 }
 effect function automaticTax(p: Obj): (boolean | undefined)!StripeFailure {
@@ -226,13 +237,29 @@ function newId(c: Call, prefix: string, length = 24): string {
   c.state.seq += 1;
   return `${prefix}_${token(`${c.ns}:${prefix}:${String(c.state.seq)}`, length)}`;
 }
-const put = (c: Call, object: Obj) => (c.state.objects[str(object, "id")] = object);
+const timed = new Set(["checkout.session", "subscription", "subscription_schedule", "test_helpers.test_clock"]);
+function put(c: Call, object: Obj): Obj {
+  if (c.due && timed.has(str(object, "object"))) c.due.push(object);
+  return (c.state.objects[str(object, "id")] = object);
+}
 effect function find(c: Call, type: string, id: string, status = 404, param = "id"): Obj!StripeFailure {
   const object = Object.hasOwn(c.state.objects, id) ? c.state.objects[id] : undefined;
   if (!object || object.object !== type || object.deleted === true) throw missing(type, id, param, status);
   return object;
 }
 const ref = (c: Call, type: string, id: string, param: string) => find(c, type, id, 400, param);
+const CLOCK = "test_helpers.test_clock";
+function clockOf(c: Call, o: Obj): Obj | undefined {
+  const id = str(o, "test_clock") || str(c.state.objects[str(o, "customer")] ?? {}, "test_clock");
+  const clock = id ? c.state.objects[id] : undefined;
+  return clock?.object === CLOCK && clock.deleted !== true ? clock : undefined;
+}
+function timeOf(c: Call, o: Obj): number {
+  const clock = clockOf(c, o);
+  if (clock) return num(clock, "frozen_time");
+  const subscription = o.object === "subscription" ? o : c.state.objects[str(o, "subscription")];
+  return Math.max(nowSeconds(), subscription?.object === "subscription" ? num(subscription, "current_period_start") : 0);
+}
 
 function paymentMethod(id: string): Obj | undefined {
   const details = card(id);
@@ -270,6 +297,7 @@ effect function expandPath(c: Call, value: unknown, path: readonly string[]): un
   }
   if (head === "line_items" && node.object === "checkout.session") return { ...node, line_items: (try expandPath(c, lineItems(c, str(node, "id")), rest)) };
   const field = node[head];
+  if (head === "discounts" && Array.isArray(field)) return { ...node, discounts: field.map((id) => (typeof id === "string" && c.state.objects[id]?.object === "discount" ? structuredClone(c.state.objects[id]) : id)) };
   const nested = record(field);
   if (nested) return { ...node, [head]: (try expandPath(c, structuredClone(nested), rest)) };
   if (!expandable.has(head)) throw invalid(`This property cannot be expanded (${head}).`, "expand");
@@ -363,13 +391,16 @@ effect function createCustomer(c: Call, p = c.p): Obj!StripeFailure {
   const settings = (try hash(p, "invoice_settings")) ?? {};
   const fallback = try text(settings, "default_payment_method", "invoice_settings[default_payment_method]");
   if (fallback) try methodRef(fallback, "invoice_settings[default_payment_method]");
+  const clockId = try text(p, "test_clock");
+  const clock = clockId ? (try ref(c, CLOCK, clockId, "test_clock")) : undefined;
+  if (clock) try clockRoom(c, clock, "test_clock");
   const id = newId(c, "cus", 14);
   const customer = put(c, {
-    id, object: "customer", address: null, balance: 0, created: nowSeconds(), currency: null, default_source: null, delinquent: false,
+    id, object: "customer", address: null, balance: 0, created: clock ? num(clock, "frozen_time") : nowSeconds(), currency: null, default_source: null, delinquent: false,
     description: null, discount: null, email: null, invoice_prefix: token(id, 8, "0123456789ABCDEF"),
     invoice_settings: { custom_fields: null, default_payment_method: fallback ?? null, footer: null, rendering_options: null },
     livemode: false, metadata: (try metadata(p)), name: null, next_invoice_sequence: 1, phone: null, preferred_locales: [], shipping: null,
-    tax_exempt: "none", test_clock: null, ...(try pick(p, ["description", "email", "name", "phone"])), ...(try customerFields(p)),
+    tax_exempt: "none", test_clock: clock?.id ?? null, ...(try pick(p, ["description", "email", "name", "phone"])), ...(try customerFields(p)),
   });
   emit(c, "customer.created", customer);
   return customer;
@@ -789,9 +820,7 @@ effect function expireCheckout(c: Call, session: Obj): Obj!StripeFailure {
   return session;
 }
 effect function retrieveCheckout(c: Call, id: string): Obj!StripeFailure {
-  const session = try find(c, "checkout.session", id);
-  if (session.status === "open" && nowSeconds() >= num(session, "expires_at")) try expireCheckout(c, session);
-  return session;
+  return try find(c, "checkout.session", id);
 }
 effect function completeCheckout(c: Call, session: Obj, email: string, method: string): void!StripeFailure {
   const record = c.state.checkout[str(session, "id")] ?? { items: [], intent: {}, subscription: {} };
@@ -845,24 +874,26 @@ const day = (at: number) => new Intl.DateTimeFormat("en-GB", { day: "numeric", m
 const ended = (subscription: Obj) => ["canceled", "incomplete_expired"].includes(str(subscription, "status"));
 
 function subscriptionItem(c: Call, subscription: string, item: Item, start: number, end: number): Obj {
-  return { id: newId(c, "si", 14), object: "subscription_item", billing_thresholds: null, created: start, current_period_end: end, current_period_start: start, discounts: [], metadata: {},
+  return { id: newId(c, "si", 14), object: "subscription_item", billing_thresholds: null, created: start, current_period_end: end, current_period_start: start, discounts: [], metadata: item.metadata ?? {},
     price: structuredClone(item.price), quantity: item.quantity, subscription, tax_rates: [] };
 }
 function subscriptionItems(c: Call, subscription: string, items: readonly Item[], start: number, end: number): Obj {
   return { object: "list", has_more: false, total_count: items.length, url: `/v1/subscription_items?subscription=${subscription}`, data: items.map((item) => subscriptionItem(c, subscription, item, start, end)) };
 }
 
-interface Charge { price: Obj; quantity: number; amount: number; description: string; start: number; end: number; item: string; proration: boolean; invoiceItem?: string }
+interface Charge { price: Obj; quantity: number; amount: number; description: string; start: number; end: number; item: string; proration: boolean; invoiceItem?: string; discountable?: boolean; metadata?: Obj }
 function line(c: Call, invoice: string, subscription: string | null, o: Charge, preview = false): Obj {
   const { price } = o;
   return {
-    id: newId(c, preview ? "il_tmp" : "il"), object: "line_item", amount: o.amount, currency: price.currency, description: o.description, discount_amounts: [], discountable: !o.proration,
-    discounts: [], invoice, livemode: false, metadata: {},
-    parent: { invoice_item_details: null, type: "subscription_item_details",
-      subscription_item_details: { invoice_item: o.invoiceItem ?? null, proration: o.proration, proration_details: { credited_items: null }, subscription, subscription_item: o.item } },
+    id: newId(c, preview ? "il_tmp" : "il"), object: "line_item", amount: o.amount, currency: price.currency, description: o.description, discount_amounts: [],
+    discountable: o.discountable ?? !o.proration, discounts: [], invoice, livemode: false, metadata: o.metadata ?? {},
+    parent: o.invoiceItem !== undefined && !o.item
+      ? { invoice_item_details: { invoice_item: o.invoiceItem || null, proration: o.proration, proration_details: { credited_items: null }, subscription }, subscription_item_details: null, type: "invoice_item_details" }
+      : { invoice_item_details: null, type: "subscription_item_details",
+        subscription_item_details: { invoice_item: o.invoiceItem ?? null, proration: o.proration, proration_details: { credited_items: null }, subscription, subscription_item: o.item } },
     period: { end: o.end, start: o.start }, pretax_credit_amounts: [], price,
     pricing: { type: "price_details", price_details: { price: price.id, product: price.product }, unit_amount_decimal: price.unit_amount_decimal },
-    proration: o.proration, quantity: o.quantity, subscription, subtotal: o.amount, taxes: [], type: o.invoiceItem ? "invoiceitem" : "subscription",
+    proration: o.proration, quantity: o.quantity, subscription, subtotal: o.amount, taxes: [], type: o.invoiceItem !== undefined ? "invoiceitem" : "subscription",
   };
 }
 function periodCharges(c: Call, items: readonly Obj[], start: number, end: number, free = false): Charge[] {
@@ -892,47 +923,81 @@ function prorate(c: Call, subscription: Obj, before: readonly Obj[], after: read
 }
 function invoiceItem(c: Call, subscription: Obj, o: Charge): Obj {
   return put(c, {
-    id: newId(c, "ii"), object: "invoiceitem", amount: o.amount, currency: subscription.currency, customer: subscription.customer, date: nowSeconds(), description: o.description,
-    discountable: false, discounts: [], invoice: null, livemode: false, metadata: {}, net_amount: o.amount,
-    parent: { subscription_details: { subscription: subscription.id, subscription_item: o.item }, type: "subscription_details" }, period: { end: o.end, start: o.start }, price: o.price,
+    id: newId(c, "ii"), object: "invoiceitem", amount: o.amount, currency: subscription.currency, customer: subscription.customer, date: timeOf(c, subscription), description: o.description,
+    discountable: o.discountable ?? false, discounts: [], invoice: null, livemode: false, metadata: o.metadata ?? {}, net_amount: o.discountable === true ? null : o.amount,
+    parent: { subscription_details: { subscription: subscription.id, subscription_item: o.item || null }, type: "subscription_details" }, period: { end: o.end, start: o.start }, price: o.price,
     pricing: { price_details: { price: o.price.id, product: o.price.product }, type: "price_details", unit_amount_decimal: o.price.unit_amount_decimal },
-    proration: o.proration, proration_details: { credited_items: null }, quantity: o.quantity, test_clock: null,
+    proration: o.proration, proration_details: { credited_items: null }, quantity: o.quantity, test_clock: subscription.test_clock ?? null,
   });
 }
 const pending = (c: Call, subscription: string): Charge[] => Object.values(c.state.objects)
   .filter((o) => o.object === "invoiceitem" && o.invoice === null && rec(rec(o, "parent"), "subscription_details").subscription === subscription)
   .map((o) => ({ price: rec(o, "price"), quantity: num(o, "quantity"), amount: num(o, "amount"), description: str(o, "description"), start: num(rec(o, "period"), "start"),
-    end: num(rec(o, "period"), "end"), item: str(rec(rec(o, "parent"), "subscription_details"), "subscription_item"), proration: o.proration === true, invoiceItem: str(o, "id") }));
+    end: num(rec(o, "period"), "end"), item: str(rec(rec(o, "parent"), "subscription_details"), "subscription_item"), proration: o.proration === true, invoiceItem: str(o, "id"),
+    discountable: o.discountable === true, metadata: rec(o, "metadata") }));
 
-function draft(id: string, customer: Obj, subscription: Obj | undefined, currency: string, lines: Obj[], reason: string, period: readonly [number, number], prorationDate?: number): Obj {
-  const amount = lines.reduce((sum, item) => sum + num(item, "amount"), 0);
+function applyDiscounts(lines: readonly Obj[], applied: readonly Applied[]): Obj[] {
+  const room = (line: Obj) => num(line, "amount") - arr(line, "discount_amounts").reduce((sum, o) => sum + num(o, "amount"), 0);
+  return applied.map(({ id, coupon }) => {
+    const eligible = lines.filter((line) => line.discountable === true && room(line) > 0);
+    const base = eligible.reduce((sum, line) => sum + room(line), 0);
+    const fixed = typeof coupon.percent_off === "number" ? undefined : Math.min(num(coupon, "amount_off"), base);
+    let left = fixed ?? 0;
+    let total = 0;
+    for (const [i, line] of eligible.entries()) {
+      const share = fixed === undefined ? Math.round((room(line) * num(coupon, "percent_off")) / 100)
+        : Math.min(left, i === eligible.length - 1 ? left : Math.round((fixed * room(line)) / base));
+      left -= share;
+      total += share;
+      line.discount_amounts = [...arr(line, "discount_amounts"), { amount: share, discount: id }];
+    }
+    for (const line of lines) if (!eligible.includes(line) && line.discountable === true) line.discount_amounts = [...arr(line, "discount_amounts"), { amount: 0, discount: id }];
+    return { amount: total, discount: id };
+  });
+}function activeDiscounts(c: Call, subscription: Obj, at: number): Applied[] {
+  return (Array.isArray(subscription.discounts) ? subscription.discounts : []).flatMap((id) => {
+    const discount = typeof id === "string" && Object.hasOwn(c.state.objects, id) ? c.state.objects[id] : undefined;
+    const coupon = discount?.object === "discount" ? c.state.objects[str(rec(discount, "source"), "coupon")] : undefined;
+    return typeof id === "string" && discount && coupon?.object === "coupon" && (discount.end === null || num(discount, "end") > at) ? [{ id, coupon }] : [];
+  });
+}
+function draft(id: string, customer: Obj, subscription: Obj | undefined, currency: string, lines: Obj[], reason: string, period: readonly [number, number], created: number, prorationDate?: number,
+  applied: readonly Applied[] = []): Obj {
+  const subtotal = lines.reduce((sum, item) => sum + num(item, "amount"), 0);
+  const discounts = applyDiscounts(lines, applied);
+  const amount = subtotal - discounts.reduce((sum, o) => sum + num(o, "amount"), 0);
   const balance = num(customer, "balance");
   return {
     id, object: "invoice", account_country: "US", account_name: "Emulated Stripe account", account_tax_ids: null, amount_due: Math.max(0, amount + balance), amount_overpaid: 0,
     amount_paid: 0, amount_remaining: Math.max(0, amount + balance), amount_shipping: 0, application: null, attempt_count: 0, attempted: false, auto_advance: false,
     automatic_tax: { disabled_reason: null, enabled: false, liability: null, provider: null, status: null }, automatically_finalizes_at: null, billing_reason: reason,
-    collection_method: "charge_automatically", confirmation_secret: null, created: nowSeconds(), currency, custom_fields: null, customer: customer.id, customer_account: null,
+    collection_method: "charge_automatically", confirmation_secret: null, created, currency, custom_fields: null, customer: customer.id, customer_account: null,
     customer_address: customer.address ?? null, customer_email: customer.email ?? null, customer_name: customer.name ?? null, customer_phone: customer.phone ?? null,
     customer_shipping: customer.shipping ?? null, customer_tax_exempt: customer.tax_exempt ?? "none", default_payment_method: null, default_source: null, default_tax_rates: [],
-    description: null, discounts: [], due_date: null, effective_at: null, ending_balance: null, footer: null, from_invoice: null, hosted_invoice_url: null, invoice_pdf: null,
+    description: null, discounts: applied.map((o) => o.id), due_date: null, effective_at: null, ending_balance: null, footer: null, from_invoice: null, hosted_invoice_url: null, invoice_pdf: null,
     issuer: { type: "self" }, last_finalization_error: null, latest_revision: null,
     lines: { object: "list", data: lines, has_more: false, total_count: lines.length, url: `/v1/invoices/${id}/lines` }, livemode: false, metadata: {}, next_payment_attempt: null,
     number: null, on_behalf_of: null, paid: false,
     parent: subscription ? { quote_details: null, subscription_details: { metadata: subscription.metadata, subscription: subscription.id, ...(prorationDate ? { subscription_proration_date: prorationDate } : {}) },
       type: "subscription_details" } : null,
     payment_intent: null, period_end: period[1], period_start: period[0], starting_balance: balance, status: "draft",
-    status_transitions: { finalized_at: null, marked_uncollectible_at: null, paid_at: null, voided_at: null }, subscription: subscription?.id ?? null, subtotal: amount,
-    subtotal_excluding_tax: amount, total: amount, total_discount_amounts: [], total_excluding_tax: amount, total_pretax_credit_amounts: [], total_taxes: [], webhooks_delivered_at: null,
+    status_transitions: { finalized_at: null, marked_uncollectible_at: null, paid_at: null, voided_at: null }, subscription: subscription?.id ?? null, subtotal,
+    subtotal_excluding_tax: subtotal, test_clock: customer.test_clock ?? null, total: amount, total_discount_amounts: discounts, total_excluding_tax: amount, total_pretax_credit_amounts: [], total_taxes: [], webhooks_delivered_at: null,
   };
 }
 effect function issue(c: Call, subscription: Obj, reason: string, charges: readonly Charge[], period: readonly [number, number], method?: string, collect = true): Obj!StripeFailure {
   const customer = try find(c, "customer", str(subscription, "customer"));
   const id = newId(c, "in");
   for (const o of charges) if (o.invoiceItem && c.state.objects[o.invoiceItem]) c.state.objects[o.invoiceItem].invoice = id;
-  const invoice = put(c, draft(id, customer, subscription, str(subscription, "currency"), charges.map((o) => line(c, id, str(subscription, "id"), o)), reason, period));
+  const now = timeOf(c, subscription);
+  const applied = activeDiscounts(c, subscription, period[0]);
+  const invoice = put(c, draft(id, customer, subscription, str(subscription, "currency"), charges.map((o) => line(c, id, str(subscription, "id"), o)), reason, period, now, undefined, applied));
+  if (arr(rec(invoice, "lines"), "data").some((o) => o.discountable === true)) {
+    const spent = new Set(applied.filter((o) => o.coupon.duration === "once").map((o) => o.id));
+    subscription.discounts = activeDiscounts(c, subscription, period[1]).map((o) => o.id).filter((o) => !spent.has(o));
+  }
   emit(c, "invoice.created", invoice);
   const sequence = num(customer, "next_invoice_sequence") || 1;
-  const now = nowSeconds();
   customer.next_invoice_sequence = sequence + 1;
   customer.balance = Math.min(0, num(invoice, "total") + num(customer, "balance"));
   Object.assign(invoice, {
@@ -967,14 +1032,14 @@ effect function settle(c: Call, invoice: Obj, method: string): (Obj | undefined)
   return failure;
 }
 function voidInvoice(c: Call, invoice: Obj): void {
-  Object.assign(invoice, { status: "void", status_transitions: { ...rec(invoice, "status_transitions"), voided_at: nowSeconds() } });
+  Object.assign(invoice, { status: "void", status_transitions: { ...rec(invoice, "status_transitions"), voided_at: timeOf(c, invoice) } });
   emit(c, "invoice.voided", invoice);
   const customer = c.state.objects[str(invoice, "customer")];
   const applied = num(invoice, "starting_balance") - num(invoice, "ending_balance");
   if (customer && applied) change(c, customer, { balance: num(customer, "balance") + applied }, "customer.updated");
 }
 function markPaid(c: Call, invoice: Obj) {
-  const now = nowSeconds();
+  const now = timeOf(c, invoice);
   Object.assign(invoice, { status: "paid", paid: true, amount_paid: invoice.amount_due, amount_remaining: 0, status_transitions: { ...rec(invoice, "status_transitions"), paid_at: now } });
   for (const o of Object.values(c.state.objects)) {
     if (o.object === "invoice_payment" && o.invoice === invoice.id && o.status === "open") Object.assign(o, { status: "paid", amount_paid: o.amount_requested, status_transitions: { canceled_at: null, paid_at: now } });
@@ -985,7 +1050,28 @@ function markPaid(c: Call, invoice: Obj) {
 
 interface SubscribeOptions {
   method?: string; behavior: string; trialDays?: number; trialEnd?: number; metadata: Obj; description?: string; cancelAtPeriodEnd?: boolean; cancelAt?: number; tax?: boolean; save?: string;
-  schedule?: string; start?: number;
+  schedule?: string; start?: number; billingMode?: Obj; phase?: Obj; backdateParam?: string;
+}
+const BACKDATE_LINES = 250;
+const tooFar = (param = "start_date") => invalid(`Backdating isn't supported when an invoice has more than ${String(BACKDATE_LINES)} line items. Choose a later start date.`, param);
+function backdated(from: number, to: number, items: readonly Item[], flexible: boolean): (readonly [number, number])[] | undefined {
+  if (from >= to) return [];
+  if (!flexible) return 2 * items.length > BACKDATE_LINES ? undefined : [[from, to]];
+  const recurring = rec(items[0]?.price ?? {}, "recurring");
+  const periods: (readonly [number, number])[] = [];
+  for (let at = from, next = addInterval(from, recurring); next > at && next <= to; at = next, next = addInterval(at, recurring)) {
+    if ((periods.length + 2) * items.length > BACKDATE_LINES) return undefined;
+    periods.push([at, next]);
+  }
+  return periods;
+}
+function backdateCharges(c: Call, subscription: Obj, from: number, to: number, flexible: boolean): Charge[] {
+  return periodCharges(c, itemsOf(subscription), from, to).map((charge) => {
+    if (flexible) return charge;
+    const whole = addInterval(from, rec(charge.price, "recurring")) - from;
+    return { ...charge, amount: Math.round((charge.amount * (to - from)) / (whole > 0 ? whole : to - from)), proration: true,
+      description: `Time on ${charge.quantity > 1 ? `${String(charge.quantity)} × ` : ""}${productName(c, charge.price)} from ${day(from)} until ${day(to)}` };
+  });
 }
 effect function subscribe(c: Call, customer: Obj, items: readonly Item[], o: SubscribeOptions): Obj!StripeFailure {
   const first = items[0];
@@ -994,30 +1080,39 @@ effect function subscribe(c: Call, customer: Obj, items: readonly Item[], o: Sub
     if (item.price.type !== "recurring") throw invalid("The price specified is set to `type=one_time` but this field only accepts prices with `type=recurring`.", `items[${String(i)}][price]`);
     if (item.price.currency !== first.price.currency) throw invalid("All prices on a subscription must have the same `currency`.", `items[${String(i)}][price]`);
   }
-  const created = nowSeconds();
+  const created = timeOf(c, customer);
   const start = o.start ?? created;
   const trialEnd = o.trialEnd ?? (o.trialDays ? start + o.trialDays * 86400 : undefined);
+  const live = trialEnd !== undefined && trialEnd > created ? trialEnd : undefined;
+  const flexible = o.billingMode?.type === "flexible";
+  const recurring = rec(first.price, "recurring");
+  const from = live ? start : Math.max(start, trialEnd ?? start);
+  const owed = live ? [] : backdated(from, created, items, flexible);
+  if (owed === undefined) throw tooFar(o.backdateParam);
+  const begin = !owed.length ? from : flexible ? (owed.at(-1)?.[1] ?? from) : created;
   const method = o.method ?? (str(rec(customer, "invoice_settings"), "default_payment_method") || undefined);
-  const due = !trialEnd && total(items) > 0;
+  const due = !live && total(items) > 0;
   if (due && !method && o.behavior !== "default_incomplete") throw invalid(NO_PAYMENT_METHOD, undefined, "resource_missing");
   const decline = method ? card(method)?.decline : undefined;
   if (due && decline && o.behavior === "error_if_incomplete") throw failWith(402, { type: "card_error", code: decline[0], decline_code: decline[1], message: decline[2], doc_url: docs(decline[0]) });
   const id = newId(c, "sub");
-  const end = trialEnd ?? addInterval(start, rec(first.price, "recurring"));
+  const end = live ?? addInterval(begin, recurring);
   const subscription = put(c, {
     id, object: "subscription", application: null, application_fee_percent: null, automatic_tax: { disabled_reason: null, enabled: o.tax ?? false, liability: null },
-    billing_cycle_anchor: trialEnd ?? start, billing_cycle_anchor_config: null, billing_mode: { flexible: null, type: "classic" }, billing_thresholds: null,
+    billing_cycle_anchor: live ?? (flexible ? from : begin), billing_cycle_anchor_config: null, billing_mode: o.billingMode ?? { flexible: null, type: "classic" }, billing_thresholds: null,
     cancel_at: o.cancelAt ?? (o.cancelAtPeriodEnd ? end : null), cancel_at_period_end: o.cancelAt === undefined && (o.cancelAtPeriodEnd ?? false), canceled_at: null,
     cancellation_details: { comment: null, feedback: null, reason: null }, collection_method: "charge_automatically", created, currency: first.price.currency,
-    current_period_end: end, current_period_start: start, customer: customer.id, customer_account: null, days_until_due: null, default_payment_method: o.method ?? null,
+    current_period_end: end, current_period_start: begin, customer: customer.id, customer_account: null, days_until_due: null, default_payment_method: o.method ?? null,
     default_source: null, default_tax_rates: [], description: o.description ?? null, discounts: [], ended_at: null, invoice_settings: { account_tax_ids: null, issuer: { type: "self" } },
-    items: subscriptionItems(c, id, items, start, end), latest_invoice: null, livemode: false, managed_payments: null, metadata: o.metadata, next_pending_invoice_item_invoice: null,
+    items: subscriptionItems(c, id, items, begin, end), latest_invoice: null, livemode: false, managed_payments: null, metadata: o.metadata, next_pending_invoice_item_invoice: null,
     on_behalf_of: null, pause_collection: null, payment_settings: { payment_method_options: null, payment_method_types: null, save_default_payment_method: o.save ?? "off" },
-    pending_invoice_item_interval: null, pending_setup_intent: null, pending_update: null, schedule: o.schedule ?? null, start_date: start, status: "incomplete", test_clock: null,
+    pending_invoice_item_interval: null, pending_setup_intent: null, pending_update: null, schedule: o.schedule ?? null, start_date: start, status: "incomplete", test_clock: customer.test_clock ?? null,
     transfer_data: null, trial_end: trialEnd ?? null, trial_settings: { end_behavior: { missing_payment_method: "create_invoice" } }, trial_start: trialEnd ? start : null,
   });
-  const invoice = try bill(c, subscription, "subscription_create", Boolean(trialEnd), method);
-  subscription.status = trialEnd ? "trialing" : invoice.status === "paid" ? "active" : "incomplete";
+  if (o.phase) enterPhase(c, subscription, o.phase, start);
+  for (const [from, to] of owed) for (const charge of backdateCharges(c, subscription, from, to, flexible)) invoiceItem(c, subscription, charge);
+  const invoice = try bill(c, subscription, "subscription_create", live !== undefined, method);
+  subscription.status = live ? "trialing" : invoice.status === "paid" ? "active" : "incomplete";
   emit(c, "customer.subscription.created", subscription);
   return subscription;
 }
@@ -1027,15 +1122,16 @@ effect function createSubscription(c: Call): Obj!StripeFailure {
   if (method) try methodRef(method, "default_payment_method");
   const trialEnd = try text(c.p, "trial_end");
   if (trialEnd !== undefined && !/^\d+$/.test(trialEnd)) throw invalid(`Invalid integer: ${trialEnd}`, "trial_end");
-  if (trialEnd !== undefined && Number(trialEnd) <= nowSeconds()) throw invalid("Invalid timestamp: must be an integer Unix timestamp in the future.", "trial_end");
+  if (trialEnd !== undefined && Number(trialEnd) <= timeOf(c, customer)) throw invalid("Invalid timestamp: must be an integer Unix timestamp in the future.", "trial_end");
+  try clockRoom(c, customer, "customer");
   return (try subscribe(c, customer, (try readItems(c, (try list(c.p, "items")) ?? [], "items")), {
     method, behavior: (try oneOf(c.p, "payment_behavior", behaviors)) ?? "allow_incomplete",
     trialDays: (try int(c.p, "trial_period_days")), trialEnd: trialEnd === undefined ? undefined : Number(trialEnd), metadata: (try metadata(c.p)),
-    description: (try text(c.p, "description")), cancelAtPeriodEnd: (try flag(c.p, "cancel_at_period_end")), cancelAt: (try timestamp(c.p, "cancel_at")), tax: (try automaticTax(c.p)), save: (try saveMethod(c.p)),
+    description: (try text(c.p, "description")), cancelAtPeriodEnd: (try flag(c.p, "cancel_at_period_end")), cancelAt: (try timestamp(c.p, "cancel_at", "cancel_at", timeOf(c, customer))), tax: (try automaticTax(c.p)), save: (try saveMethod(c.p)),
   }));
 }
-function nextPeriod(c: Call, subscription: Obj, start: number): Obj {
-  const end = addInterval(start, rec(rec(itemsOf(subscription)[0] ?? {}, "price"), "recurring"));
+function nextPeriod(c: Call, subscription: Obj, start: number, until?: number): Obj {
+  const end = until ?? addInterval(start, rec(rec(itemsOf(subscription)[0] ?? {}, "price"), "recurring"));
   return {
     current_period_start: start, current_period_end: end,
     items: { ...rec(subscription, "items"), data: itemsOf(subscription).map((item) => ({ ...item, current_period_start: start, current_period_end: end })) },
@@ -1089,7 +1185,7 @@ effect function invoiceChange(c: Call, subscription: Obj, before: Obj, charges: 
   revert();
   subscription.latest_invoice = invoice.id;
   if (paying === "pending_if_incomplete") {
-    subscription.pending_update = { billing_cycle_anchor: null, expires_at: nowSeconds() + 82800, subscription_items: changed, trial_end: null, trial_from_plan: null };
+    subscription.pending_update = { billing_cycle_anchor: null, expires_at: timeOf(c, subscription) + 82800, subscription_items: changed, trial_end: null, trial_from_plan: null };
     return;
   }
   voidInvoice(c, invoice);
@@ -1109,14 +1205,15 @@ effect function updateSubscription(c: Call, id: string): Obj!StripeFailure {
   }
   const behavior = (try oneOf(c.p, "proration_behavior", prorations)) ?? "create_prorations";
   const paying = (try oneOf(c.p, "payment_behavior", behaviors)) ?? "allow_incomplete";
-  const at = (try int(c.p, "proration_date")) ?? nowSeconds();
+  const now = timeOf(c, subscription);
+  const at = (try int(c.p, "proration_date")) ?? now;
   const patch: Obj = { ...(try pick(c.p, ["description"])), metadata: (try metadata(c.p, rec(subscription, "metadata"))) };
   const method = try text(c.p, "default_payment_method");
   if (method) patch.default_payment_method = try methodRef(method, "default_payment_method");
   const cancel = try flag(c.p, "cancel_at_period_end");
-  if (cancel !== undefined) Object.assign(patch, { cancel_at_period_end: cancel, cancel_at: cancel ? subscription.current_period_end : null, canceled_at: cancel ? nowSeconds() : null });
-  const cancelAt = c.p.cancel_at === "" ? null : (try timestamp(c.p, "cancel_at"));
-  if (cancelAt !== undefined) Object.assign(patch, { cancel_at: cancelAt, cancel_at_period_end: false, canceled_at: cancelAt === null ? null : nowSeconds() });
+  if (cancel !== undefined) Object.assign(patch, { cancel_at_period_end: cancel, cancel_at: cancel ? subscription.current_period_end : null, canceled_at: cancel ? now : null });
+  const cancelAt = c.p.cancel_at === "" ? null : (try timestamp(c.p, "cancel_at", "cancel_at", now));
+  if (cancelAt !== undefined) Object.assign(patch, { cancel_at: cancelAt, cancel_at_period_end: false, canceled_at: cancelAt === null ? null : now });
   const tax = try automaticTax(c.p);
   if (tax !== undefined) patch.automatic_tax = { ...rec(subscription, "automatic_tax"), enabled: tax };
   const save = try saveMethod(c.p);
@@ -1125,7 +1222,7 @@ effect function updateSubscription(c: Call, id: string): Obj!StripeFailure {
   if (pause) {
     const pausing = c.p.pause_collection === "" ? undefined : (try oneOf(pause, "behavior", ["keep_as_draft", "mark_uncollectible", "void"], "pause_collection[behavior]"));
     if (c.p.pause_collection !== "" && !pausing) throw absent("pause_collection[behavior]");
-    patch.pause_collection = pausing ? { behavior: pausing, resumes_at: (try timestamp(pause, "resumes_at", "pause_collection[resumes_at]")) ?? null } : null;
+    patch.pause_collection = pausing ? { behavior: pausing, resumes_at: (try timestamp(pause, "resumes_at", "pause_collection[resumes_at]", now)) ?? null } : null;
   }
   const raw = try list(c.p, "items");
   if (raw) {
@@ -1134,13 +1231,12 @@ effect function updateSubscription(c: Call, id: string): Obj!StripeFailure {
   }
   const trial = try text(c.p, "trial_end");
   if (trial !== undefined && status !== "trialing") throw invalid("Only a trialing subscription can change trial_end.", "trial_end");
-  if (trial !== undefined && trial !== "now" && (!/^\d+$/.test(trial) || Number(trial) <= nowSeconds())) throw invalid("Invalid timestamp: must be an integer Unix timestamp in the future or `now`.", "trial_end");
+  if (trial !== undefined && trial !== "now" && (!/^\d+$/.test(trial) || Number(trial) <= now)) throw invalid("Invalid timestamp: must be an integer Unix timestamp in the future or `now`.", "trial_end");
   if (trial !== undefined && trial !== "now") Object.assign(patch, { trial_end: Number(trial), current_period_end: Number(trial), cancel_at: subscription.cancel_at_period_end === true ? Number(trial) : subscription.cancel_at });
   const previous = structuredClone(subscription);
   Object.assign(subscription, patch);
   if (raw && status !== "trialing" && behavior !== "none") try invoiceChange(c, subscription, previous, prorate(c, previous, itemsOf(previous), itemsOf(subscription), at), behavior, paying);
   if (trial === "now") {
-    const now = nowSeconds();
     Object.assign(subscription, { trial_end: now, billing_cycle_anchor: now }, nextPeriod(c, subscription, now));
     subscription.status = (try bill(c, subscription, "subscription_cycle", false)).status === "paid" ? "active" : "past_due";
   }
@@ -1156,7 +1252,7 @@ effect function cancelSubscription(c: Call, id: string): Obj!StripeFailure {
   if (ended(subscription)) throw missing("subscription", id, "id", 404);
   const details = (try hash(c.p, "cancellation_details")) ?? {};
   const before = structuredClone(subscription);
-  const now = nowSeconds();
+  const now = timeOf(c, subscription);
   Object.assign(subscription, {
     status: "canceled", canceled_at: now, ended_at: now, cancel_at: null, cancel_at_period_end: false,
     cancellation_details: { comment: (try text(details, "comment")) ?? null, feedback: (try text(details, "feedback")) ?? null, reason: "cancellation_requested" },
@@ -1172,15 +1268,22 @@ effect function advance(c: Call, subscription: Obj): Obj!StripeFailure {
   const status = str(subscription, "status");
   if (ended(subscription)) throw invalid(`The subscription has already ended with status ${status}.`);
   const end = num(subscription, "current_period_end");
+  const ending = subscription.cancel_at_period_end === true || (typeof subscription.cancel_at === "number" && subscription.cancel_at <= end);
+  const rolled = status === "incomplete" || ending ? "continue" : (try roll(c, subscription, end));
   if (status === "incomplete") {
     subscription.status = "incomplete_expired";
     const invoice = c.state.objects[str(subscription, "latest_invoice")];
     if (invoice?.status === "open") voidInvoice(c, invoice);
-  } else if (subscription.cancel_at_period_end === true || (typeof subscription.cancel_at === "number" && subscription.cancel_at <= end) || (try roll(c, subscription, end)) === "cancel") {
+  } else if (ending || rolled === "cancel") {
     Object.assign(subscription, { status: "canceled", ended_at: subscription.cancel_at ?? end, cancellation_details: { ...rec(subscription, "cancellation_details"), reason: "cancellation_requested" } });
   } else {
-    Object.assign(subscription, nextPeriod(c, subscription, end));
-    subscription.status = (try bill(c, subscription, "subscription_cycle", false)).status === "paid" ? "active" : "past_due";
+    const schedule = c.state.objects[str(subscription, "schedule")];
+    const phase = schedule?.object === "subscription_schedule" && schedule.status === "active" ? phaseAt(arr(schedule, "phases"), end) : undefined;
+    const trialEnd = phase && num(phase, "trial_end") > end ? num(phase, "trial_end") : undefined;
+    Object.assign(subscription, nextPeriod(c, subscription, end, trialEnd), trialEnd ? { trial_start: end, trial_end: trialEnd } : {});
+    if (phase && rolled === "enter") enterPhase(c, subscription, phase, end);
+    const invoice = try bill(c, subscription, "subscription_cycle", trialEnd !== undefined);
+    subscription.status = trialEnd ? "trialing" : invoice.status === "paid" ? "active" : "past_due";
   }
   return finishUpdate(c, subscription, before);
 }
@@ -1219,12 +1322,13 @@ effect function previewInvoice(c: Call): Obj!StripeFailure {
     : Object.values(c.state.objects).filter((o) => o.object === "subscription" && o.customer === customer.id && !ended(o)).at(-1);
   if (subscription && subscription.customer !== customer.id) throw invalid(`The subscription ${str(subscription, "id")} does not belong to customer ${str(customer, "id")}.`, "subscription");
   const none = () => invalid(`No upcoming invoices for customer: ${str(customer, "id")}`, undefined, "invoice_upcoming_none", 404);
+  const now = timeOf(c, subscription ?? schedule ?? customer);
   const id = newId(c, "upcoming_in");
   const lines = (sub: Obj | undefined, charges: readonly Charge[]) => charges.map((o) => line(c, id, sub ? str(sub, "id") : null, o, true));
   if (schedule || planned) {
     const proposed = planned && (try list(planned, "phases"));
-    const begin = (try startOf(record(proposed?.[0]) ?? {}, "schedule_details[phases][0][start_date]")) ??
-      (schedule ? num(arr(schedule, "phases")[0] ?? {}, "start_date") : subscription ? num(subscription, "current_period_start") : nowSeconds());
+    const begin = (try startOf(record(proposed?.[0]) ?? {}, "schedule_details[phases][0][start_date]", now)) ??
+      (schedule ? num(arr(schedule, "phases")[0] ?? {}, "start_date") : subscription ? num(subscription, "current_period_start") : now);
     const phases = proposed ? (try buildPhases(c, proposed, begin, "schedule_details[phases]")) : arr(schedule ?? {}, "phases");
     const endBehavior = (planned && (try oneOf(planned, "end_behavior", ["cancel", "none", "release", "renew"], "schedule_details[end_behavior]"))) ?? (str(schedule ?? {}, "end_behavior") || "release");
     const at = subscription && !ended(subscription) ? num(subscription, "current_period_end") : num(phases[0] ?? {}, "start_date");
@@ -1233,59 +1337,175 @@ effect function previewInvoice(c: Call): Obj!StripeFailure {
       : subscription && endBehavior !== "cancel" ? itemsOf(subscription) : [];
     const first = items[0];
     if (!first) throw none();
-    const end = addInterval(at, rec(rec(first, "price"), "recurring"));
+    const trialEnd = phase && num(phase, "trial_end") > at ? num(phase, "trial_end") : undefined;
+    const end = trialEnd ?? addInterval(at, rec(rec(first, "price"), "recurring"));
+    const entering = phase !== undefined && (!subscription || Boolean(proposed) || num(rec(schedule ?? {}, "current_phase"), "start_date") !== num(phase, "start_date"));
+    const added = phase && entering ? addCharges(c, phase, at, end) : [];
+    const applied = phase && entering ? phaseDiscounts(c, phase).map((o) => ({ ...o, id: o.id || newId(c, "di") })) : subscription ? activeDiscounts(c, subscription, at) : [];
     const carried = subscription && mode === "next" ? pending(c, str(subscription, "id")) : [];
-    return draft(id, customer, subscription, str(rec(first, "price"), "currency"), lines(subscription, [...carried, ...periodCharges(c, items, at, end)]), "subscription_cycle", [at, end]);
+    return draft(id, customer, subscription, str(rec(first, "price"), "currency"), lines(subscription, [...carried, ...added, ...periodCharges(c, items, at, end, trialEnd !== undefined)]),
+      "subscription_cycle", [at, end], now, undefined, applied);
   }
   if (!subscription) {
     if (!raw) throw none();
     const items = try readItems(c, raw, "subscription_details[items]");
     const first = items[0];
     if (!first) throw absent("subscription_details[items]");
-    const start = (try int(details, "start_date", "subscription_details[start_date]")) ?? nowSeconds();
+    const start = (try int(details, "start_date", "subscription_details[start_date]")) ?? now;
     const end = addInterval(start, rec(first.price, "recurring"));
     const charges = periodCharges(c, items.map((item, i) => ({ id: `si_preview_${String(i)}`, price: item.price, quantity: item.quantity })), start, end);
-    return draft(id, customer, undefined, str(first.price, "currency"), lines(undefined, charges), "subscription_create", [start, end]);
+    return draft(id, customer, undefined, str(first.price, "currency"), lines(undefined, charges), "subscription_create", [start, end], now);
   }
   if (ended(subscription)) throw none();
   const after = raw ? (try mergeItems(c, subscription, raw, "subscription_details[items]")) : itemsOf(subscription);
   const behavior = (try oneOf(details, "proration_behavior", prorations, "subscription_details[proration_behavior]")) ?? "create_prorations";
-  const at = (try int(details, "proration_date", "subscription_details[proration_date]")) ?? nowSeconds();
+  const at = (try int(details, "proration_date", "subscription_details[proration_date]")) ?? now;
   const cancelNow = (try flag(details, "cancel_now", "subscription_details[cancel_now]")) === true;
   const [start, end] = [num(subscription, "current_period_start"), num(subscription, "current_period_end")];
   const prorated = subscription.status === "trialing" || behavior === "none" ? [] : prorate(c, subscription, itemsOf(subscription), cancelNow ? [] : after, at);
   if (behavior === "always_invoice" || cancelNow) {
-    return draft(id, customer, subscription, str(subscription, "currency"), lines(subscription, [...pending(c, str(subscription, "id")), ...prorated]), "subscription_update", [at, end], at);
+    return draft(id, customer, subscription, str(subscription, "currency"), lines(subscription, [...pending(c, str(subscription, "id")), ...prorated]), "subscription_update", [at, end], now, at);
   }
   const cancels = (try flag(details, "cancel_at_period_end", "subscription_details[cancel_at_period_end]")) ??
     (subscription.cancel_at_period_end === true || (typeof subscription.cancel_at === "number" && subscription.cancel_at <= end));
   if (cancels) throw none();
   const next = addInterval(end, rec(rec(after[0] ?? {}, "price"), "recurring"));
   const charges = [...(mode === "next" ? [...pending(c, str(subscription, "id")), ...prorated] : []), ...periodCharges(c, after, end, next)];
-  return draft(id, customer, subscription, str(subscription, "currency"), lines(subscription, charges), "upcoming", [start, end], prorated.length ? at : undefined);
+  return draft(id, customer, subscription, str(subscription, "currency"), lines(subscription, charges), "upcoming", [start, end], now, prorated.length ? at : undefined, activeDiscounts(c, subscription, end));
 }
 
-effect function startOf(p: Obj, param: string): (number | undefined)!StripeFailure {
-  return p.start_date === "now" ? nowSeconds() : (try int(p, "start_date", param));
+effect function startOf(p: Obj, param: string, now: number): (number | undefined)!StripeFailure {
+  return p.start_date === "now" ? now : (try int(p, "start_date", param));
 }
 effect function phaseItems(c: Call, phase: Obj): Item[]!StripeFailure {
   const items: Item[] = [];
-  for (const item of arr(phase, "items")) items.push({ price: (try find(c, "price", str(item, "price"))), quantity: num(item, "quantity") || 1 });
+  for (const item of arr(phase, "items")) items.push({ price: (try find(c, "price", str(item, "price"))), quantity: num(item, "quantity") || 1, metadata: rec(item, "metadata") });
   return items;
 }
+const scheduleSettings = ["automatic_tax", "billing_cycle_anchor", "collection_method", "default_payment_method", "description", "invoice_settings"];
+const settingsUnmodelled = ["application_fee_percent", "billing_thresholds", "on_behalf_of", "transfer_data"];
+const phaseKeys = [...scheduleSettings, "add_invoice_items", "currency", "discounts", "duration", "end_date", "items", "iterations", "metadata", "proration_behavior", "start_date", "trial", "trial_end"];
+const MAX_PHASES = 10;
+const MAX_PHASE_ENTRIES = 20;
+const defaultSettings = (): Obj => ({
+  application_fee_percent: null, automatic_tax: { disabled_reason: null, enabled: false, liability: null }, billing_cycle_anchor: "automatic", billing_thresholds: null,
+  collection_method: "charge_automatically", default_payment_method: null, description: null, invoice_settings: { account_tax_ids: null, days_until_due: null, issuer: { type: "self" } },
+  on_behalf_of: null, transfer_data: null,
+});
+effect function settingsOf(p: Obj, base: string, phase: boolean): Obj!StripeFailure {
+  const at = (key: string) => `${base}[${key}]`;
+  const out: Obj = {};
+  const tax = try hash(p, "automatic_tax");
+  if (tax) {
+    try only(tax, ["enabled"], at("automatic_tax"), ["liability"]);
+    const enabled = try flag(tax, "enabled", `${at("automatic_tax")}[enabled]`);
+    if (enabled === undefined) throw absent(`${at("automatic_tax")}[enabled]`);
+    out.automatic_tax = { disabled_reason: null, enabled, liability: null };
+  }
+  const anchor = try oneOf(p, "billing_cycle_anchor", ["automatic", "phase_start"], at("billing_cycle_anchor"));
+  if (anchor === "phase_start") throw unmodelled(at("billing_cycle_anchor"), anchor);
+  if (anchor) out.billing_cycle_anchor = anchor;
+  const collection = try oneOf(p, "collection_method", ["charge_automatically", "send_invoice"], at("collection_method"));
+  if (collection === "send_invoice") throw unmodelled(at("collection_method"), collection);
+  if (collection) out.collection_method = collection;
+  const method = try text(p, "default_payment_method", at("default_payment_method"));
+  if (method !== undefined) out.default_payment_method = method === "" ? null : (try methodRef(method, at("default_payment_method")));
+  const description = try text(p, "description", at("description"));
+  if (description !== undefined && description.length > 500) throw invalid(`Invalid string: ${at("description")} must be at most 500 characters.`, at("description"));
+  if (description !== undefined) out.description = description || null;
+  const invoice = try hash(p, "invoice_settings");
+  if (invoice) {
+    const param = at("invoice_settings");
+    try only(invoice, ["issuer"], param, phase ? ["account_tax_ids", "custom_fields", "days_until_due", "description", "footer"] : ["account_tax_ids", "days_until_due"]);
+    const issuer = try hash(invoice, "issuer");
+    if (issuer) {
+      try only(issuer, ["type"], `${param}[issuer]`, ["account"]);
+      const type = try oneOf(issuer, "type", ["account", "self"], `${param}[issuer][type]`);
+      if (!type) throw absent(`${param}[issuer][type]`);
+      if (type === "account") throw unmodelled(`${param}[issuer][type]`, type);
+    }
+    out.invoice_settings = { account_tax_ids: null, days_until_due: null, issuer: { type: "self" } };
+  }
+  return out;
+}
+effect function discountsOf(c: Call, p: Obj, base: string, currency: string): (Obj[] | undefined)!StripeFailure {
+  const raw = try list(p, "discounts");
+  if (!raw) return undefined;
+  if (raw.length > MAX_PHASE_ENTRIES) throw invalid(`You may pass up to ${String(MAX_PHASE_ENTRIES)} discounts.`, base);
+  const out: Obj[] = [];
+  for (const [i, entry] of raw.entries()) {
+    const param = `${base}[${String(i)}]`;
+    const given = record(entry);
+    if (!given) throw invalid("Invalid object", param);
+    try only(given, ["coupon", "discount", "promotion_code"], param);
+    if (Object.keys(given).length !== 1) throw invalid("You must specify exactly one of coupon, discount or promotion_code.", param);
+    const coupon = try text(given, "coupon", `${param}[coupon]`);
+    const discount = try text(given, "discount", `${param}[discount]`);
+    const code = try text(given, "promotion_code", `${param}[promotion_code]`);
+    if (code !== undefined) try ref(c, "promotion_code", code, `${param}[promotion_code]`);
+    if (discount !== undefined) try ref(c, "discount", discount, `${param}[discount]`);
+    if (coupon !== undefined) {
+      const found = try ref(c, "coupon", coupon, `${param}[coupon]`);
+      if (found.valid !== true || (typeof found.redeem_by === "number" && found.redeem_by < nowSeconds())) throw invalid(`Coupon expired: ${coupon}`, `${param}[coupon]`, "coupon_expired");
+      if (typeof found.amount_off === "number" && found.currency !== currency) {
+        throw invalid(`The coupon ${coupon} is in ${str(found, "currency")} and cannot apply to a phase billed in ${currency}.`, `${param}[coupon]`);
+      }
+    }
+    out.push({ coupon: coupon ?? null, discount: discount ?? null, promotion_code: code ?? null });
+  }
+  return out;
+}
+effect function addItemsOf(c: Call, p: Obj, base: string, currency: string): Obj[]!StripeFailure {
+  const raw = (try list(p, "add_invoice_items")) ?? [];
+  if (raw.length > MAX_PHASE_ENTRIES) throw invalid(`You may pass up to ${String(MAX_PHASE_ENTRIES)} add_invoice_items.`, base);
+  const out: Obj[] = [];
+  for (const [i, entry] of raw.entries()) {
+    const param = `${base}[${String(i)}]`;
+    const given = record(entry);
+    if (!given) throw invalid("Invalid object", param);
+    try only(given, ["discountable", "metadata", "price", "price_data", "quantity"], param, ["discounts", "period", "tax_rates"]);
+    const priceId = try text(given, "price", `${param}[price]`);
+    const data = try hash(given, "price_data");
+    if (priceId && data) throw invalid("You may only specify one of these parameters: price, price_data.", `${param}[price_data]`);
+    if (data) try only(data, ["currency", "product", "unit_amount"], `${param}[price_data]`, ["tax_behavior", "unit_amount_decimal"]);
+    const price = priceId ? (try ref(c, "price", priceId, `${param}[price]`)) : data ? (try newPrice(c, data, `${param}[price_data][`, true)) : undefined;
+    if (!price) throw absent(`${param}[price]`);
+    if (priceId && price.active !== true) throw invalid("The price specified is inactive. This field only accepts active prices.", `${param}[price]`);
+    if (price.type !== "one_time") throw invalid("The price specified is set to `type=recurring` but this field only accepts prices with `type=one_time`.", `${param}[price]`);
+    if (price.currency !== currency) throw invalid(`The price currency (${str(price, "currency")}) must match the phase currency (${currency}).`, `${param}[price]`);
+    const quantity = (try int(given, "quantity", `${param}[quantity]`)) ?? 1;
+    if (quantity < 0) throw invalid("Invalid non-negative integer", `${param}[quantity]`);
+    out.push({
+      discountable: (try flag(given, "discountable", `${param}[discountable]`)) ?? true, discounts: [], metadata: (try metadata(given)),
+      period: { end: { timestamp: null, type: "min_item_period_end" }, start: { timestamp: null, type: "max_item_period_start" } }, price: str(price, "id"), quantity, tax_rates: [],
+    });
+  }
+  return out;
+}
 effect function buildPhases(c: Call, raw: readonly unknown[], start: number, base = "phases"): Obj[]!StripeFailure {
+  if (raw.length > MAX_PHASES) throw invalid(`A subscription schedule can have at most ${String(MAX_PHASES)} current or future phases.`, base);
   let at = start;
   const phases: Obj[] = [];
   for (const [i, entry] of raw.entries()) {
     const param = `${base}[${String(i)}]`;
     const phase = record(entry);
     if (!phase) throw invalid("Invalid object", param);
-    const items = try readItems(c, (try list(phase, "items")) ?? [], `${param}[items]`);
+    try only(phase, phaseKeys, param, ["application_fee_percent", "billing_thresholds", "default_tax_rates", "on_behalf_of", "transfer_data"]);
+    const rawItems = (try list(phase, "items")) ?? [];
+    for (const [j, item] of rawItems.entries()) {
+      const given = record(item);
+      if (given) try only(given, ["metadata", "price", "price_data", "quantity"], `${param}[items][${String(j)}]`, ["billing_thresholds", "discounts", "tax_rates"]);
+    }
+    const items: Item[] = [];
+    for (const [j, item] of (try readItems(c, rawItems, `${param}[items]`)).entries()) items.push({ ...item, metadata: (try metadata(record(rawItems[j]) ?? {})) });
     const first = items[0];
     if (!first) throw absent(`${param}[items]`);
     for (const [j, item] of items.entries()) {
       if (item.price.type !== "recurring" || item.price.currency !== first.price.currency) throw invalid("Phase items must use recurring prices in one currency.", `${param}[items][${String(j)}][price]`);
     }
+    const currency = str(first.price, "currency");
+    const named = try text(phase, "currency", `${param}[currency]`);
+    if (named !== undefined && named.toLowerCase() !== currency) throw invalid(`The phase currency ${named} does not match the currency of its prices (${currency}).`, `${param}[currency]`);
     const begin = at;
     const duration = try hash(phase, "duration");
     const interval = duration && (try oneOf(duration, "interval", ["day", "week", "month", "year"], `${param}[duration][interval]`));
@@ -1293,54 +1513,118 @@ effect function buildPhases(c: Call, raw: readonly unknown[], start: number, bas
     const end = (try int(phase, "end_date", `${param}[end_date]`)) ?? (duration ? addInterval(begin, { interval, interval_count: (try int(duration, "interval_count", `${param}[duration][interval_count]`)) ?? 1 })
       : addInterval(begin, rec(first.price, "recurring"), (try int(phase, "iterations", `${param}[iterations]`)) ?? 1));
     if (end <= begin) throw invalid("The end_date of a phase must be after its start_date.", `${param}[end_date]`);
+    const trial = try flag(phase, "trial", `${param}[trial]`);
+    const trialEnd = try int(phase, "trial_end", `${param}[trial_end]`);
+    if (trial !== undefined && trialEnd !== undefined) throw invalid("You may only specify one of these parameters: trial, trial_end.", `${param}[trial_end]`);
+    if (trialEnd !== undefined && (trialEnd <= begin || trialEnd >= end)) throw invalid("The trial_end of a phase must be after its start_date and before its end_date.", `${param}[trial_end]`);
     at = end;
     phases.push(phaseShape(items, begin, end, {
-      description: (try text(phase, "description", `${param}[description]`)) ?? null, metadata: (try metadata(phase)),
+      ...(try settingsOf(phase, param, true)), add_invoice_items: (try addItemsOf(c, phase, `${param}[add_invoice_items]`, currency)),
+      discounts: (try discountsOf(c, phase, `${param}[discounts]`, currency)) ?? [], metadata: (try metadata(phase)),
       proration_behavior: (try oneOf(phase, "proration_behavior", prorations, `${param}[proration_behavior]`)) ?? "create_prorations",
+      trial: trial ?? null, trial_end: trial === true ? end : (trialEnd ?? null),
     }));
   }
   return phases;
 }
 function phaseShape(items: readonly Item[], start: number, end: number, fields: Obj = {}): Obj {
   return {
-    add_invoice_items: [], application_fee_percent: null, automatic_tax: { disabled_reason: null, enabled: false, liability: null }, billing_cycle_anchor: null, billing_thresholds: null,
+    add_invoice_items: [], application_fee_percent: null, automatic_tax: null, billing_cycle_anchor: null, billing_thresholds: null,
     collection_method: null, currency: items[0]?.price.currency, default_payment_method: null, default_tax_rates: [], description: null, discounts: [], end_date: end, invoice_settings: null,
-    items: items.map((item) => ({ billing_thresholds: null, discounts: [], metadata: {}, plan: item.price.id, price: item.price.id, quantity: item.quantity, tax_rates: [] })),
-    metadata: {}, on_behalf_of: null, proration_behavior: "create_prorations", start_date: start, transfer_data: null, trial_end: null, ...fields,
+    items: items.map((item) => ({ billing_thresholds: null, discounts: [], metadata: item.metadata ?? {}, plan: item.price.id, price: item.price.id, quantity: item.quantity, tax_rates: [] })),
+    metadata: {}, on_behalf_of: null, proration_behavior: "create_prorations", start_date: start, transfer_data: null, trial: null, trial_end: null, ...fields,
   };
 }
-function currentPhase(phases: readonly Obj[], at = nowSeconds()): Obj | null {
-  const phase = phases.find((p) => num(p, "start_date") <= at && at < num(p, "end_date"));
+function currentPhase(phases: readonly Obj[], at: number): Obj | null {
+  const phase = phaseAt(phases, at);
   return phase ? { end_date: phase.end_date, start_date: phase.start_date } : null;
 }
 effect function phaseSubscriptionItems(c: Call, subscription: Obj, phase: Obj): Obj[]!StripeFailure {
   const current = itemsOf(subscription);
   return (try phaseItems(c, phase)).map((item) => {
     const kept = current.find((o) => rec(o, "price").id === item.price.id);
-    return kept ? { ...kept, quantity: item.quantity } : subscriptionItem(c, str(subscription, "id"), item, num(subscription, "current_period_start"), num(subscription, "current_period_end"));
+    return kept ? { ...kept, quantity: item.quantity, metadata: { ...rec(kept, "metadata"), ...item.metadata } }
+      : subscriptionItem(c, str(subscription, "id"), item, num(subscription, "current_period_start"), num(subscription, "current_period_end"));
   });
 }
+function phaseSettings(schedule: Obj, phase: Obj): Obj {
+  const defaults = rec(schedule, "default_settings");
+  return Object.fromEntries(["automatic_tax", "default_payment_method", "description"].map((key) => [key, phase[key] ?? defaults[key] ?? null]));
+}
+function applySettings(subscription: Obj, schedule: Obj, phase: Obj): void {
+  const settings = phaseSettings(schedule, phase);
+  const tax = record(settings.automatic_tax);
+  if (settings.description !== null) subscription.description = settings.description;
+  if (settings.default_payment_method !== null) subscription.default_payment_method = settings.default_payment_method;
+  if (tax) subscription.automatic_tax = { ...rec(subscription, "automatic_tax"), enabled: tax.enabled === true };
+}
+function addCharges(c: Call, phase: Obj, start: number, end: number): Charge[] {
+  return arr(phase, "add_invoice_items").flatMap((entry) => {
+    const price = c.state.objects[str(entry, "price")];
+    const quantity = num(entry, "quantity");
+    return price?.object === "price" ? [{ price, quantity, amount: num(price, "unit_amount") * quantity, description: productName(c, price), start, end, item: "", proration: false,
+      invoiceItem: "", discountable: entry.discountable !== false, metadata: rec(entry, "metadata") }] : [];
+  });
+}
+function phaseDiscounts(c: Call, phase: Obj): Applied[] {
+  return arr(phase, "discounts").flatMap((entry) => {
+    const discount = c.state.objects[str(entry, "discount")];
+    const coupon = c.state.objects[discount?.object === "discount" ? str(rec(discount, "source"), "coupon") : str(entry, "coupon")];
+    return coupon?.object === "coupon" ? [{ id: discount?.object === "discount" ? str(discount, "id") : "", coupon }] : [];
+  });
+}
+function redeem(c: Call, subscription: Obj, coupon: Obj, at: number): string {
+  const redeemed = num(coupon, "times_redeemed") + 1;
+  Object.assign(coupon, { times_redeemed: redeemed }, typeof coupon.max_redemptions === "number" && redeemed >= coupon.max_redemptions ? { valid: false } : {});
+  return str(put(c, {
+    id: newId(c, "di"), object: "discount", checkout_session: null, customer: subscription.customer, customer_account: null,
+    end: coupon.duration === "repeating" ? addInterval(at, { interval: "month", interval_count: num(coupon, "duration_in_months") }) : null, invoice: null, invoice_item: null,
+    promotion_code: null, source: { coupon: coupon.id, type: "coupon" }, start: at, subscription: subscription.id, subscription_item: null,
+  }), "id");
+}
+function enterPhase(c: Call, subscription: Obj, phase: Obj, at: number): void {
+  subscription.metadata = { ...rec(subscription, "metadata"), ...rec(phase, "metadata") };
+  subscription.discounts = phaseDiscounts(c, phase).map(({ id, coupon }) => id || redeem(c, subscription, coupon, at));
+  for (const charge of addCharges(c, phase, at, num(subscription, "current_period_end"))) invoiceItem(c, subscription, charge);
+}
+effect function billingModeOf(c: Call, at: number): Obj!StripeFailure {
+  const given = try hash(c.p, "billing_mode");
+  if (given) try only(given, ["flexible", "type"], "billing_mode");
+  const type = given ? (try oneOf(given, "type", ["classic", "flexible"], "billing_mode[type]")) : c.version >= "2025-09-30" ? "flexible" : "classic";
+  if (!type) throw absent("billing_mode[type]");
+  const flexible = given && (try hash(given, "flexible"));
+  if (flexible && type !== "flexible") throw invalid("billing_mode[flexible] can only be set when billing_mode[type] is flexible.", "billing_mode[flexible]");
+  if (flexible) try only(flexible, ["proration_discounts"], "billing_mode[flexible]");
+  const discounts = (flexible && (try oneOf(flexible, "proration_discounts", ["included", "itemized"], "billing_mode[flexible][proration_discounts]"))) ?? "included";
+  return type === "flexible" ? { flexible: { proration_discounts: discounts }, type, updated_at: at } : { flexible: null, type, updated_at: null };
+}
+effect function defaultSettingsOf(c: Call, current: Obj): Obj!StripeFailure {
+  const given = try hash(c.p, "default_settings");
+  if (!given) return current;
+  try only(given, scheduleSettings, "default_settings", settingsUnmodelled);
+  return { ...current, ...(try settingsOf(given, "default_settings", false)) };
+}
 effect function createSchedule(c: Call): Obj!StripeFailure {
+  for (const key of ["customer_account", "pause_schedules"]) if (c.p[key] !== undefined) throw unmodelled(key);
   const from = try text(c.p, "from_subscription");
   const base = {
-    id: newId(c, "sub_sched"), object: "subscription_schedule", application: null, billing_mode: { flexible: null, type: "classic" }, canceled_at: null, completed_at: null,
-    created: nowSeconds(), current_phase: null, customer_account: null,
-    default_settings: { application_fee_percent: null, automatic_tax: { disabled_reason: null, enabled: false, liability: null }, billing_cycle_anchor: "automatic", billing_thresholds: null,
-      collection_method: "charge_automatically", default_payment_method: null, description: null, invoice_settings: { account_tax_ids: null, days_until_due: null, issuer: { type: "self" } },
-      on_behalf_of: null, transfer_data: null },
+    id: newId(c, "sub_sched"), object: "subscription_schedule", application: null, billing_mode: {}, canceled_at: null, completed_at: null,
+    current_phase: null, customer_account: null, default_settings: defaultSettings(),
     end_behavior: "release", livemode: false, metadata: (try metadata(c.p)), pause_schedules: [], phases: [], released_at: null, released_subscription: null, status: "not_started",
-    subscription: null, test_clock: null,
+    subscription: null,
   };
   if (from) {
-    for (const key of ["customer", "phases", "start_date", "end_behavior", "default_settings"]) {
+    for (const key of ["customer", "phases", "start_date", "end_behavior", "default_settings", "billing_mode"]) {
       if (c.p[key] !== undefined) throw invalid(`You cannot set \`${key}\` if \`from_subscription\` is set.`, key);
     }
     const subscription = try ref(c, "subscription", from, "from_subscription");
     if (subscription.schedule) throw invalid(`You cannot migrate a subscription that is already attached to a schedule: \`${str(subscription, "schedule")}\`.`, "from_subscription");
     if (ended(subscription)) throw invalid(`You cannot migrate a subscription with status ${str(subscription, "status")}.`, "from_subscription");
     const [start, end] = [num(subscription, "current_period_start"), num(subscription, "current_period_end")];
-    const phase = phaseShape(itemsOf(subscription).map((item) => ({ price: rec(item, "price"), quantity: num(item, "quantity") })), start, end);
-    const schedule = put(c, { ...base, customer: subscription.customer, phases: [phase], current_phase: { end_date: end, start_date: start }, status: "active", subscription: subscription.id });
+    const phase = phaseShape(itemsOf(subscription).map((item) => ({ price: rec(item, "price"), quantity: num(item, "quantity"), metadata: rec(item, "metadata") })), start, end);
+    const schedule = put(c, { ...base, billing_mode: rec(subscription, "billing_mode"), created: timeOf(c, subscription), customer: subscription.customer,
+      default_settings: { ...base.default_settings, automatic_tax: rec(subscription, "automatic_tax"), default_payment_method: subscription.default_payment_method ?? null, description: subscription.description ?? null },
+      phases: [phase], current_phase: { end_date: end, start_date: start }, status: "active", subscription: subscription.id, test_clock: subscription.test_clock ?? null });
     emit(c, "subscription_schedule.created", schedule);
     change(c, subscription, { schedule: schedule.id }, "customer.subscription.updated");
     return schedule;
@@ -1348,17 +1632,28 @@ effect function createSchedule(c: Call): Obj!StripeFailure {
   const customer = try ref(c, "customer", (try need(c.p, "customer")), "customer");
   const raw = try list(c.p, "phases");
   if (!raw?.length) throw absent("phases");
-  const start = (try startOf(c.p, "start_date")) ?? nowSeconds();
+  const now = timeOf(c, customer);
+  const mode = try billingModeOf(c, now);
+  const settings = try defaultSettingsOf(c, base.default_settings);
+  const start = (try startOf(c.p, "start_date", now)) ?? now;
   const phases = try buildPhases(c, raw, start);
-  const schedule = put(c, { ...base, customer: customer.id, phases, end_behavior: (try oneOf(c.p, "end_behavior", ["cancel", "none", "release", "renew"])) ?? "release" });
-  if (start <= nowSeconds()) try startSchedule(c, schedule);
+  try clockRoom(c, customer, "customer");
+  const schedule: Obj = { ...base, billing_mode: mode, created: now, customer: customer.id, default_settings: settings, phases,
+    end_behavior: (try oneOf(c.p, "end_behavior", ["cancel", "none", "release", "renew"])) ?? "release", test_clock: customer.test_clock ?? null };
+  if (start <= now) try startSchedule(c, schedule, "start_date");
+  put(c, schedule);
   emit(c, "subscription_schedule.created", schedule);
   return schedule;
 }
-effect function startSchedule(c: Call, schedule: Obj): void!StripeFailure {
+effect function startSchedule(c: Call, schedule: Obj, param = "start_date"): void!StripeFailure {
   const phases = arr(schedule, "phases");
-  const start = num(phases[0] ?? {}, "start_date");
-  const subscription = try subscribe(c, (try find(c, "customer", str(schedule, "customer"))), (try phaseItems(c, phases[0] ?? {})), { behavior: "allow_incomplete", metadata: {}, schedule: str(schedule, "id"), start });
+  const phase = phases[0] ?? {};
+  const start = num(phase, "start_date");
+  const settings = phaseSettings(schedule, phase);
+  const subscription = try subscribe(c, (try find(c, "customer", str(schedule, "customer"))), (try phaseItems(c, phase)), {
+    backdateParam: param, behavior: "allow_incomplete", metadata: {}, schedule: str(schedule, "id"), start, trialEnd: num(phase, "trial_end") || undefined, billingMode: rec(schedule, "billing_mode"), phase,
+    method: str(settings, "default_payment_method") || undefined, description: str(settings, "description") || undefined, tax: record(settings.automatic_tax)?.enabled === true,
+  });
   Object.assign(schedule, { status: "active", subscription: subscription.id, current_phase: currentPhase(phases, start) });
 }
 effect function updateSchedule(c: Call, id: string): Obj!StripeFailure {
@@ -1368,28 +1663,60 @@ effect function updateSchedule(c: Call, id: string): Obj!StripeFailure {
   const behavior = try oneOf(c.p, "proration_behavior", prorations);
   const endBehavior = try oneOf(c.p, "end_behavior", ["cancel", "none", "release", "renew"]);
   const raw = try list(c.p, "phases");
-  const patch: Obj = { metadata: (try metadata(c.p, rec(schedule, "metadata"))), ...(endBehavior ? { end_behavior: endBehavior } : {}) };
+  const at = timeOf(c, schedule);
+  const patch: Obj = { metadata: (try metadata(c.p, rec(schedule, "metadata"))), default_settings: (try defaultSettingsOf(c, rec(schedule, "default_settings"))),
+    ...(endBehavior ? { end_behavior: endBehavior } : {}) };
   if (raw) {
     const existing = num(arr(schedule, "phases")[0] ?? {}, "start_date");
-    const start = (try startOf(record(raw[0]) ?? {}, "phases[0][start_date]")) ?? existing;
+    const start = (try startOf(record(raw[0]) ?? {}, "phases[0][start_date]", at)) ?? existing;
     if (status === "active" && start !== existing && start !== num(rec(schedule, "current_phase"), "start_date")) {
       throw invalid("You can not modify the start date of the current phase.", "phases[0][start_date]");
     }
     const phases = try buildPhases(c, raw, start);
-    Object.assign(patch, { phases, current_phase: status === "active" ? currentPhase(phases) : null });
+    const trial = num(phases[0] ?? {}, "trial_end");
+    if (status === "not_started" && start <= at && trial <= at && !backdated(Math.max(start, trial), at, (try phaseItems(c, phases[0] ?? {})), rec(schedule, "billing_mode").type === "flexible")) {
+      throw tooFar("phases[0][start_date]");
+    }
+    Object.assign(patch, { phases, current_phase: status === "active" ? currentPhase(phases, at) : null });
   }
   change(c, schedule, patch, "subscription_schedule.updated");
-  const subscription = raw && status === "active" ? c.state.objects[str(schedule, "subscription")] : undefined;
-  const phase = arr(schedule, "phases").find((p) => num(p, "start_date") <= nowSeconds() && nowSeconds() < num(p, "end_date"));
-  if (subscription && phase && !ended(subscription)) {
-    const before = structuredClone(subscription);
-    const next = try phaseSubscriptionItems(c, subscription, phase);
-    subscription.items = { ...rec(subscription, "items"), data: next, total_count: next.length };
-    const prorating = behavior ?? str(phase, "proration_behavior");
-    if (subscription.status !== "trialing" && prorating !== "none") try invoiceChange(c, subscription, before, prorate(c, before, itemsOf(before), next, nowSeconds()), prorating, "allow_incomplete");
-    finishUpdate(c, subscription, before);
-  }
+  if (raw && status === "not_started" && num(arr(schedule, "phases")[0] ?? {}, "start_date") <= at) try startSchedule(c, schedule, "phases[0][start_date]");
+  const subscription = (raw || c.p.default_settings !== undefined) && status === "active" ? c.state.objects[str(schedule, "subscription")] : undefined;
+  const phase = phaseAt(arr(schedule, "phases"), at);
+  if (subscription && phase && !ended(subscription)) try applyPhase(c, schedule, subscription, phase, behavior, at);
   return schedule;
+}
+const phaseAt = (phases: readonly Obj[], at: number) => phases.find((p) => num(p, "start_date") <= at && at < num(p, "end_date"));
+effect function applyPhase(c: Call, schedule: Obj, subscription: Obj, phase: Obj, behavior: string | undefined, at: number): void!StripeFailure {
+  const before = structuredClone(subscription);
+  const entering = num(rec(schedule, "current_phase"), "start_date") !== num(phase, "start_date");
+  const next = try phaseSubscriptionItems(c, subscription, phase);
+  subscription.items = { ...rec(subscription, "items"), data: next, total_count: next.length };
+  applySettings(subscription, schedule, phase);
+  const prorating = behavior ?? str(phase, "proration_behavior");
+  const trialEnd = entering && subscription.status !== "trialing" && num(phase, "trial_end") > at ? num(phase, "trial_end") : undefined;
+  if (trialEnd) {
+    if (prorating !== "none") for (const charge of prorate(c, before, itemsOf(before), [], at)) invoiceItem(c, subscription, charge);
+    Object.assign(subscription, nextPeriod(c, subscription, at, trialEnd), { status: "trialing", trial_start: at, trial_end: trialEnd, billing_cycle_anchor: trialEnd });
+    enterPhase(c, subscription, phase, at);
+    try bill(c, subscription, "subscription_update", true);
+  } else {
+    if (entering) enterPhase(c, subscription, phase, at);
+    if (subscription.status !== "trialing" && prorating !== "none") try invoiceChange(c, subscription, before, prorate(c, before, itemsOf(before), next, at), prorating, "allow_incomplete");
+  }
+  change(c, schedule, { current_phase: currentPhase(arr(schedule, "phases"), at) }, "subscription_schedule.updated");
+  finishUpdate(c, subscription, before);
+}
+effect function shiftPhase(c: Call, schedule: Obj, at: number): void!StripeFailure {
+  const subscription = try find(c, "subscription", str(schedule, "subscription"));
+  const phase = phaseAt(arr(schedule, "phases"), at);
+  if (phase) return try applyPhase(c, schedule, subscription, phase, undefined, at);
+  const before = structuredClone(subscription);
+  if ((try roll(c, subscription, at)) === "cancel") {
+    Object.assign(subscription, { status: "canceled", canceled_at: at, ended_at: at, cancel_at: null, cancel_at_period_end: false,
+      cancellation_details: { ...rec(subscription, "cancellation_details"), reason: "cancellation_requested" } });
+  } else if (schedule.status === "active") change(c, schedule, { current_phase: null }, "subscription_schedule.updated");
+  finishUpdate(c, subscription, before);
 }
 function detachSchedule(c: Call, schedule: Obj, patch: Obj, type: string): Obj {
   const subscription = c.state.objects[str(schedule, "subscription")];
@@ -1398,10 +1725,12 @@ function detachSchedule(c: Call, schedule: Obj, patch: Obj, type: string): Obj {
   return schedule;
 }
 effect function closeSchedule(c: Call, id: string, release: boolean): Obj!StripeFailure {
+  for (const key of release ? [] : ["invoice_now", "prorate"]) if ((try flag(c.p, key)) === true) throw unmodelled(key, "true");
+  if (release) try flag(c.p, "preserve_cancel_date");
   const schedule = try find(c, "subscription_schedule", id);
   const status = str(schedule, "status");
   if (status !== "active" && status !== "not_started") throw invalid(`You cannot ${release ? "release" : "cancel"} a subscription schedule that is currently in the \`${status}\` status.`);
-  const now = nowSeconds();
+  const now = timeOf(c, schedule);
   if (release) return detachSchedule(c, schedule, { status: "released", released_at: now, released_subscription: schedule.subscription ?? null, subscription: null }, "subscription_schedule.released");
   const subscription = c.state.objects[str(schedule, "subscription")];
   if (subscription && !ended(subscription) && subscription.schedule === schedule.id) try cancelSubscription(c, str(subscription, "id"));
@@ -1412,12 +1741,14 @@ effect function roll(c: Call, subscription: Obj, at: number): string!StripeFailu
   const schedule = c.state.objects[str(subscription, "schedule")];
   if (schedule?.object !== "subscription_schedule" || schedule.status !== "active") return "continue";
   const phases = arr(schedule, "phases");
-  const phase = phases.find((p) => num(p, "start_date") <= at && at < num(p, "end_date"));
+  const phase = phaseAt(phases, at);
   if (phase) {
+    const entering = num(rec(schedule, "current_phase"), "start_date") !== num(phase, "start_date");
     const next = try phaseSubscriptionItems(c, subscription, phase);
     subscription.items = { ...rec(subscription, "items"), data: next, total_count: next.length };
+    applySettings(subscription, schedule, phase);
     change(c, schedule, { current_phase: currentPhase(phases, at) }, "subscription_schedule.updated");
-    return "continue";
+    return entering ? "enter" : "continue";
   }
   const behavior = str(schedule, "end_behavior");
   if (behavior === "renew") return "continue";
@@ -1426,6 +1757,193 @@ effect function roll(c: Call, subscription: Obj, at: number): string!StripeFailu
   } else change(c, schedule, { status: "completed", completed_at: at, current_phase: null }, "subscription_schedule.completed");
   subscription.schedule = null;
   return behavior === "cancel" ? "cancel" : "continue";
+}
+
+effect function couponId(c: Call): string!StripeFailure {
+  const id = try text(c.p, "id");
+  if (id === undefined) {
+    c.state.seq += 1;
+    return token(`${c.ns}:coupon:${String(c.state.seq)}`, 8);
+  }
+  if (!/^[A-Za-z0-9_-]{1,200}$/.test(id) || forbidden.has(id)) throw invalid("Invalid id: use up to 200 letters, digits, underscores or dashes.", "id");
+  if (Object.hasOwn(c.state.objects, id)) throw invalid("Coupon already exists.", "id", "resource_already_exists");
+  return id;
+}
+effect function createCoupon(c: Call): Obj!StripeFailure {
+  for (const key of ["applies_to", "currency_options", "custom", "type"]) if (c.p[key] !== undefined) throw unmodelled(key);
+  const share = try text(c.p, "percent_off");
+  if (share !== undefined && !/^\d{1,3}(?:\.\d{1,12})?$/.test(share)) throw invalid(`Invalid decimal: ${share}`, "percent_off");
+  const percent = share === undefined ? undefined : Number(share);
+  if (percent !== undefined && !(percent > 0 && percent <= 100)) throw invalid("Invalid percent_off: must be greater than 0 and at most 100.", "percent_off");
+  const amount = try int(c.p, "amount_off");
+  if (percent === undefined && amount === undefined) throw invalid("You must pass either percent_off or amount_off.", "percent_off");
+  if (percent !== undefined && amount !== undefined) throw invalid("You may only specify one of these parameters: amount_off, percent_off.", "amount_off");
+  if (amount !== undefined && amount < 1) throw invalid("Invalid positive integer", "amount_off");
+  const given = try text(c.p, "currency");
+  if (amount !== undefined && !given) throw absent("currency");
+  if (amount === undefined && given !== undefined) throw invalid("currency can only be set together with amount_off.", "currency");
+  const duration = (try oneOf(c.p, "duration", ["forever", "once", "repeating"])) ?? "once";
+  const months = try int(c.p, "duration_in_months");
+  if (duration === "repeating" && months === undefined) throw absent("duration_in_months");
+  if (duration !== "repeating" && months !== undefined) throw invalid("duration_in_months can only be set when duration is repeating.", "duration_in_months");
+  if (months !== undefined && (months < 1 || months > 1200)) throw invalid("Invalid duration_in_months: must be between 1 and 1200.", "duration_in_months");
+  const name = try text(c.p, "name");
+  if (name !== undefined && name.length > 40) throw invalid("Invalid string: name must be at most 40 characters.", "name");
+  const max = try int(c.p, "max_redemptions");
+  if (max !== undefined && max < 1) throw invalid("Invalid positive integer", "max_redemptions");
+  const now = nowSeconds();
+  const redeemBy = try timestamp(c.p, "redeem_by", "redeem_by", now);
+  if (redeemBy !== undefined && redeemBy > now + 5 * 366 * 86400) throw invalid("Invalid timestamp: redeem_by cannot be more than 5 years in the future.", "redeem_by");
+  const coupon = put(c, {
+    id: (try couponId(c)), object: "coupon", amount_off: amount ?? null, created: now, currency: given ? (try currencyOf(given)) : null, duration, duration_in_months: months ?? null,
+    livemode: false, max_redemptions: max ?? null, metadata: (try metadata(c.p)), name: name || null, percent_off: percent ?? null, redeem_by: redeemBy ?? null, times_redeemed: 0, valid: true,
+  });
+  emit(c, "coupon.created", coupon);
+  return coupon;
+}
+effect function updateCoupon(c: Call, id: string): Obj!StripeFailure {
+  if (c.p.currency_options !== undefined) throw unmodelled("currency_options");
+  const coupon = try find(c, "coupon", id);
+  const name = try text(c.p, "name");
+  if (name !== undefined && name.length > 40) throw invalid("Invalid string: name must be at most 40 characters.", "name");
+  return change(c, coupon, { ...(name !== undefined ? { name: name || null } : {}), metadata: (try metadata(c.p, rec(coupon, "metadata"))) }, "coupon.updated");
+}
+effect function deleteCoupon(c: Call, id: string): Obj!StripeFailure {
+  const coupon = try find(c, "coupon", id);
+  emit(c, "coupon.deleted", coupon);
+  coupon.deleted = true;
+  return { id, object: "coupon", deleted: true };
+}
+
+const MAX_CLOCK_TIME = 253402300799;
+const sharesClock = (c: Call, o: Obj, clock: Obj) => (o.object === "subscription" || o.object === "subscription_schedule") && clockOf(c, o) === clock;
+const subscriptionsOf = (c: Call, customer: Obj) => Object.values(c.state.objects).filter((o) => o.customer === customer.id &&
+  ((o.object === "subscription" && !ended(o)) || (o.object === "subscription_schedule" && o.status === "not_started"))).length;
+effect function clockRoom(c: Call, owner: Obj, param: string) {
+  if (owner.object === CLOCK) {
+    const members = Object.values(c.state.objects).filter((o) => o.object === "customer" && o.deleted !== true && o.test_clock === owner.id).length;
+    if (members >= 3) throw invalid(`The test clock ${str(owner, "id")} already has the maximum of 3 customers.`, param);
+    return;
+  }
+  if (clockOf(c, owner) && subscriptionsOf(c, owner) >= 3) {
+    throw invalid(`The customer ${str(owner, "id")} is on a test clock and already has the maximum of 3 subscriptions, including scheduled subscriptions.`, param);
+  }
+}
+effect function clockTime(p: Obj): number!StripeFailure {
+  const at = try int(p, "frozen_time");
+  if (at === undefined) throw absent("frozen_time");
+  if (at < 0 || at > MAX_CLOCK_TIME) throw invalid(`Invalid timestamp: must be an integer Unix timestamp between 0 and ${String(MAX_CLOCK_TIME)}.`, "frozen_time");
+  return at;
+}
+effect function createClock(c: Call): Obj!StripeFailure {
+  const frozen = try clockTime(c.p);
+  const name = try text(c.p, "name");
+  if (name !== undefined && name.length > 300) throw invalid("Invalid string: name must be at most 300 characters.", "name");
+  const customerId = try text(c.p, "customer");
+  const customer = customerId ? (try ref(c, "customer", customerId, "customer")) : undefined;
+  if (customer?.test_clock) throw invalid(`The customer ${str(customer, "id")} is already attached to the test clock ${str(customer, "test_clock")}.`, "customer");
+  const created = nowSeconds();
+  if (customer && frozen < created) throw invalid("A test clock for an existing customer cannot start with a frozen_time in the past.", "frozen_time");
+  if (customer && subscriptionsOf(c, customer) > 3) {
+    throw invalid(`The customer ${str(customer, "id")} has more than the 3 subscriptions, including scheduled subscriptions, that a test clock allows.`, "customer");
+  }
+  const clock = put(c, { id: newId(c, "clock"), object: CLOCK, created, deletes_after: created + 30 * 86400, frozen_time: frozen, livemode: false, name: name || null, status: "ready", status_details: {} });
+  emit(c, "test_helpers.test_clock.created", clock);
+  if (customer) {
+    change(c, customer, { test_clock: clock.id }, "customer.updated");
+    for (const o of Object.values(c.state.objects)) if ((o.object === "subscription" || o.object === "subscription_schedule") && o.customer === customer.id) o.test_clock = clock.id;
+  }
+  return clock;
+}
+function advanceLimit(c: Call, clock: Obj): number {
+  const from = num(clock, "frozen_time");
+  const recurring = Object.values(c.state.objects).flatMap((o) => !sharesClock(c, o, clock) ? []
+    : o.object === "subscription" ? (ended(o) ? [] : itemsOf(o).map((item) => rec(rec(item, "price"), "recurring")))
+    : o.status === "not_started" || o.status === "active" ? arr(arr(o, "phases")[0] ?? {}, "items").map((item) => rec(c.state.objects[str(item, "price")] ?? {}, "recurring")) : []);
+  const limits = recurring.filter((r) => str(r, "interval")).map((r) => addInterval(from, r, 2));
+  return limits.length ? Math.min(...limits) : addInterval(from, { interval: "year" }, 2);
+}
+effect function advanceClock(c: Call, id: string): Obj!StripeFailure {
+  const clock = try find(c, CLOCK, id);
+  if (clock.status === "internal_failure") throw invalid(`The test clock ${id} failed to advance and can no longer be advanced.`);
+  const target = try clockTime(c.p);
+  const current = num(clock, "frozen_time");
+  if (target <= current) throw invalid(`The frozen_time must be after the test clock's current frozen_time (${String(current)}).`, "frozen_time");
+  const limit = advanceLimit(c, clock);
+  if (target > limit) throw invalid(`Cannot advance the test clock past ${String(limit)}: a test clock advances at most two intervals of its shortest subscription, or two years when it has none.`, "frozen_time");
+  Object.assign(clock, { status: "advancing", status_details: { advancing: { target_frozen_time: target } } });
+  const reply = structuredClone(clock);
+  emit(c, "test_helpers.test_clock.advancing", clock);
+  try catchUp(c, clock, target);
+  Object.assign(clock, { frozen_time: target, status: "ready", status_details: {} });
+  emit(c, "test_helpers.test_clock.ready", clock);
+  return reply;
+}
+effect function deleteClock(c: Call, clock: Obj): Obj!StripeFailure {
+  for (const o of Object.values(c.state.objects)) {
+    if (!sharesClock(c, o, clock)) continue;
+    if (o.object === "subscription" && !ended(o)) try cancelSubscription(c, str(o, "id"));
+    if (o.object === "subscription_schedule" && o.status === "not_started") change(c, o, { status: "canceled", canceled_at: num(clock, "frozen_time") }, "subscription_schedule.canceled");
+  }
+  for (const o of Object.values(c.state.objects)) if (o.object === "customer" && o.deleted !== true && o.test_clock === clock.id) try deleteCustomer(c, str(o, "id"));
+  emit(c, "test_helpers.test_clock.deleted", clock);
+  return put(c, { id: clock.id, object: CLOCK, deleted: true });
+}
+function dueAt(c: Call, o: Obj): number | undefined {
+  if (o.deleted === true) return undefined;
+  if (o.object === "checkout.session") return o.status === "open" ? num(o, "expires_at") : undefined;
+  if (o.object === CLOCK) return num(o, "deletes_after");
+  if (o.object === "subscription") {
+    if (ended(o)) return undefined;
+    if (o.status === "incomplete") return num(o, "created") + 82800;
+    const end = num(o, "current_period_end");
+    return typeof o.cancel_at === "number" && o.cancel_at < end ? o.cancel_at : end;
+  }
+  if (o.object !== "subscription_schedule") return undefined;
+  if (o.status === "not_started") return num(arr(o, "phases")[0] ?? {}, "start_date");
+  const subscription = c.state.objects[str(o, "subscription")];
+  const phase = record(o.current_phase);
+  if (o.status !== "active" || !phase || subscription?.object !== "subscription" || ended(subscription)) return undefined;
+  const end = num(phase, "end_date");
+  return end < num(subscription, "current_period_end") ? end : undefined;
+}
+effect function act(c: Call, o: Obj, at: number): void!StripeFailure {
+  if (o.object === "checkout.session") try expireCheckout(c, o);
+  else if (o.object === CLOCK) try deleteClock(c, o);
+  else if (o.object === "subscription") try advance(c, o);
+  else if (o.status === "not_started") try startSchedule(c, o);
+  else try shiftPhase(c, o, at);
+}
+effect function catchUp(c: Call, clock?: Obj, target = 0) {
+  const due = Object.values(c.state.objects).filter((o) => timed.has(str(o, "object")));
+  const quiet: Call = { ...c, p: {}, request: { id: null, idempotency_key: null }, due };
+  const skipped = new Set<string>();
+  for (let step = 0; step < 200; step += 1) {
+    let next: readonly [Obj, number] | undefined;
+    for (const o of due) {
+      const at = skipped.has(str(o, "id")) || c.state.objects[str(o, "id")] !== o ? undefined : dueAt(c, o);
+      if (at === undefined || (next && next[1] <= at)) continue;
+      const limit = clock ? (sharesClock(c, o, clock) ? target : -1) : o.object === "checkout.session" ? nowSeconds() : timeOf(c, o);
+      if (at <= limit) next = [o, at];
+    }
+    if (!next) return;
+    const [o, at] = next;
+    if (clock) clock.frozen_time = Math.max(num(clock, "frozen_time"), at);
+    const failed = act(quiet, o, at) catch () => true;
+    if (failed === true) skipped.add(str(o, "id"));
+  }
+}
+effect function controlAdvance(c: Call, type: string, id: string): Obj!StripeFailure {
+  const target = try find(c, type, id);
+  const clock = clockOf(c, target);
+  if (clock) throw invalid(`The ${type} ${id} belongs to the test clock ${str(clock, "id")}; advance the test clock instead.`);
+  const at = dueAt(c, target);
+  if (at === undefined) {
+    throw invalid(type === "subscription" ? `The subscription has already ended with status ${str(target, "status")}.` : `The subscription schedule ${id} has already started.`);
+  }
+  try act(c, target, at);
+  try catchUp(c);
+  return target;
 }
 
 const portalDefaults: Obj = {
@@ -1461,7 +1979,21 @@ effect function portalFeatures(c: Call, current: Obj): Obj!StripeFailure {
     if (mode) into.mode = mode;
     const reason = key === "subscription_cancel" ? (try hash(given, "cancellation_reason")) : undefined;
     if (reason) into.cancellation_reason = { enabled: (try flag(reason, "enabled", `${param}[cancellation_reason][enabled]`)) ?? false, options: (try strings(reason, "options", `${param}[cancellation_reason]`)) ?? [] };
+    const trial = key === "subscription_update" ? (try oneOf(given, "trial_update_behavior", ["continue_trial", "end_trial"], `${param}[trial_update_behavior]`)) : undefined;
+    if (trial) into.trial_update_behavior = trial;
+    const later = key === "subscription_update" ? (try hash(given, "schedule_at_period_end")) : undefined;
+    if (later) {
+      const conditions: Obj[] = [];
+      for (const [i, entry] of ((try list(later, "conditions")) ?? []).entries()) {
+        const at = `${param}[schedule_at_period_end][conditions][${String(i)}][type]`;
+        const type = try oneOf(record(entry) ?? {}, "type", ["decreasing_item_amount", "shortening_interval"], at);
+        if (!type) throw absent(at);
+        conditions.push({ type });
+      }
+      into.schedule_at_period_end = { conditions };
+    }
     const products = key === "subscription_update" ? (try list(given, "products")) : undefined;
+    if (products && products.length > 10) throw invalid("You can specify at most 10 products.", `${param}[products]`);
     if (products) {
       const chosen: Obj[] = [];
       for (const [i, entry] of products.entries()) {
@@ -1493,9 +2025,17 @@ effect function savePortal(c: Call, current: Obj): Obj!StripeFailure {
     ...(active !== undefined ? { active } : {}), ...(back !== undefined ? { default_return_url: back } : {}), ...(try pick(c.p, ["name"])),
     business_profile: { ...rec(current, "business_profile"), ...(profile ? (try pick(profile, ["headline", "privacy_policy_url", "terms_of_service_url"])) : {}) },
     features: (try portalFeatures(c, rec(current, "features"))), metadata: (try metadata(c.p, rec(current, "metadata"))), updated: nowSeconds(),
-    ...(login ? { login_page: { enabled: (try flag(login, "enabled", "login_page[enabled]")) ?? false, url: null } } : {}),
+    ...(login ? { login_page: (try loginPage(c, rec(current, "login_page"), login)) } : {}),
   };
 }
+effect function loginPage(c: Call, current: Obj, login: Obj): Obj!StripeFailure {
+  const enabled = try flag(login, "enabled", "login_page[enabled]");
+  if (enabled === undefined) throw absent("login_page[enabled]");
+  if (!enabled) return { enabled: false, url: null };
+  return current.enabled === true && current.url ? current : { enabled: true, url: c.origin + withRun(`/p/login/${newId(c, "test")}`, c.ns, c.fallback) };
+}
+const loginOf = (c: Call, code: string) => Object.values(c.state.objects).find((o) =>
+  o.object === "billing_portal.configuration" && o.active === true && rec(o, "login_page").enabled === true && str(rec(o, "login_page"), "url").split("?")[0]?.endsWith(`/p/login/${code}`));
 function portalConfiguration(c: Call, id: string, fields: Obj): Obj {
   const now = nowSeconds();
   return {
@@ -1526,11 +2066,131 @@ effect function createPortalSession(c: Call): Obj!StripeFailure {
   const chosen = try text(c.p, "configuration");
   const config = chosen ? (try ref(c, "billing_portal.configuration", chosen, "configuration")) : defaultPortal(c);
   if (config.active !== true) throw invalid(`The configuration ${str(config, "id")} is not active.`, "configuration");
+  return openPortal(c, config, customer, back ?? null, (try text(c.p, "locale")) ?? null, (try readFlow(c, config, customer)));
+}
+function openPortal(c: Call, config: Obj, customer: Obj, back: string | null, locale: string | null, flow: Obj | null): Obj {
   const id = newId(c, "bps");
   return put(c, {
-    id, object: "billing_portal.session", configuration: config.id, created: nowSeconds(), customer: customer.id, flow: null,
-    livemode: false, locale: (try text(c.p, "locale")) ?? null, on_behalf_of: null, return_url: back ?? config.default_return_url ?? null, url: c.origin + withRun(`/p/session/${id}`, c.ns, c.fallback),
+    id, object: "billing_portal.session", configuration: config.id, created: nowSeconds(), customer: customer.id, flow,
+    livemode: false, locale, on_behalf_of: null, return_url: back ?? config.default_return_url ?? null, url: c.origin + withRun(`/p/session/${id}`, c.ns, c.fallback),
   });
+}
+const flowActions: Readonly<Record<string, string>> = { payment_method_update: "card", subscription_cancel: "cancel", subscription_update: "update", subscription_update_confirm: "confirm" };
+const flowKeys: Readonly<Record<string, readonly string[]>> = { subscription_cancel: ["retention", "subscription"], subscription_update: ["subscription"],
+  subscription_update_confirm: ["discounts", "items", "subscription"] };
+const offers = (update: Obj, price: string) => arr(update, "products").some((o) => Array.isArray(o.prices) && o.prices.includes(price));
+effect function afterCompletion(given: Obj | undefined): Obj!StripeFailure {
+  const base = "flow_data[after_completion]";
+  if (!given) return { hosted_confirmation: { custom_message: null }, redirect: null, type: "hosted_confirmation" };
+  try only(given, ["hosted_confirmation", "redirect", "type"], base);
+  const type = try oneOf(given, "type", ["hosted_confirmation", "portal_homepage", "redirect"], `${base}[type]`);
+  if (!type) throw absent(`${base}[type]`);
+  const redirect = try hash(given, "redirect");
+  if (redirect) try only(redirect, ["return_url"], `${base}[redirect]`);
+  const hosted = try hash(given, "hosted_confirmation");
+  if (hosted) try only(hosted, ["custom_message"], `${base}[hosted_confirmation]`);
+  const url = type === "redirect" ? (try need(redirect ?? {}, "return_url", `${base}[redirect][return_url]`)) : undefined;
+  if (url && !isLoopbackUrl(url)) throw invalid("Not a valid URL: the emulator only accepts loopback URLs (http://127.0.0.1, http://localhost or http://[::1]).", `${base}[redirect][return_url]`, "url_invalid");
+  const message = type === "hosted_confirmation" ? (try text(hosted ?? {}, "custom_message", `${base}[hosted_confirmation][custom_message]`)) : undefined;
+  if (message && message.length > 500) throw invalid("Invalid string: must be at most 500 characters", `${base}[hosted_confirmation][custom_message]`);
+  return { hosted_confirmation: type === "hosted_confirmation" ? { custom_message: message || null } : null, redirect: url ? { return_url: url } : null, type };
+}
+effect function readFlow(c: Call, config: Obj, customer: Obj): (Obj | null)!StripeFailure {
+  const data = try hash(c.p, "flow_data");
+  if (!data) return null;
+  try only(data, ["after_completion", "type", ...Object.keys(flowActions)], "flow_data", ["subscription_pause"]);
+  const named = try text(data, "type", "flow_data[type]");
+  if (named === "customer_update" || named === "subscription_pause") throw unmodelled("flow_data[type]", named);
+  const type = try oneOf(data, "type", Object.keys(flowActions), "flow_data[type]");
+  if (!type) throw absent("flow_data[type]");
+  const feature = type === "subscription_update_confirm" ? "subscription_update" : type;
+  const features = rec(config, "features");
+  if (rec(features, feature).enabled !== true) throw invalid(`The portal configuration ${str(config, "id")} does not have \`features.${feature}.enabled\`, which the \`${type}\` flow requires.`, "flow_data[type]");
+  const flow: Obj = { after_completion: (try afterCompletion((try hash(data, "after_completion")))), customer_update: null, subscription_cancel: null, subscription_pause: null,
+    subscription_update: null, subscription_update_confirm: null, type };
+  if (type === "payment_method_update") return flow;
+  const base = `flow_data[${type}]`;
+  const given = try hash(data, type);
+  if (!given) throw absent(base);
+  try only(given, flowKeys[type] ?? [], base);
+  const subscription = try ref(c, "subscription", (try need(given, "subscription", `${base}[subscription]`)), `${base}[subscription]`);
+  const id = str(subscription, "id");
+  if (subscription.customer !== customer.id) throw invalid(`The subscription ${id} does not belong to the customer ${str(customer, "id")}.`, `${base}[subscription]`);
+  if (ended(subscription)) throw invalid(`The subscription ${id} has the status ${str(subscription, "status")} and cannot be changed.`, `${base}[subscription]`);
+  const update = rec(features, "subscription_update");
+  if (type === "subscription_cancel") {
+    if (subscription.cancel_at_period_end === true) throw invalid(`The subscription ${id} is already set to cancel at the end of the period.`, `${base}[subscription]`);
+    const retention = try hash(given, "retention");
+    let offered: Obj | null = null;
+    if (retention) {
+      try only(retention, ["coupon_offer", "type"], `${base}[retention]`);
+      if ((try oneOf(retention, "type", ["coupon_offer"], `${base}[retention][type]`)) === undefined) throw absent(`${base}[retention][type]`);
+      const offer = try hash(retention, "coupon_offer");
+      if (!offer) throw absent(`${base}[retention][coupon_offer]`);
+      try only(offer, ["coupon"], `${base}[retention][coupon_offer]`);
+      const coupon = try ref(c, "coupon", (try need(offer, "coupon", `${base}[retention][coupon_offer][coupon]`)), `${base}[retention][coupon_offer][coupon]`);
+      offered = { coupon_offer: { coupon: coupon.id }, type: "coupon_offer" };
+    }
+    flow.subscription_cancel = { retention: offered, subscription: id };
+    return flow;
+  }
+  if (itemsOf(subscription).length !== 1) throw invalid(`The subscription ${id} has more than one item, and subscriptions with multiple items are not updatable in the portal.`, `${base}[subscription]`);
+  if (type === "subscription_update") {
+    if (!arr(update, "products").length) throw invalid(`The portal configuration ${str(config, "id")} has no \`features.subscription_update.products\` to update to.`, "flow_data[type]");
+    flow.subscription_update = { subscription: id };
+    return flow;
+  }
+  const items = try list(given, "items");
+  if (!items) throw absent(`${base}[items]`);
+  const entry = record(items[0]);
+  if (items.length !== 1 || !entry) throw invalid("Exactly one subscription item must be specified.", `${base}[items]`);
+  try only(entry, ["id", "price", "quantity"], `${base}[items][0]`);
+  const itemId = try need(entry, "id", `${base}[items][0][id]`);
+  if (itemsOf(subscription)[0]?.id !== itemId) throw invalid(`Invalid subscription item: ${itemId} is not part of this subscription.`, `${base}[items][0][id]`);
+  const price = try text(entry, "price", `${base}[items][0][price]`);
+  if (price && !offers(update, price)) throw invalid(`The price ${price} is not in the portal configuration's \`features.subscription_update.products\`.`, `${base}[items][0][price]`);
+  if (price) try ref(c, "price", price, `${base}[items][0][price]`);
+  const quantity = try int(entry, "quantity", `${base}[items][0][quantity]`);
+  if (quantity !== undefined && (quantity < 1 || quantity > 999999)) throw invalid("Invalid positive integer", `${base}[items][0][quantity]`);
+  const discounts: Obj[] = [];
+  for (const [i, raw] of ((try list(given, "discounts")) ?? []).entries()) {
+    const discount = record(raw) ?? {};
+    try only(discount, ["coupon", "promotion_code"], `${base}[discounts][${String(i)}]`);
+    const coupon = try text(discount, "coupon", `${base}[discounts][${String(i)}][coupon]`);
+    const code = try text(discount, "promotion_code", `${base}[discounts][${String(i)}][promotion_code]`);
+    if (coupon) try ref(c, "coupon", coupon, `${base}[discounts][${String(i)}][coupon]`);
+    if (code) try ref(c, "promotion_code", code, `${base}[discounts][${String(i)}][promotion_code]`);
+    discounts.push({ coupon: coupon ?? null, promotion_code: code ?? null });
+  }
+  flow.subscription_update_confirm = { discounts, items: [{ id: itemId, price: price ?? null, quantity: quantity ?? null }], subscription: id };
+  return flow;
+}
+const DAYS: Readonly<Record<string, number>> = { day: 1, week: 7, month: 365 / 12, year: 365 };
+const span = (price: Obj) => (DAYS[str(rec(price, "recurring"), "interval")] ?? 1) * (num(rec(price, "recurring"), "interval_count") || 1);
+const rate = (item: Item) => (num(item.price, "unit_amount") * item.quantity) / span(item.price);
+function deferred(update: Obj, from: Item, to: Item): boolean {
+  const kinds = new Set(arr(rec(update, "schedule_at_period_end"), "conditions").map((o) => str(o, "type")));
+  return (kinds.has("decreasing_item_amount") && rate(to) < rate(from)) ||
+    (kinds.has("shortening_interval") && span(to.price) < span(from.price) && to.quantity === from.quantity && to.price.product === from.price.product);
+}
+effect function changePlan(c: Call, session: Obj, subscription: Obj, price: Obj | undefined, quantity: number | undefined): void!StripeFailure {
+  const update = rec(portalOf(c, session), "subscription_update");
+  const behavior = str(update, "proration_behavior") || "none";
+  const item = itemsOf(subscription)[0] ?? {};
+  const from: Item = { price: rec(item, "price"), quantity: num(item, "quantity") || 1 };
+  const to: Item = { price: price ?? from.price, quantity: quantity ?? from.quantity };
+  const id = str(subscription, "id");
+  if (subscription.status !== "trialing" && deferred(update, from, to)) {
+    const schedule = try createSchedule({ ...c, p: { from_subscription: id } });
+    const phase = (o: Item) => [{ price: str(o.price, "id"), quantity: String(o.quantity) }];
+    try updateSchedule({ ...c, p: { end_behavior: "release", proration_behavior: "none", phases: [
+      { items: phase(from), start_date: String(num(subscription, "current_period_start")), end_date: String(num(subscription, "current_period_end")), proration_behavior: behavior },
+      { items: phase(to), iterations: "1", proration_behavior: behavior },
+    ] } }, str(schedule, "id"));
+    return;
+  }
+  const trial = subscription.status === "trialing" && update.trial_update_behavior !== "continue_trial" ? { trial_end: "now" } : {};
+  try updateSubscription({ ...c, p: { items: [{ id: str(item, "id"), price: str(to.price, "id"), quantity: String(to.quantity) }], proration_behavior: behavior, ...trial } }, id);
 }
 
 function evidenceFields(): Obj {
@@ -1598,7 +2258,7 @@ effect function reversalOf(c: Call, transfer: string, id: string): Obj!StripeFai
 
 type Route = readonly [method: string, path: RegExp, params: readonly string[], run: (c: Call, id: string, sub: string) => Obj!StripeFailure];
 const ignored = {
-  customer: ["balance", "cash_balance", "coupon", "invoice_prefix", "next_invoice_sequence", "promotion_code", "source", "tax", "tax_id_data", "test_clock"],
+  customer: ["balance", "cash_balance", "coupon", "invoice_prefix", "next_invoice_sequence", "promotion_code", "source", "tax", "tax_id_data"],
   checkout: ["adaptive_pricing", "consent_collection", "custom_fields", "custom_text", "customer_update", "discounts", "invoice_creation", "optional_items", "payment_method_collection",
     "payment_method_configuration", "payment_method_options", "phone_number_collection", "saved_payment_method_options", "setup_intent_data", "shipping_address_collection",
     "shipping_options", "tax_id_collection", "excluded_payment_method_types", "integration_identifier", "origin_context", "name_collection", "branding_settings", "permissions",
@@ -1608,14 +2268,14 @@ const ignored = {
   intent: ["confirmation_method", "error_on_requires_action", "mandate_data", "on_behalf_of", "payment_method_configuration", "payment_method_options", "radar_options", "shipping",
     "statement_descriptor_suffix", "use_stripe_sdk"],
 };
-const customerParams = ["description", "email", "name", "phone", "metadata", "payment_method", "invoice_settings", "address", "shipping", "tax_exempt", "preferred_locales", ...ignored.customer];
+const customerParams = ["description", "email", "name", "phone", "metadata", "payment_method", "invoice_settings", "address", "shipping", "tax_exempt", "preferred_locales", "test_clock", ...ignored.customer];
 const subscriptionParams = ["automatic_tax", "cancel_at", "payment_settings", ...ignored.subscription];
 const portalParams = ["business_profile", "default_return_url", "features", "login_page", "metadata", "name"];
 const routes: readonly Route[] = [
   ["POST", /^\/v1\/customers$/, customerParams, effect (c) => (try createCustomer(c))],
-  ["GET", /^\/v1\/customers$/, [...ranged, "email"], effect (c) => (try listing(c, "customer", "/v1/customers", ["email"]))],
+  ["GET", /^\/v1\/customers$/, [...ranged, "email", "test_clock"], effect (c) => (try listing(c, "customer", "/v1/customers", ["email", "test_clock"], (o) => c.p.test_clock !== undefined || !o.test_clock))],
   ["GET", /^\/v1\/customers\/([^/]+)$/, [], effect (c, id) => (c.state.objects[id]?.object === "customer" ? (c.state.objects[id] ?? {}) : (try find(c, "customer", id)))],
-  ["POST", /^\/v1\/customers\/([^/]+)$/, customerParams.filter((key) => key !== "payment_method"), updateCustomer],
+  ["POST", /^\/v1\/customers\/([^/]+)$/, customerParams.filter((key) => key !== "payment_method" && key !== "test_clock"), updateCustomer],
   ["DELETE", /^\/v1\/customers\/([^/]+)$/, [], deleteCustomer],
   ["POST", /^\/v1\/products$/, ["id", "name", "active", "description", "images", "metadata", "url", "default_price_data", "statement_descriptor", "unit_label", "tax_code"], effect (c) => (try createProduct(c))],
   ["GET", /^\/v1\/products$/, [...ranged, "active"], effect (c) => (try listing(c, "product", "/v1/products", [], (o) => c.p.active === undefined || String(o.active) === c.p.active))],
@@ -1646,9 +2306,9 @@ const routes: readonly Route[] = [
     return change(c, config, (try savePortal(c, config)), "billing_portal.configuration.updated");
   }],
   ["POST", /^\/v1\/subscriptions$/, ["customer", "items", "default_payment_method", "payment_behavior", "trial_period_days", "trial_end", "cancel_at_period_end", "metadata", "description", "collection_method", "proration_behavior", ...subscriptionParams], effect (c) => (try createSubscription(c))],
-  ["GET", /^\/v1\/subscriptions$/, [...ranged, "customer", "price", "status"], effect (c) => {
+  ["GET", /^\/v1\/subscriptions$/, [...ranged, "customer", "price", "status", "test_clock"], effect (c) => {
     const status = try oneOf(c.p, "status", ["active", "all", "canceled", "ended", "incomplete", "incomplete_expired", "past_due", "paused", "trialing", "unpaid"]);
-    return (try listing(c, "subscription", "/v1/subscriptions", ["customer"], (o) =>
+    return (try listing(c, "subscription", "/v1/subscriptions", ["customer", "test_clock"], (o) => (c.p.customer !== undefined || c.p.test_clock !== undefined || !o.test_clock) &&
       (status === "all" || (status === "ended" ? ["canceled", "incomplete_expired"].includes(str(o, "status")) : status ? o.status === status : !["canceled", "incomplete_expired"].includes(str(o, "status")))) &&
       (c.p.price === undefined || itemsOf(o).some((item) => rec(item, "price").id === c.p.price))));
   }],
@@ -1656,13 +2316,14 @@ const routes: readonly Route[] = [
   ["POST", /^\/v1\/subscriptions\/([^/]+)$/, ["cancel_at_period_end", "metadata", "default_payment_method", "items", "proration_behavior", "trial_end", "description", "cancellation_details", "payment_behavior",
     "pause_collection", "proration_date", ...subscriptionParams], updateSubscription],
   ["DELETE", /^\/v1\/subscriptions\/([^/]+)$/, ["invoice_now", "prorate", "cancellation_details"], cancelSubscription],
-  ["GET", /^\/v1\/invoices$/, [...ranged, "customer", "subscription", "status"], effect (c) => (try listing(c, "invoice", "/v1/invoices", ["customer", "subscription", "status"]))],
+  ["GET", /^\/v1\/invoices$/, [...ranged, "customer", "subscription", "status"], effect (c) => (try listing(c, "invoice", "/v1/invoices", ["customer", "subscription", "status"],
+    (o) => c.p.customer !== undefined || c.p.subscription !== undefined || !o.test_clock))],
   ["POST", /^\/v1\/invoices\/create_preview$/, ["automatic_tax", "currency", "customer", "customer_account", "customer_details", "discounts", "invoice_items", "issuer", "on_behalf_of",
     "preview_mode", "schedule", "schedule_details", "subscription", "subscription_details"], effect (c) => (try previewInvoice(c))],
   ["GET", /^\/v1\/invoices\/([^/]+)$/, [], effect (c, id) => (try find(c, "invoice", id))],
   ["GET", /^\/v1\/invoices\/([^/]+)\/lines$/, listParams, effect (c, id) => (try page(c, arr(rec((try find(c, "invoice", id)), "lines"), "data"), `/v1/invoices/${id}/lines`, "line_item"))],
   ["GET", /^\/v1\/invoiceitems$/, [...ranged, "customer", "invoice", "pending"], effect (c) => (try listing(c, "invoiceitem", "/v1/invoiceitems", ["customer", "invoice"],
-    (o) => c.p.pending === undefined || (o.invoice === null) === (c.p.pending === "true")))],
+    (o) => (c.p.customer !== undefined || c.p.invoice !== undefined || !o.test_clock) && (c.p.pending === undefined || (o.invoice === null) === (c.p.pending === "true"))))],
   ["GET", /^\/v1\/invoiceitems\/([^/]+)$/, [], effect (c, id) => (try find(c, "invoiceitem", id))],
   ["GET", /^\/v1\/invoice_payments$/, [...ranged, "invoice", "status", "payment"], effect (c) => {
     const payment = try hash(c.p, "payment");
@@ -1671,7 +2332,14 @@ const routes: readonly Route[] = [
       (c.p.status === undefined || o.status === c.p.status) && (!intent || rec(o, "payment").payment_intent === intent)));
   }],
   ["GET", /^\/v1\/invoice_payments\/([^/]+)$/, [], effect (c, id) => (try find(c, "invoice_payment", id))],
-  ["POST", /^\/v1\/subscription_schedules$/, ["customer", "customer_account", "from_subscription", "phases", "start_date", "end_behavior", "metadata", "default_settings", "billing_mode"],
+  ["POST", /^\/v1\/coupons$/, ["amount_off", "applies_to", "currency", "currency_options", "custom", "duration", "duration_in_months", "id", "max_redemptions", "metadata", "name", "percent_off",
+    "redeem_by", "type"], effect (c) => (try createCoupon(c))],
+  ["GET", /^\/v1\/coupons$/, ranged, effect (c) => (try listing(c, "coupon", "/v1/coupons", []))],
+  ["GET", /^\/v1\/coupons\/([^/]+)$/, [], effect (c, id) => (try find(c, "coupon", id))],
+  ["POST", /^\/v1\/coupons\/([^/]+)$/, ["currency_options", "metadata", "name"], updateCoupon],
+  ["DELETE", /^\/v1\/coupons\/([^/]+)$/, [], deleteCoupon],
+  ["POST", /^\/v1\/subscription_schedules$/, ["customer", "customer_account", "from_subscription", "phases", "start_date", "end_behavior", "metadata", "default_settings", "billing_mode",
+    "pause_schedules"],
     effect (c) => (try createSchedule(c))],
   ["GET", /^\/v1\/subscription_schedules$/, [...ranged, "customer", "scheduled"], effect (c) => (try listing(c, "subscription_schedule", "/v1/subscription_schedules", ["customer"],
     (o) => c.p.scheduled === undefined || (o.status === "not_started") === (c.p.scheduled === "true")))],
@@ -1734,6 +2402,11 @@ const routes: readonly Route[] = [
       (c.p.delivery_success === undefined || (num(o, "pending_webhooks") === 0) === (c.p.delivery_success === "true"))));
   }],
   ["GET", /^\/v1\/events\/([^/]+)$/, [], effect (c, id) => (try find(c, "event", id))],
+  ["POST", /^\/v1\/test_helpers\/test_clocks$/, ["frozen_time", "name", "customer"], effect (c) => (try createClock(c))],
+  ["GET", /^\/v1\/test_helpers\/test_clocks$/, listParams, effect (c) => (try listing(c, CLOCK, "/v1/test_helpers/test_clocks", []))],
+  ["GET", /^\/v1\/test_helpers\/test_clocks\/([^/]+)$/, [], effect (c, id) => (try find(c, CLOCK, id))],
+  ["DELETE", /^\/v1\/test_helpers\/test_clocks\/([^/]+)$/, [], effect (c, id) => (try deleteClock(c, (try find(c, CLOCK, id))))],
+  ["POST", /^\/v1\/test_helpers\/test_clocks\/([^/]+)\/advance$/, ["frozen_time"], advanceClock],
 ];
 
 effect function route(c: Call, method: string, path: string): Obj!StripeFailure {
@@ -1750,6 +2423,7 @@ effect function route(c: Call, method: string, path: string): Obj!StripeFailure 
 }
 
 effect function respond(c: Call, method: string, path: string): Obj!StripeFailure {
+  try catchUp(c);
   return try render(c, try route(c, method, path));
 }
 
@@ -1757,17 +2431,6 @@ effect function payCheckout(c: Call, session: Obj, email: string, method: string
   if (!/^[^@\s]+@[^@\s]+$/.test(email)) throw failWith(400, { message: "Enter a valid email address." });
   if (!method) throw failWith(400, { message: "Choose a test card." });
   try completeCheckout(c, session, email, method);
-}
-
-effect function advanceById(c: Call, id: string): Obj!StripeFailure {
-  return try advance(c, try find(c, "subscription", id));
-}
-
-effect function startById(c: Call, id: string): Obj!StripeFailure {
-  const schedule = try find(c, "subscription_schedule", id);
-  if (schedule.status !== "not_started") throw invalid(`The subscription schedule ${id} has already started.`);
-  try startSchedule(c, schedule);
-  return schedule;
 }
 
 function credential(headers: Readonly<Record<string, string>>): string | undefined {
@@ -1804,11 +2467,52 @@ function checkoutPage(c: Call, session: Obj, error?: string): string {
 }
 
 const portalOf = (c: Call, session: Obj) => rec(c.state.objects[str(session, "configuration")] ?? defaultPortal(c), "features");
-function portalPage(c: Call, session: Obj): string {
+const planLabel = (c: Call, price: Obj) => `${productName(c, price)} · ${money(num(price, "unit_amount"), str(price, "currency"))} per ${str(rec(price, "recurring"), "interval")}`;
+function planChoices(c: Call, features: Obj, subscription: Obj, action: string): string {
+  const update = rec(features, "subscription_update");
+  const allowed = Array.isArray(update.default_allowed_updates) ? update.default_allowed_updates : [];
+  const item = itemsOf(subscription)[0];
+  if (update.enabled !== true || !item || itemsOf(subscription).length !== 1 || subscription.schedule || ended(subscription)) return "";
+  const current = str(rec(item, "price"), "id");
+  const quantity = allowed.includes("quantity") ? `<label>Quantity <input type="number" name="quantity" min="1" max="999999" value="${String(num(item, "quantity") || 1)}"></label>` : "";
+  const rows = arr(update, "products").flatMap((o) => (Array.isArray(o.prices) ? o.prices : [])).map((id) => c.state.objects[String(id)]).filter((price) => price?.object === "price")
+    .filter((price) => (price.id === current ? quantity !== "" : allowed.includes("price")))
+    .map((price) => `<li><form method="post" action="${action}"><input type="hidden" name="subscription" value="${escapeHtml(str(subscription, "id"))}"><input type="hidden" name="price" value="${escapeHtml(str(price, "id"))}">` +
+      `${escapeHtml(planLabel(c, price))} ${quantity}<button name="action" value="update">${price.id === current ? "Update quantity" : "Select"}</button></form></li>`).join("");
+  return rows ? `<ul>${rows}</ul>` : "";
+}
+function flowPage(c: Call, session: Obj, flow: Obj, action: string): string {
+  const type = str(flow, "type");
+  const features = portalOf(c, session);
+  const subscription = c.state.objects[str(rec(flow, type), "subscription")] ?? {};
+  const price = rec(itemsOf(subscription)[0] ?? {}, "price");
+  const hidden = `<input type="hidden" name="subscription" value="${escapeHtml(str(subscription, "id"))}">`;
+  const back = str(session, "return_url");
+  const tail = back ? `<p><a href="${escapeHtml(back)}">Return</a></p>` : "";
+  if (type === "payment_method_update") {
+    const options = checkoutCards.map((id) => `<option value="${id}">${escapeHtml(card(id)?.brand ?? "")} •••• ${escapeHtml(card(id)?.last4 ?? "")}</option>`).join("");
+    return `<h1>Add payment method</h1><form method="post" action="${action}"><label>Card <select name="payment_method">${options}</select></label><button name="action" value="card">Add</button></form>${tail}`;
+  }
+  if (type === "subscription_cancel") {
+    const now = rec(features, "subscription_cancel").mode === "immediately";
+    const offer = retentionOffer(c, flow, subscription);
+    const open = !ended(subscription) && subscription.cancel_at_period_end !== true;
+    return `<h1>Cancel your plan</h1><p>${escapeHtml(planLabel(c, price))}</p><p>${now ? "Your plan ends immediately." : `Your plan stays available until ${escapeHtml(day(num(subscription, "current_period_end")))}.`}</p>` +
+      (open && offer ? `<form method="post" action="${action}">${hidden}<p>Stay and get ${escapeHtml(couponLabel(offer))}.</p><button name="action" value="retain">Accept offer</button></form>` : "") +
+      (open ? `<form method="post" action="${action}">${hidden}<button name="action" value="cancel">Cancel plan</button></form>` : "") + tail;
+  }
+  if (type === "subscription_update") return `<h1>Update your plan</h1><p>Current plan: ${escapeHtml(planLabel(c, price))}</p>${planChoices(c, features, subscription, action)}${tail}`;
+  const item = arr(rec(flow, type), "items")[0] ?? {};
+  const next = c.state.objects[str(item, "price")] ?? price;
+  return `<h1>Confirm your update</h1><p>Current plan: ${escapeHtml(planLabel(c, price))} × ${String(num(itemsOf(subscription)[0] ?? {}, "quantity"))}</p>` +
+    `<p>New plan: ${escapeHtml(planLabel(c, next))} × ${String(num(item, "quantity") || num(itemsOf(subscription)[0] ?? {}, "quantity"))}</p>` +
+    (ended(subscription) ? "" : `<form method="post" action="${action}">${hidden}<button name="action" value="confirm">Confirm</button></form>`) + tail;
+}
+function portalPage(c: Call, session: Obj, path: string): string {
   const customer = c.state.objects[str(session, "customer")] ?? {};
   const features = portalOf(c, session);
   const can = (key: string) => rec(features, key).enabled === true;
-  const action = escapeHtml(withRun(`/p/session/${str(session, "id")}`, c.ns, c.fallback));
+  const action = escapeHtml(withRun(path, c.ns, c.fallback));
   const subscriptions = Object.values(c.state.objects).filter((o) => o.object === "subscription" && o.customer === customer.id && !["canceled", "incomplete_expired"].includes(str(o, "status")));
   const plans = subscriptions.map((o) => {
     const price = rec(itemsOf(o)[0] ?? {}, "price");
@@ -1817,7 +2521,7 @@ function portalPage(c: Call, session: Obj): string {
       ? `<button name="action" value="renew">Renew plan</button>` : can("subscription_cancel") ? `<button name="action" value="cancel" class="secondary">Cancel plan</button>` : "";
     return `<tr><td>${escapeHtml(productName(c, price))}<br>${escapeHtml(money(num(price, "unit_amount"), str(price, "currency")))} per ${escapeHtml(str(rec(price, "recurring"), "interval"))}</td>` +
       `<td>${escapeHtml(str(o, "status"))}<br>${o.cancel_at_period_end === true ? "Cancels" : "Renews"} ${ends}</td>` +
-      `<td><form method="post" action="${action}"><input type="hidden" name="subscription" value="${escapeHtml(str(o, "id"))}">${control}</form></td></tr>`;
+      `<td><form method="post" action="${action}"><input type="hidden" name="subscription" value="${escapeHtml(str(o, "id"))}">${control}</form>${planChoices(c, features, o, action)}</td></tr>`;
   }).join("");
   const invoices = Object.values(c.state.objects).filter((o) => o.object === "invoice" && o.customer === customer.id).reverse()
     .map((o) => `<tr><td>${escapeHtml(str(o, "number"))}</td><td>${escapeHtml(money(num(o, "amount_due"), str(o, "currency")))}</td><td>${escapeHtml(str(o, "status"))}</td></tr>`).join("");
@@ -1830,6 +2534,70 @@ function portalPage(c: Call, session: Obj): string {
     (can("invoice_history") ? `<h2>Invoice history</h2>${invoices ? `<table><tbody>${invoices}</tbody></table>` : "<p>No invoices yet.</p>"}` : "") +
     (back ? `<p><a href="${escapeHtml(back)}">Return</a></p>` : "");
 }
+const unavailable = () => failWith(400, { message: "That change is not available." });
+function retentionOffer(c: Call, flow: Obj, subscription: Obj): Obj | undefined {
+  const coupon = c.state.objects[str(rec(rec(rec(flow, "subscription_cancel"), "retention"), "coupon_offer"), "coupon")];
+  const taken = (Array.isArray(subscription.discounts) ? subscription.discounts : []).some((id) => typeof id === "string" && str(rec(c.state.objects[id] ?? {}, "source"), "coupon") === coupon?.id);
+  return coupon?.object === "coupon" && coupon.deleted !== true && coupon.valid === true && !taken ? coupon : undefined;
+}
+function couponLabel(coupon: Obj): string {
+  const off = typeof coupon.percent_off === "number" ? `${String(coupon.percent_off)}% off` : `${money(num(coupon, "amount_off"), str(coupon, "currency"))} off`;
+  const span = coupon.duration === "forever" ? "forever" : coupon.duration === "repeating" ? `for ${String(num(coupon, "duration_in_months"))} months` : "your next invoice";
+  return `${off} ${span}`;
+}
+effect function portalAction(c: Call, session: Obj, form: Obj, flow: Obj | null): void!StripeFailure {
+  const features = portalOf(c, session);
+  const on = (key: string) => rec(features, key).enabled === true;
+  const action = str(form, "action");
+  const found = c.state.objects[str(form, "subscription")];
+  const own = found?.object === "subscription" && found.customer === session.customer && !ended(found) ? found : undefined;
+  const type = flow ? str(flow, "type") : "";
+  const retaining = flow !== null && action === "retain" && type === "subscription_cancel";
+  if (flow && ((action !== flowActions[type] && !retaining) || (type !== "payment_method_update" && own?.id !== str(rec(flow, type), "subscription")))) throw unavailable();
+  if (action === "card") {
+    const method = str(form, "payment_method");
+    if (!on("payment_method_update") || !card(method)) throw unavailable();
+    const customer = try find(c, "customer", str(session, "customer"));
+    change(c, customer, { invoice_settings: { ...rec(customer, "invoice_settings"), default_payment_method: method } }, "customer.updated");
+    return;
+  }
+  if (!own) throw unavailable();
+  const cancelling = rec(features, "subscription_cancel");
+  const offer = retaining && flow ? retentionOffer(c, flow, own) : undefined;
+  if (retaining) {
+    if (!offer || own.cancel_at_period_end === true) throw unavailable();
+    const ids = Array.isArray(own.discounts) ? own.discounts : [];
+    change(c, own, { discounts: [...ids, redeem(c, own, offer, timeOf(c, own))] }, "customer.subscription.updated");
+  } else if (action === "cancel" && on("subscription_cancel") && cancelling.mode === "immediately") {
+    try cancelSubscription(c, str(own, "id"));
+  } else if ((action === "cancel" && on("subscription_cancel") && own.cancel_at_period_end !== true) || (action === "renew" && !flow && own.cancel_at_period_end === true)) {
+    const cancel = action === "cancel";
+    change(c, own, { cancel_at_period_end: cancel, cancel_at: cancel ? own.current_period_end : null, canceled_at: cancel ? nowSeconds() : null,
+      cancellation_details: { comment: null, feedback: null, reason: cancel ? "cancellation_requested" : null } }, "customer.subscription.updated");
+  } else if (action === "update" && planChoices(c, features, own, "")) {
+    const update = rec(features, "subscription_update");
+    const allowed = Array.isArray(update.default_allowed_updates) ? update.default_allowed_updates : [];
+    const priceId = str(form, "price");
+    const current = str(rec(itemsOf(own)[0] ?? {}, "price"), "id");
+    const raw = str(form, "quantity");
+    if (!offers(update, priceId) || (priceId !== current && !allowed.includes("price")) || (raw && (!allowed.includes("quantity") || !/^[1-9]\d{0,5}$/.test(raw)))) throw unavailable();
+    try changePlan(c, session, own, (try find(c, "price", priceId)), raw ? Number(raw) : undefined);
+  } else if (action === "confirm" && flow) {
+    const item = arr(rec(flow, type), "items")[0] ?? {};
+    const price = str(item, "price");
+    try changePlan(c, session, own, price ? (try find(c, "price", price)) : undefined, num(item, "quantity") || undefined);
+  } else throw unavailable();
+}
+const flowMessages: Readonly<Record<string, string>> = { payment_method_update: "Your payment method has been saved.", subscription_cancel: "Your plan has been canceled.",
+  subscription_update: "Your plan has been updated.", subscription_update_confirm: "Your plan has been updated." };
+function flowDone(c: Call, session: Obj, flow: Obj, action: string): string {
+  const after = rec(flow, "after_completion");
+  const message = str(rec(after, "hosted_confirmation"), "custom_message") || (action === "retain" ? "Your offer has been applied." : (flowMessages[str(flow, "type")] ?? "Done."));
+  const back = str(session, "return_url");
+  return `<h1>All set</h1><p>${escapeHtml(message)}</p>${back ? `<p><a href="${escapeHtml(back)}">Return</a></p>` : ""}`;
+}
+const loginForm = (action: string, error = "") => `<h1>Sign in to manage your billing</h1>${error ? `<p role="alert">${escapeHtml(error)}</p>` : ""}` +
+  `<form method="post" action="${escapeHtml(action)}"><label>Email <input type="email" name="email" required maxlength="512"></label><button type="submit">Continue</button></form>`;
 
 function invoicePage(c: Call, invoice: Obj, error?: string): string {
   const currency = str(invoice, "currency");
@@ -1842,12 +2610,13 @@ function invoicePage(c: Call, invoice: Obj, error?: string): string {
 }
 
 async function handlePage(req: ParsedRequest, res: ServerResponse, ctx: EmulatorContext<StripeEmulatorState>): Promise<boolean> {
-  const match = /^\/(c\/pay|p\/session|connect\/onboarding|i)\/([^/]+)$/.exec(req.pathname);
+  const match = /^\/(c\/pay|p\/session|p\/login|connect\/onboarding|i)\/([^/]+)$/.exec(req.pathname) ?? /^\/(p\/session)\/([^/]+)(\/home)$/.exec(req.pathname);
   if (!match || (req.method !== "GET" && req.method !== "POST")) return false;
   const ns = pageNamespace(req);
   const c = makeCall(ctx, ns, `http://${req.headers.host ?? ""}`, {}, { id: null, idempotency_key: null });
   const form = asRecord(req.body) ?? {};
   const id = decodeURIComponent(match[2] ?? "");
+  runSync(catchUp(c));
   const post = req.method === "POST";
   const finish = async (location: string) => {
     sendRedirect(res, location, {}, 303);
@@ -1859,7 +2628,6 @@ async function handlePage(req: ParsedRequest, res: ServerResponse, ctx: Emulator
       sendPage(res, 404, "Checkout", "<h1>Something went wrong</h1><p>The page you were looking for could not be found.</p>");
       return true;
     }
-    runSync(retrieveCheckout(c, id));
     if (post && session.status === "open") {
       const email = typeof form.email === "string" ? form.email.trim() : "";
       const method = typeof form.payment_method === "string" && card(form.payment_method) ? form.payment_method : "";
@@ -1900,33 +2668,52 @@ async function handlePage(req: ParsedRequest, res: ServerResponse, ctx: Emulator
     sendPage(res, 200, "Invoice", invoicePage(c, invoice));
     return true;
   }
+  if (match[1] === "p/login") {
+    const config = loginOf(c, id);
+    if (!config) {
+      sendPage(res, 404, "Billing", "<h1>This link is no longer valid</h1>");
+      return true;
+    }
+    const action = withRun(`/p/login/${id}`, ns, c.fallback);
+    const email = typeof form.email === "string" ? form.email.trim().toLowerCase() : "";
+    if (!post) sendPage(res, 200, "Billing", loginForm(action));
+    else if (!/^[^@\s]{1,256}@[^@\s]{1,255}$/.test(email)) sendPage(res, 400, "Billing", loginForm(action, "Enter a valid email address."));
+    else {
+      const customer = Object.values(c.state.objects).findLast((o) => o.object === "customer" && o.deleted !== true && str(o, "email").toLowerCase() === email);
+      if (customer) {
+        await finish(str(openPortal(c, config, customer, null, null, null), "url"));
+        return true;
+      }
+      sendPage(res, 200, "Billing", `<h1>Check your email</h1><p>If ${escapeHtml(email)} has a billing account, we sent a link to sign in.</p>`);
+    }
+    return true;
+  }
   if (match[1] === "p/session") {
     const session = c.state.objects[id];
     if (session?.object !== "billing_portal.session") {
       sendPage(res, 404, "Billing", "<h1>This session has expired</h1>");
       return true;
     }
-    if (post) {
-      const subscription = c.state.objects[typeof form.subscription === "string" ? form.subscription : ""];
-      const features = portalOf(c, session);
-      const cancelling = rec(features, "subscription_cancel");
-      if (form.action === "card" && rec(features, "payment_method_update").enabled === true && typeof form.payment_method === "string" && card(form.payment_method)) {
-        const customer = runSync(find(c, "customer", str(session, "customer")));
-        change(c, customer, { invoice_settings: { ...rec(customer, "invoice_settings"), default_payment_method: form.payment_method } }, "customer.updated");
-      } else if (subscription?.object === "subscription" && subscription.customer === session.customer && form.action === "cancel" && cancelling.enabled === true && cancelling.mode === "immediately") {
-        runSync(cancelSubscription(c, str(subscription, "id")));
-      } else if (subscription?.object === "subscription" && subscription.customer === session.customer && ((form.action === "cancel" && cancelling.enabled === true) || form.action === "renew")) {
-        const cancel = form.action === "cancel";
-        change(c, subscription, { cancel_at_period_end: cancel, cancel_at: cancel ? subscription.current_period_end : null, canceled_at: cancel ? nowSeconds() : null,
-          cancellation_details: { comment: null, feedback: null, reason: cancel ? "cancellation_requested" : null } }, "customer.subscription.updated");
-      } else {
-        sendPage(res, 400, "Billing", "<h1>That change is not available</h1>");
-        return true;
-      }
-      await finish(withRun(`/p/session/${id}`, ns, c.fallback));
+    const home = match[3] !== undefined;
+    const path = `/p/session/${id}${home ? "/home" : ""}`;
+    const flow = home ? null : asRecord(session.flow) ?? null;
+    if (!post) {
+      sendPage(res, 200, "Billing", flow ? flowPage(c, session, flow, escapeHtml(withRun(path, ns, c.fallback))) : portalPage(c, session, path));
       return true;
     }
-    sendPage(res, 200, "Billing", portalPage(c, session));
+    const outcome = runSync(Effect.result(portalAction(c, session, form, flow)));
+    if (Result.isFailure(outcome)) {
+      sendPage(res, outcome.failure.status, "Billing", `<h1>That change could not be made</h1><p role="alert">${escapeHtml(outcome.failure.message)}</p><p><a href="${escapeHtml(withRun(path, ns, c.fallback))}">Back</a></p>`);
+      await deliver(c.state, ns, c.events);
+      return true;
+    }
+    const after = rec(flow ?? {}, "after_completion");
+    if (!flow || after.type === "portal_homepage") await finish(withRun(flow ? `/p/session/${id}/home` : path, ns, c.fallback));
+    else if (after.type === "redirect") await finish(str(rec(after, "redirect"), "return_url"));
+    else {
+      sendPage(res, 200, "Billing", flowDone(c, session, flow, str(form, "action")));
+      await deliver(c.state, ns, c.events);
+    }
     return true;
   }
   const link = Object.hasOwn(c.state.links, id) ? c.state.links[id] : undefined;
@@ -1957,17 +2744,11 @@ async function handlePage(req: ParsedRequest, res: ServerResponse, ctx: Emulator
 async function handleControl(req: ParsedRequest, res: ServerResponse, ctx: EmulatorContext<StripeEmulatorState>): Promise<boolean> {
   if (req.pathname !== "/__control/advance" || req.method !== "POST") return false;
   const c = makeCall(ctx, req.namespace, `http://${req.headers.host ?? ""}`, {}, { id: null, idempotency_key: null });
-  const id = typeof req.params.subscription === "string" ? req.params.subscription : "";
   const scheduled = typeof req.params.schedule === "string" ? req.params.schedule : "";
-  if (scheduled) {
-    const started = runSync(Effect.result(startById(c, scheduled)));
-    if (Result.isSuccess(started)) sendJson(res, 200, { ok: true, schedule: started.success });
-    else sendJson(res, started.failure.status === 404 ? 404 : 409, { ok: false, error: started.failure.body.message });
-    await deliver(c.state, c.ns, c.events);
-    return true;
-  }
-  const outcome = runSync(Effect.result(advanceById(c, id)));
-  if (Result.isSuccess(outcome)) sendJson(res, 200, { ok: true, subscription: outcome.success });
+  const key = scheduled ? "schedule" : "subscription";
+  const id = scheduled || (typeof req.params.subscription === "string" ? req.params.subscription : "");
+  const outcome = runSync(Effect.result(controlAdvance(c, scheduled ? "subscription_schedule" : "subscription", id)));
+  if (Result.isSuccess(outcome)) sendJson(res, 200, { ok: true, [key]: outcome.success });
   else sendJson(res, outcome.failure.status === 404 ? 404 : 409, { ok: false, error: outcome.failure.body.message });
   await deliver(c.state, c.ns, c.events);
   return true;

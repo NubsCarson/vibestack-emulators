@@ -1,0 +1,272 @@
+// spec/index.md, "Story: Enter a simulation"
+import { expect, it } from "@effect/vitest"
+import { assert, http, parse, readText } from "./journeys.vibe"
+import { hmac } from "./journeys.host.ts"
+import { receiver, type Parsed } from "./payments.host.ts"
+import { startProvider } from "../emulators/providers.vibe"
+
+const DAY = 86400
+const START = 1767225600
+const MARCH = 1772323200
+
+effect function send(url: string, init: RequestInit = {}) {
+  const response = try http(url, { redirect: "manual", ...init })
+  const text = try readText(response)
+  return { status: response.status, body: text.startsWith("{") ? try parse(text) : text }
+}
+
+function client(origin: string, ns: string) {
+  const api = (method: string, path: string, params?: Record<string, string>) => {
+    const form = params ? new URLSearchParams(params).toString() : ""
+    return send(origin + path + (method === "GET" && form ? "?" + form : ""), {
+      method, body: method === "GET" || !params ? undefined : form,
+      headers: { authorization: "Bearer sk_test_sim_emulator_key", "stripe-version": "2026-10-28.endive", "x-vibestack-namespace": ns, "content-type": "application/x-www-form-urlencoded" }
+    })
+  }
+  const ok = effect (method: string, path: string, params?: Record<string, string>) => {
+    const reply = try api(method, path, params)
+    try Effect.try(() => expect(reply.status, JSON.stringify(reply.body)).toBe(200))
+    return reply.body
+  }
+  const refused = effect (status: number, method: string, path: string, params?: Record<string, string>) => {
+    const reply = try api(method, path, params)
+    try Effect.try(() => expect(reply.status, JSON.stringify(reply.body)).toBe(status))
+    return reply.body.error
+  }
+  const control = (body: Record<string, string>) => send(origin + "/__control/advance", { method: "POST", headers: { "content-type": "application/json", "x-vibestack-namespace": ns }, body: JSON.stringify(body) })
+  return { ok, refused, control }
+}
+
+const ids = (list: Parsed) => list.data.map((o: Parsed) => o.id)
+const amounts = (list: Parsed) => list.data.map((o: Parsed) => o.amount).sort((a: number, b: number) => a - b)
+
+it.live("Stripe test clocks freeze customers, subscriptions, schedules and invoices at the clock's time and advance them through renewals", () => effect {
+  const stripe = try tryPromise(() => startProvider("stripe"))
+  const hooks = try tryPromise(() => receiver())
+  try ensuring(effect {
+    const { ok, refused, control } = client(stripe.origin, "clocks")
+    const endpoint = try ok("POST", "/v1/webhook_endpoints", { url: hooks.url, "enabled_events[0]": "test_helpers.test_clock.ready", "enabled_events[1]": "test_helpers.test_clock.deleted" })
+    const signed = effect (match: (event: Parsed) => boolean) => {
+      const hook = try tryPromise(() => hooks.until(match))
+      const parts = Object.fromEntries(String(hook.headers["stripe-signature"]).split(",").map(part => part.split("=")))
+      try Effect.try(() => expect(hmac("sha256", endpoint.secret, parts.t + "." + hook.body)).toBe(parts.v1))
+      return try parse(hook.body)
+    }
+    const clock = try ok("POST", "/v1/test_helpers/test_clocks", { frozen_time: String(START), name: "Annual renewal" })
+    try Effect.try(() => expect(clock).toMatchObject({ object: "test_helpers.test_clock", id: expect.stringMatching(/^clock_/), frozen_time: START, name: "Annual renewal", status: "ready",
+      status_details: {}, livemode: false, deletes_after: clock.created + 30 * DAY }))
+    try assert(try refused(400, "POST", "/v1/test_helpers/test_clocks", {}), (actual) => expect(actual).toMatchObject({ param: "frozen_time", code: "parameter_missing" }))
+    try assert(try refused(400, "POST", "/v1/test_helpers/test_clocks", { frozen_time: String(START), name: "x".repeat(301) }), (actual) => expect(actual).toMatchObject({ param: "name" }))
+    try assert(try ok("GET", "/v1/test_helpers/test_clocks/" + clock.id), (actual) => expect(actual).toEqual(clock))
+    try assert(try ok("GET", "/v1/test_helpers/test_clocks"), (actual) => expect(actual).toMatchObject({ url: "/v1/test_helpers/test_clocks", data: [{ id: clock.id }] }))
+    try assert(try ok("GET", "/v1/events", { type: "test_helpers.test_clock.created" }), (actual) => expect(actual.data.map((e: Parsed) => e.data.object.id)).toEqual([clock.id]))
+
+    const customer = try ok("POST", "/v1/customers", { email: "fay@example.test", test_clock: clock.id, "invoice_settings[default_payment_method]": "pm_card_visa" })
+    try Effect.try(() => expect(customer).toMatchObject({ test_clock: clock.id, created: START }))
+    try assert(try refused(400, "POST", "/v1/customers", { test_clock: "clock_missing" }), (actual) => expect(actual).toMatchObject({ code: "resource_missing", param: "test_clock" }))
+    try assert(try refused(400, "POST", "/v1/customers/" + customer.id, { test_clock: clock.id }), (actual) => expect(actual).toMatchObject({ code: "parameter_unknown", param: "test_clock" }))
+    try assert(try ok("GET", "/v1/customers"), (actual) => expect(ids(actual)).not.toContain(customer.id))
+    try assert(try ok("GET", "/v1/customers", { test_clock: clock.id }), (actual) => expect(ids(actual)).toEqual([customer.id]))
+
+    const monthly = try ok("POST", "/v1/prices", { currency: "usd", unit_amount: "1000", "recurring[interval]": "month", "product_data[name]": "Monthly" })
+    const plan = try ok("POST", "/v1/subscriptions", { customer: customer.id, "items[0][price]": monthly.id, "expand[0]": "latest_invoice" })
+    try Effect.try(() => expect(plan).toMatchObject({ status: "active", test_clock: clock.id, created: START, start_date: START, current_period_start: START,
+      latest_invoice: { test_clock: clock.id, created: START, status: "paid", status_transitions: { finalized_at: START, paid_at: START } } }))
+    const end = plan.current_period_end
+    try assert(try ok("GET", "/v1/subscriptions"), (actual) => expect(ids(actual)).not.toContain(plan.id))
+    try assert(try ok("GET", "/v1/invoices"), (actual) => expect(ids(actual)).not.toContain(plan.latest_invoice.id))
+    try assert(try ok("GET", "/v1/invoices", { customer: customer.id }), (actual) => expect(ids(actual)).toEqual([plan.latest_invoice.id]))
+    try assert(try ok("GET", "/v1/subscriptions", { test_clock: clock.id }), (actual) => expect(ids(actual)).toEqual([plan.id]))
+    try assert(try ok("GET", "/v1/subscriptions", { customer: customer.id }), (actual) => expect(ids(actual)).toEqual([plan.id]))
+    try assert(try ok("GET", "/v1/subscriptions/" + plan.id, { "expand[0]": "test_clock" }), (actual) => expect(actual.test_clock).toMatchObject({ id: clock.id, frozen_time: START }))
+    try assert(try control({ subscription: plan.id }), (actual) => expect([actual.status, actual.body.error]).toEqual([409, expect.stringContaining(clock.id)]))
+
+    const advance = (at: number) => ({ frozen_time: String(at) })
+    try assert(try refused(400, "POST", "/v1/test_helpers/test_clocks/" + clock.id + "/advance", advance(START)), (actual) => expect(actual).toMatchObject({ param: "frozen_time" }))
+    try assert(try refused(400, "POST", "/v1/test_helpers/test_clocks/" + clock.id + "/advance", advance(MARCH + 1)), (actual) => expect(actual).toMatchObject({ param: "frozen_time" }))
+    try assert(try refused(400, "POST", "/v1/test_helpers/test_clocks/" + clock.id + "/advance"), (actual) => expect(actual).toMatchObject({ code: "parameter_missing" }))
+    const advancing = try ok("POST", "/v1/test_helpers/test_clocks/" + clock.id + "/advance", advance(end + 3600))
+    try Effect.try(() => expect(advancing).toMatchObject({ status: "advancing", frozen_time: START, status_details: { advancing: { target_frozen_time: end + 3600 } } }))
+    try assert(try ok("GET", "/v1/test_helpers/test_clocks/" + clock.id), (actual) => expect(actual).toMatchObject({ status: "ready", frozen_time: end + 3600, status_details: {} }))
+    try assert(try signed(e => e.type === "test_helpers.test_clock.ready"), (actual) => expect(actual.data.object).toMatchObject({ id: clock.id, status: "ready", frozen_time: end + 3600 }))
+    try assert(try ok("GET", "/v1/events", { type: "test_helpers.test_clock.advancing" }), (actual) => expect(actual.data).toMatchObject([{ data: { object: { status: "advancing" } } }]))
+    try assert(try ok("GET", "/v1/subscriptions/" + plan.id), (actual) => expect(actual).toMatchObject({ status: "active", current_period_start: end }))
+    try assert(try ok("GET", "/v1/invoices", { subscription: plan.id }), (actual) => expect(actual.data.map((i: Parsed) => [i.billing_reason, i.created, i.status, i.test_clock]))
+      .toEqual([["subscription_cycle", end, "paid", clock.id], ["subscription_create", START, "paid", clock.id]]))
+
+    const late = try ok("POST", "/v1/customers", { email: "gus@example.test", test_clock: clock.id })
+    const unpaid = try ok("POST", "/v1/subscriptions", { customer: late.id, "items[0][price]": monthly.id, payment_behavior: "default_incomplete" })
+    try Effect.try(() => expect(unpaid).toMatchObject({ status: "incomplete", created: end + 3600, test_clock: clock.id }))
+    const begins = end + 5 * DAY
+    const later = try ok("POST", "/v1/subscription_schedules", { customer: customer.id, start_date: String(begins), "phases[0][items][0][price]": monthly.id, end_behavior: "cancel" })
+    try Effect.try(() => expect(later).toMatchObject({ status: "not_started", test_clock: clock.id, created: end + 3600, subscription: null }))
+    try ok("POST", "/v1/subscriptions/" + plan.id, { cancel_at_period_end: "true" })
+    try ok("POST", "/v1/test_helpers/test_clocks/" + clock.id + "/advance", advance(begins + DAY))
+    try assert(try ok("GET", "/v1/subscriptions/" + unpaid.id), (actual) => expect(actual.status).toBe("incomplete_expired"))
+    const started = try ok("GET", "/v1/subscription_schedules/" + later.id)
+    try Effect.try(() => expect(started).toMatchObject({ status: "active", current_phase: { start_date: begins }, subscription: expect.stringMatching(/^sub_/) }))
+    try assert(try ok("GET", "/v1/subscriptions/" + started.subscription), (actual) => expect(actual).toMatchObject({ test_clock: clock.id, created: begins, start_date: begins, schedule: later.id }))
+    try ok("POST", "/v1/test_helpers/test_clocks/" + clock.id + "/advance", advance(MARCH + 3600))
+    try assert(try ok("GET", "/v1/subscriptions/" + plan.id), (actual) => expect(actual).toMatchObject({ status: "canceled", ended_at: MARCH }))
+
+    try ok("POST", "/v1/customers", { email: "hal@example.test", test_clock: clock.id })
+    try assert(try refused(400, "POST", "/v1/customers", { email: "ivy@example.test", test_clock: clock.id }), (actual) => expect(actual).toMatchObject({ param: "test_clock" }))
+
+    try assert(try ok("DELETE", "/v1/test_helpers/test_clocks/" + clock.id), (actual) => expect(actual).toEqual({ id: clock.id, object: "test_helpers.test_clock", deleted: true }))
+    try assert(try signed(e => e.type === "test_helpers.test_clock.deleted"), (actual) => expect(actual.data.object.id).toBe(clock.id))
+    try assert(try refused(404, "GET", "/v1/test_helpers/test_clocks/" + clock.id), (actual) => expect(actual).toMatchObject({ code: "resource_missing" }))
+    try assert(try ok("GET", "/v1/customers/" + customer.id), (actual) => expect(actual).toMatchObject({ id: customer.id, deleted: true }))
+    try assert(try ok("GET", "/v1/subscriptions/" + started.subscription), (actual) => expect(actual.status).toBe("canceled"))
+  }, orDie(effect {
+    try tryPromise(() => hooks.close())
+    try tryPromise(() => stripe.stop())
+  }))
+}, 30000)
+
+it.live("Stripe schedules, previews, cancels and releases share the subscription's time after an advance", () => effect {
+  const stripe = try tryPromise(() => startProvider("stripe"))
+  try ensuring(effect {
+    const { ok, refused, control } = client(stripe.origin, "shared-now")
+    const customer = try ok("POST", "/v1/customers", { email: "jo@example.test", "invoice_settings[default_payment_method]": "pm_card_visa" })
+    const basic = try ok("POST", "/v1/prices", { currency: "usd", unit_amount: "1000", "recurring[interval]": "month", "product_data[name]": "Basic" })
+    const pro = try ok("POST", "/v1/prices", { currency: "usd", unit_amount: "3000", "recurring[interval]": "month", "product_data[name]": "Pro" })
+    const plan = try ok("POST", "/v1/subscriptions", { customer: customer.id, "items[0][price]": basic.id })
+    const [start, end] = [plan.current_period_start, plan.current_period_end]
+    const schedule = try ok("POST", "/v1/subscription_schedules", { from_subscription: plan.id })
+    const phases = (quantity: string) => ({ "phases[0][start_date]": String(start), "phases[0][end_date]": String(end), "phases[0][items][0][price]": basic.id,
+      "phases[1][items][0][price]": pro.id, "phases[1][items][0][quantity]": quantity, "phases[1][duration][interval]": "month" })
+    try ok("POST", "/v1/subscription_schedules/" + schedule.id, phases("1"))
+    const renewed = (try control({ subscription: plan.id })).body.subscription
+    try Effect.try(() => expect(renewed).toMatchObject({ current_period_start: end, items: { data: [{ price: { id: pro.id }, quantity: 1 }] } }))
+    const next = renewed.current_period_end
+
+    const updated = try ok("POST", "/v1/subscription_schedules/" + schedule.id, phases("2"))
+    try Effect.try(() => expect(updated.current_phase).toEqual({ start_date: end, end_date: next }))
+    const item = (try ok("GET", "/v1/subscriptions/" + plan.id)).items.data[0]
+    try Effect.try(() => expect(item).toMatchObject({ price: { id: pro.id }, quantity: 2 }))
+    const pending = try ok("GET", "/v1/invoiceitems", { customer: customer.id, pending: "true" })
+    try Effect.try(() => {
+      expect(amounts(pending)).toEqual([-3000, 6000])
+      expect(pending.data.map((i: Parsed) => [i.period.start, i.date])).toEqual([[end, end], [end, end]])
+    })
+    try assert(try refused(400, "POST", "/v1/subscription_schedules/" + schedule.id, { ...phases("2"), "phases[0][start_date]": String(start + 60) }), (actual) => expect(actual)
+      .toMatchObject({ param: "phases[0][start_date]" }))
+
+    const preview = try ok("POST", "/v1/invoices/create_preview", { subscription: plan.id, "subscription_details[items][0][id]": item.id, "subscription_details[items][0][quantity]": "3" })
+    try Effect.try(() => {
+      expect(preview).toMatchObject({ created: end, parent: { subscription_details: { subscription_proration_date: end } } })
+      expect(preview.lines.data.filter((l: Parsed) => l.proration && !l.parent.subscription_item_details.invoice_item).map((l: Parsed) => [l.amount, l.period.start])).toEqual([[-6000, end], [9000, end]])
+    })
+
+    try assert(try ok("POST", "/v1/subscription_schedules/" + schedule.id + "/cancel"), (actual) => expect(actual).toMatchObject({ status: "canceled", canceled_at: end }))
+    try assert(try ok("GET", "/v1/subscriptions/" + plan.id), (actual) => expect(actual).toMatchObject({ status: "canceled", canceled_at: end, ended_at: end }))
+    try assert(try refused(400, "POST", "/v1/subscription_schedules/" + schedule.id + "/release"), (actual) => expect(actual).toMatchObject({ message: expect.stringContaining("canceled") }))
+
+    const other = try ok("POST", "/v1/subscriptions", { customer: customer.id, "items[0][price]": basic.id })
+    const kept = try ok("POST", "/v1/subscription_schedules", { from_subscription: other.id })
+    try ok("POST", "/v1/subscription_schedules/" + kept.id, { "phases[0][start_date]": String(other.current_period_start), "phases[0][end_date]": String(other.current_period_end),
+      "phases[0][items][0][price]": basic.id, "phases[1][items][0][price]": basic.id, "phases[1][iterations]": "1" })
+    const moved = (try control({ subscription: other.id })).body.subscription
+    try assert(try ok("POST", "/v1/subscription_schedules/" + kept.id + "/release"), (actual) => expect(actual).toMatchObject({ status: "released", released_at: moved.current_period_start, released_subscription: other.id }))
+  }, orDie(tryPromise(() => stripe.stop())))
+}, 30000)
+
+it.live("Stripe settles what falls due on every request: schedule phases roll at their end date and a customer moved onto a later clock renews", () => effect {
+  const stripe = try tryPromise(() => startProvider("stripe"))
+  try ensuring(effect {
+    const { ok, refused, control } = client(stripe.origin, "settle")
+    const basic = try ok("POST", "/v1/prices", { currency: "usd", unit_amount: "1000", "recurring[interval]": "month", "product_data[name]": "Basic" })
+    const pro = try ok("POST", "/v1/prices", { currency: "usd", unit_amount: "3000", "recurring[interval]": "month", "product_data[name]": "Pro" })
+    const clock = try ok("POST", "/v1/test_helpers/test_clocks", { frozen_time: String(START) })
+    const customer = try ok("POST", "/v1/customers", { email: "kai@example.test", test_clock: clock.id, "invoice_settings[default_payment_method]": "pm_card_visa" })
+    const shift = START + 10 * DAY
+    const schedule = try ok("POST", "/v1/subscription_schedules", { customer: customer.id, start_date: "now", "phases[0][items][0][price]": basic.id, "phases[0][end_date]": String(shift),
+      "phases[1][items][0][price]": pro.id, "phases[1][iterations]": "1" })
+    try Effect.try(() => expect(schedule).toMatchObject({ status: "active", current_phase: { start_date: START, end_date: shift }, test_clock: clock.id }))
+    try ok("POST", "/v1/test_helpers/test_clocks/" + clock.id + "/advance", { frozen_time: String(shift - 1) })
+    try assert(try ok("GET", "/v1/subscriptions/" + schedule.subscription), (actual) => expect(actual.items.data[0].price.id).toBe(basic.id))
+    try ok("POST", "/v1/test_helpers/test_clocks/" + clock.id + "/advance", { frozen_time: String(shift + 3600) })
+    try assert(try ok("GET", "/v1/subscriptions/" + schedule.subscription), (actual) => expect(actual).toMatchObject({ current_period_start: START, items: { data: [{ price: { id: pro.id } }] } }))
+    try assert(try ok("GET", "/v1/subscription_schedules/" + schedule.id), (actual) => expect(actual.current_phase.start_date).toBe(shift))
+    try assert(try ok("GET", "/v1/invoiceitems", { customer: customer.id, pending: "true" }), (actual) => expect([amounts(actual), actual.data[0].period.start]).toEqual([[-677, 2032], shift]))
+    try assert(try ok("GET", "/v1/invoiceitems"), (actual) => expect(actual.data).toEqual([]))
+
+    const owner = try ok("POST", "/v1/customers", { email: "lee@example.test", "invoice_settings[default_payment_method]": "pm_card_visa" })
+    const plan = try ok("POST", "/v1/subscriptions", { customer: owner.id, "items[0][price]": basic.id })
+    try assert(try refused(400, "POST", "/v1/test_helpers/test_clocks", { frozen_time: String(START), customer: owner.id }), (actual) => expect(actual).toMatchObject({ param: "frozen_time" }))
+    const moved = try ok("POST", "/v1/test_helpers/test_clocks", { frozen_time: String(plan.current_period_end + 60), customer: owner.id })
+    try assert(try refused(400, "POST", "/v1/test_helpers/test_clocks", { frozen_time: String(plan.current_period_end + 60), customer: owner.id }), (actual) => expect(actual).toMatchObject({ param: "customer" }))
+    try assert(try ok("GET", "/v1/customers/" + owner.id), (actual) => expect(actual.test_clock).toBe(moved.id))
+    try assert(try ok("GET", "/v1/subscriptions/" + plan.id), (actual) => expect(actual).toMatchObject({ test_clock: moved.id, current_period_start: plan.current_period_end }))
+    try assert(try ok("GET", "/v1/invoices", { subscription: plan.id }), (actual) => expect(actual.data.map((i: Parsed) => i.billing_reason)).toEqual(["subscription_cycle", "subscription_create"]))
+    try assert(try control({ subscription: plan.id }), (actual) => expect(actual.status).toBe(409))
+
+    const crowded = try ok("POST", "/v1/customers", { email: "max@example.test", "invoice_settings[default_payment_method]": "pm_card_visa" })
+    const full = try ok("POST", "/v1/customers", { email: "ned@example.test", "invoice_settings[default_payment_method]": "pm_card_visa" })
+    const enrol = (id: string) => ok("POST", "/v1/subscriptions", { customer: id, "items[0][price]": basic.id })
+    try all([enrol(crowded.id), enrol(crowded.id), enrol(crowded.id), enrol(crowded.id), enrol(full.id), enrol(full.id), enrol(full.id)])
+    const clocks = ids(try ok("GET", "/v1/test_helpers/test_clocks"))
+    const announced = (try ok("GET", "/v1/events", { type: "test_helpers.test_clock.created" })).data.length
+    const soon = String(Math.floor(Date.now() / 1000) + 3600)
+    try assert(try refused(400, "POST", "/v1/test_helpers/test_clocks", { frozen_time: soon, customer: crowded.id, name: "leak" }), (actual) =>
+      expect(actual).toMatchObject({ param: "customer", message: expect.not.stringContaining("is on a test clock") }))
+    try assert(try ok("GET", "/v1/test_helpers/test_clocks"), (actual) => expect(ids(actual)).toEqual(clocks))
+    try assert(try ok("GET", "/v1/events", { type: "test_helpers.test_clock.created" }), (actual) => expect(actual.data.length).toBe(announced))
+    try assert(try ok("GET", "/v1/customers/" + crowded.id), (actual) => expect(actual.test_clock).toBeNull())
+    const roomy = try ok("POST", "/v1/test_helpers/test_clocks", { frozen_time: soon, customer: full.id })
+    try assert(try ok("GET", "/v1/customers/" + full.id), (actual) => expect(actual.test_clock).toBe(roomy.id))
+  }, orDie(tryPromise(() => stripe.stop())))
+}, 30000)
+
+const months = (at: number, count: number) => {
+  const date = new Date(at * 1000)
+  date.setUTCMonth(date.getUTCMonth() + count)
+  return Math.floor(date.getTime() / 1000)
+}
+
+it.live("Stripe bills a backdated schedule once, with one classic proration or one line per elapsed flexible period, and later requests replay nothing", () => effect {
+  const stripe = try tryPromise(() => startProvider("stripe"))
+  try ensuring(effect {
+    const { ok, refused } = client(stripe.origin, "backdate")
+    const customer = try ok("POST", "/v1/customers", { email: "ann@example.test", "invoice_settings[default_payment_method]": "pm_card_visa" })
+    const daily = try ok("POST", "/v1/prices", { currency: "usd", unit_amount: "100", "recurring[interval]": "day", "product_data[name]": "Daily" })
+    const monthly = try ok("POST", "/v1/prices", { currency: "usd", unit_amount: "1000", "recurring[interval]": "month", "product_data[name]": "Monthly" })
+    const ancient = { customer: customer.id, start_date: "946684800", "phases[0][items][0][price]": daily.id, end_behavior: "release" }
+    const created = effect (type: string) => (try ok("GET", "/v1/events", { type, limit: "100" })).data.length
+
+    try assert(try refused(400, "POST", "/v1/subscription_schedules", ancient), (actual) => expect(actual).toMatchObject({ param: "start_date", message: expect.stringContaining("250 line items") }))
+    try assert(try ok("GET", "/v1/subscription_schedules", { customer: customer.id }), (actual) => expect(actual.data).toEqual([]))
+    try assert(try ok("GET", "/v1/subscriptions", { customer: customer.id }), (actual) => expect(actual.data).toEqual([]))
+
+    const classic = try ok("POST", "/v1/subscription_schedules", { ...ancient, "billing_mode[type]": "classic" })
+    const plan = try ok("GET", "/v1/subscriptions/" + classic.subscription, { "expand[0]": "latest_invoice" })
+    const now = Math.floor(Date.now() / 1000)
+    try Effect.try(() => {
+      expect(plan).toMatchObject({ status: "active", start_date: 946684800, billing_cycle_anchor: plan.current_period_start, current_period_end: plan.current_period_start + DAY })
+      expect(Math.abs(plan.current_period_start - now)).toBeLessThan(60)
+      expect(plan.latest_invoice.lines.data.map((l: Parsed) => [l.proration, l.amount, l.period.start, l.period.end])).toEqual([
+        [true, Math.round((100 * (plan.current_period_start - 946684800)) / DAY), 946684800, plan.current_period_start],
+        [false, 100, plan.current_period_start, plan.current_period_start + DAY]])
+    })
+    try all([ok("GET", "/v1/customers/" + customer.id), ok("GET", "/v1/customers/" + customer.id), ok("GET", "/v1/customers/" + customer.id)])
+    try assert(try ok("GET", "/v1/invoices", { subscription: plan.id }), (actual) => expect(actual.data.map((i: Parsed) => i.billing_reason)).toEqual(["subscription_create"]))
+    try assert(try created("invoice.created"), (actual) => expect(actual).toBe(1))
+    try assert(try ok("GET", "/v1/subscriptions/" + plan.id), (actual) => expect(actual).toMatchObject({ status: "active", current_period_start: plan.current_period_start, schedule: null }))
+    try assert(try ok("GET", "/v1/subscription_schedules/" + classic.id), (actual) => expect(actual).toMatchObject({ status: "released", released_subscription: plan.id }))
+
+    const begun = now - 45 * DAY
+    const flexible = try ok("POST", "/v1/subscription_schedules", { customer: customer.id, start_date: String(begun), "phases[0][items][0][price]": monthly.id, "phases[0][iterations]": "12" })
+    const natural = try ok("GET", "/v1/subscriptions/" + flexible.subscription, { "expand[0]": "latest_invoice" })
+    try Effect.try(() => {
+      expect(natural).toMatchObject({ start_date: begun, billing_cycle_anchor: begun, current_period_start: months(begun, 1), current_period_end: months(begun, 2) })
+      expect(natural.latest_invoice.lines.data.map((l: Parsed) => [l.proration, l.amount, l.period.start])).toEqual([[false, 1000, begun], [false, 1000, months(begun, 1)]])
+    })
+    try assert(try ok("GET", "/v1/subscription_schedules/" + flexible.id), (actual) => expect(actual).toMatchObject({ status: "active", current_phase: { start_date: begun, end_date: months(begun, 12) } }))
+
+    const most = try ok("POST", "/v1/subscription_schedules", { customer: customer.id, start_date: String(now - 249 * DAY - 3600), "phases[0][items][0][price]": daily.id })
+    try assert(try ok("GET", "/v1/subscriptions/" + most.subscription, { "expand[0]": "latest_invoice" }), (actual) => expect(actual.latest_invoice.lines.total_count).toBe(250))
+    try assert(try refused(400, "POST", "/v1/subscription_schedules", { customer: customer.id, start_date: String(now - 250 * DAY - 3600), "phases[0][items][0][price]": daily.id }), (actual) =>
+      expect(actual).toMatchObject({ param: "start_date" }))
+    try assert(try created("invoice.created"), (actual) => expect(actual).toBe(3))
+  }, orDie(tryPromise(() => stripe.stop())))
+}, 30000)
