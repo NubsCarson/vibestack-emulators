@@ -1,0 +1,1356 @@
+{
+  "version": 1,
+  "capturedAt": "2026-12-06T10:17:43.288Z",
+  "request": {
+    "method": "GET",
+    "url": "https://clinicaltrials.gov/api/v2/studies?query.term=sleep&pageSize=2",
+    "headers": {}
+  },
+  "response": {
+    "status": 200,
+    "contentType": "application/json",
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "studies": [
+        {
+          "protocolSection": {
+            "identificationModule": {
+              "nctId": "[REDACTED]",
+              "orgStudyIdInfo": {
+                "id": "[REDACTED]"
+              },
+              "secondaryIdInfos": [
+                {
+                  "id": "[REDACTED]",
+                  "type": "NIH",
+                  "link": "[REDACTED]"
+                }
+              ],
+              "organization": {
+                "fullName": "[REDACTED]",
+                "class": "OTHER"
+              },
+              "briefTitle": "[REDACTED]",
+              "officialTitle": "[REDACTED]"
+            },
+            "statusModule": {
+              "statusVerifiedDate": "[REDACTED]",
+              "overallStatus": "RECRUITING",
+              "expandedAccessInfo": {
+                "hasExpandedAccess": false
+              },
+              "startDateStruct": {
+                "date": "2024-03-15",
+                "type": "ACTUAL"
+              },
+              "primaryCompletionDateStruct": {
+                "date": "2028-08-01",
+                "type": "ESTIMATED"
+              },
+              "completionDateStruct": {
+                "date": "2028-08-01",
+                "type": "ESTIMATED"
+              },
+              "studyFirstSubmitDate": "2023-11-14",
+              "studyFirstSubmitQcDate": "2023-11-14",
+              "studyFirstPostDateStruct": {
+                "date": "2023-11-18",
+                "type": "ACTUAL"
+              },
+              "lastUpdateSubmitDate": "2026-05-07",
+              "lastUpdatePostDateStruct": {
+                "date": "2026-05-11",
+                "type": "ACTUAL"
+              }
+            },
+            "sponsorCollaboratorsModule": {
+              "responsibleParty": {
+                "type": "PRINCIPAL_INVESTIGATOR",
+                "investigatorFullName": "[REDACTED]",
+                "investigatorTitle": "[REDACTED]",
+                "investigatorAffiliation": "[REDACTED]"
+              },
+              "leadSponsor": {
+                "name": "[REDACTED]",
+                "class": "OTHER"
+              },
+              "collaborators": [
+                {
+                  "name": "[REDACTED]",
+                  "class": "OTHER"
+                },
+                {
+                  "name": "[REDACTED]",
+                  "class": "NIH"
+                }
+              ]
+            },
+            "oversightModule": {
+              "oversightHasDmc": true,
+              "isFdaRegulatedDrug": false,
+              "isFdaRegulatedDevice": false
+            },
+            "descriptionModule": {
+              "briefSummary": "[REDACTED]"
+            },
+            "conditionsModule": {
+              "conditions": [
+                "Depression in Adolescence",
+                "Delayed Sleep Phase"
+              ],
+              "keywords": [
+                "[REDACTED]",
+                "[REDACTED]",
+                "[REDACTED]",
+                "[REDACTED]"
+              ]
+            },
+            "designModule": {
+              "studyType": "INTERVENTIONAL",
+              "phases": [
+                "NA"
+              ],
+              "designInfo": {
+                "allocation": "RANDOMIZED",
+                "interventionModel": "PARALLEL",
+                "primaryPurpose": "TREATMENT",
+                "maskingInfo": {
+                  "masking": "TRIPLE",
+                  "whoMasked": [
+                    "PARTICIPANT",
+                    "CARE_PROVIDER",
+                    "OUTCOMES_ASSESSOR"
+                  ]
+                }
+              },
+              "enrollmentInfo": {
+                "count": 200,
+                "type": "ESTIMATED"
+              }
+            },
+            "armsInterventionsModule": {
+              "armGroups": [
+                {
+                  "label": "[REDACTED]",
+                  "type": "EXPERIMENTAL",
+                  "interventionNames": [
+                    "[REDACTED]"
+                  ]
+                },
+                {
+                  "label": "[REDACTED]",
+                  "type": "ACTIVE_COMPARATOR",
+                  "interventionNames": [
+                    "[REDACTED]"
+                  ]
+                }
+              ],
+              "interventions": [
+                {
+                  "type": "BEHAVIORAL",
+                  "name": "[REDACTED]",
+                  "description": "[REDACTED]",
+                  "armGroupLabels": [
+                    "[REDACTED]"
+                  ]
+                },
+                {
+                  "type": "BEHAVIORAL",
+                  "name": "[REDACTED]",
+                  "description": "[REDACTED]",
+                  "armGroupLabels": [
+                    "[REDACTED]"
+                  ]
+                }
+              ]
+            },
+            "outcomesModule": {
+              "primaryOutcomes": [
+                {
+                  "measure": "[REDACTED]",
+                  "description": "[REDACTED]",
+                  "timeFrame": "[REDACTED]"
+                },
+                {
+                  "measure": "[REDACTED]",
+                  "description": "[REDACTED]",
+                  "timeFrame": "[REDACTED]"
+                }
+              ]
+            },
+            "eligibilityModule": {
+              "eligibilityCriteria": "[REDACTED]",
+              "healthyVolunteers": false,
+              "sex": "ALL",
+              "minimumAge": "12 Years",
+              "maximumAge": "18 Years",
+              "stdAges": [
+                "CHILD",
+                "ADULT"
+              ]
+            },
+            "contactsLocationsModule": {
+              "centralContacts": [
+                {
+                  "name": "[REDACTED]",
+                  "role": "CONTACT",
+                  "phone": "[REDACTED]",
+                  "email": "[REDACTED]"
+                }
+              ],
+              "overallOfficials": [
+                {
+                  "name": "[REDACTED]",
+                  "affiliation": "[REDACTED]",
+                  "role": "PRINCIPAL_INVESTIGATOR"
+                }
+              ],
+              "locations": [
+                {
+                  "facility": "[REDACTED]",
+                  "status": "RECRUITING",
+                  "city": "[REDACTED]",
+                  "state": "[REDACTED]",
+                  "zip": "[REDACTED]",
+                  "country": "United States",
+                  "contacts": [
+                    {
+                      "name": "[REDACTED]",
+                      "role": "CONTACT",
+                      "phone": "[REDACTED]",
+                      "email": "[REDACTED]"
+                    },
+                    {
+                      "name": "[REDACTED]",
+                      "role": "PRINCIPAL_INVESTIGATOR"
+                    }
+                  ],
+                  "geoPoint": {
+                    "lat": 0,
+                    "lon": 0
+                  }
+                }
+              ]
+            },
+            "ipdSharingStatementModule": {
+              "ipdSharing": "[REDACTED]"
+            }
+          },
+          "derivedSection": {
+            "miscInfoModule": {
+              "versionHolder": "2026-12-04"
+            },
+            "conditionBrowseModule": {
+              "meshes": [
+                {
+                  "id": "[REDACTED]",
+                  "term": "Depression"
+                }
+              ],
+              "ancestors": [
+                {
+                  "id": "[REDACTED]",
+                  "term": "Behavioral Symptoms"
+                },
+                {
+                  "id": "[REDACTED]",
+                  "term": "Behavior"
+                }
+              ]
+            }
+          },
+          "hasResults": false
+        },
+        {
+          "protocolSection": {
+            "identificationModule": {
+              "nctId": "[REDACTED]",
+              "orgStudyIdInfo": {
+                "id": "[REDACTED]"
+              },
+              "organization": {
+                "fullName": "[REDACTED]",
+                "class": "OTHER"
+              },
+              "briefTitle": "[REDACTED]",
+              "officialTitle": "[REDACTED]",
+              "acronym": "MOTILITY"
+            },
+            "statusModule": {
+              "statusVerifiedDate": "[REDACTED]",
+              "overallStatus": "ACTIVE_NOT_RECRUITING",
+              "expandedAccessInfo": {
+                "hasExpandedAccess": false
+              },
+              "startDateStruct": {
+                "date": "2022-08-22",
+                "type": "ACTUAL"
+              },
+              "primaryCompletionDateStruct": {
+                "date": "2025-01-01",
+                "type": "ESTIMATED"
+              },
+              "completionDateStruct": {
+                "date": "2027-07-01",
+                "type": "ESTIMATED"
+              },
+              "studyFirstSubmitDate": "2022-08-03",
+              "studyFirstSubmitQcDate": "2022-08-04",
+              "studyFirstPostDateStruct": {
+                "date": "2022-08-08",
+                "type": "ACTUAL"
+              },
+              "lastUpdateSubmitDate": "2023-12-04",
+              "lastUpdatePostDateStruct": {
+                "date": "2023-12-05",
+                "type": "ACTUAL"
+              }
+            },
+            "sponsorCollaboratorsModule": {
+              "responsibleParty": {
+                "type": "PRINCIPAL_INVESTIGATOR",
+                "investigatorFullName": "[REDACTED]",
+                "investigatorTitle": "[REDACTED]",
+                "investigatorAffiliation": "[REDACTED]"
+              },
+              "leadSponsor": {
+                "name": "[REDACTED]",
+                "class": "OTHER"
+              },
+              "collaborators": [
+                {
+                  "name": "[REDACTED]",
+                  "class": "OTHER"
+                },
+                {
+                  "name": "[REDACTED]",
+                  "class": "OTHER"
+                }
+              ]
+            },
+            "oversightModule": {
+              "oversightHasDmc": false,
+              "isFdaRegulatedDrug": false,
+              "isFdaRegulatedDevice": false
+            },
+            "descriptionModule": {
+              "briefSummary": "[REDACTED]",
+              "detailedDescription": "[REDACTED]"
+            },
+            "conditionsModule": {
+              "conditions": [
+                "Diet, Healthy",
+                "Infant Development"
+              ],
+              "keywords": [
+                "[REDACTED]",
+                "[REDACTED]",
+                "[REDACTED]",
+                "[REDACTED]"
+              ]
+            },
+            "designModule": {
+              "studyType": "OBSERVATIONAL",
+              "patientRegistry": false,
+              "designInfo": {
+                "observationalModel": "[REDACTED]",
+                "timePerspective": "[REDACTED]"
+              },
+              "enrollmentInfo": {
+                "count": 250,
+                "type": "ESTIMATED"
+              }
+            },
+            "armsInterventionsModule": {
+              "interventions": [
+                {
+                  "type": "OTHER",
+                  "name": "[REDACTED]",
+                  "description": "[REDACTED]"
+                }
+              ]
+            },
+            "outcomesModule": {
+              "primaryOutcomes": [
+                {
+                  "measure": "[REDACTED]",
+                  "description": "[REDACTED]",
+                  "timeFrame": "[REDACTED]"
+                }
+              ],
+              "secondaryOutcomes": [
+                {
+                  "measure": "[REDACTED]",
+                  "description": "[REDACTED]",
+                  "timeFrame": "[REDACTED]"
+                },
+                {
+                  "measure": "[REDACTED]",
+                  "description": "[REDACTED]",
+                  "timeFrame": "[REDACTED]"
+                }
+              ],
+              "otherOutcomes": [
+                {
+                  "measure": "[REDACTED]",
+                  "description": "[REDACTED]",
+                  "timeFrame": "[REDACTED]"
+                },
+                {
+                  "measure": "[REDACTED]",
+                  "description": "[REDACTED]",
+                  "timeFrame": "[REDACTED]"
+                }
+              ]
+            },
+            "eligibilityModule": {
+              "eligibilityCriteria": "[REDACTED]",
+              "healthyVolunteers": true,
+              "sex": "ALL",
+              "minimumAge": "18 Years",
+              "maximumAge": "40 Years",
+              "stdAges": [
+                "ADULT"
+              ],
+              "studyPopulation": "[REDACTED]",
+              "samplingMethod": "[REDACTED]"
+            },
+            "contactsLocationsModule": {
+              "locations": [
+                {
+                  "facility": "[REDACTED]",
+                  "city": "[REDACTED]",
+                  "zip": "[REDACTED]",
+                  "country": "Denmark",
+                  "geoPoint": {
+                    "lat": 0,
+                    "lon": 0
+                  }
+                }
+              ]
+            },
+            "referencesModule": {
+              "references": [
+                {
+                  "pmid": "[REDACTED]",
+                  "type": "DERIVED",
+                  "citation": "[REDACTED]"
+                }
+              ]
+            }
+          },
+          "derivedSection": {
+            "miscInfoModule": {
+              "versionHolder": "2026-12-04"
+            },
+            "interventionBrowseModule": {
+              "meshes": [
+                {
+                  "id": "[REDACTED]",
+                  "term": "Longitudinal Studies"
+                }
+              ],
+              "ancestors": [
+                {
+                  "id": "[REDACTED]",
+                  "term": "Cohort Studies"
+                },
+                {
+                  "id": "[REDACTED]",
+                  "term": "Epidemiologic Studies"
+                }
+              ]
+            }
+          },
+          "hasResults": false
+        }
+      ],
+      "nextPageToken": "[REDACTED]"
+    }
+  },
+  "shape": {
+    "status": 200,
+    "contentType": "application/json",
+    "body": {
+      "kind": "object",
+      "fields": {
+        "nextPageToken": {
+          "kind": "string"
+        },
+        "studies": {
+          "kind": "array",
+          "item": {
+            "kind": "object",
+            "fields": {
+              "derivedSection": {
+                "kind": "object",
+                "fields": {
+                  "conditionBrowseModule": {
+                    "kind": "union",
+                    "variants": [
+                      {
+                        "kind": "object",
+                        "fields": {
+                          "ancestors": {
+                            "kind": "array",
+                            "item": {
+                              "kind": "object",
+                              "fields": {
+                                "id": {
+                                  "kind": "string"
+                                },
+                                "term": {
+                                  "kind": "string"
+                                }
+                              }
+                            }
+                          },
+                          "meshes": {
+                            "kind": "array",
+                            "item": {
+                              "kind": "object",
+                              "fields": {
+                                "id": {
+                                  "kind": "string"
+                                },
+                                "term": {
+                                  "kind": "string"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "kind": "null"
+                      }
+                    ]
+                  },
+                  "interventionBrowseModule": {
+                    "kind": "union",
+                    "variants": [
+                      {
+                        "kind": "null"
+                      },
+                      {
+                        "kind": "object",
+                        "fields": {
+                          "ancestors": {
+                            "kind": "array",
+                            "item": {
+                              "kind": "object",
+                              "fields": {
+                                "id": {
+                                  "kind": "string"
+                                },
+                                "term": {
+                                  "kind": "string"
+                                }
+                              }
+                            }
+                          },
+                          "meshes": {
+                            "kind": "array",
+                            "item": {
+                              "kind": "object",
+                              "fields": {
+                                "id": {
+                                  "kind": "string"
+                                },
+                                "term": {
+                                  "kind": "string"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    ]
+                  },
+                  "miscInfoModule": {
+                    "kind": "object",
+                    "fields": {
+                      "versionHolder": {
+                        "kind": "string"
+                      }
+                    }
+                  }
+                }
+              },
+              "hasResults": {
+                "kind": "boolean"
+              },
+              "protocolSection": {
+                "kind": "object",
+                "fields": {
+                  "armsInterventionsModule": {
+                    "kind": "object",
+                    "fields": {
+                      "armGroups": {
+                        "kind": "union",
+                        "variants": [
+                          {
+                            "kind": "array",
+                            "item": {
+                              "kind": "object",
+                              "fields": {
+                                "interventionNames": {
+                                  "kind": "array",
+                                  "item": {
+                                    "kind": "string"
+                                  }
+                                },
+                                "label": {
+                                  "kind": "string"
+                                },
+                                "type": {
+                                  "kind": "string"
+                                }
+                              }
+                            }
+                          },
+                          {
+                            "kind": "null"
+                          }
+                        ]
+                      },
+                      "interventions": {
+                        "kind": "array",
+                        "item": {
+                          "kind": "object",
+                          "fields": {
+                            "armGroupLabels": {
+                              "kind": "union",
+                              "variants": [
+                                {
+                                  "kind": "array",
+                                  "item": {
+                                    "kind": "string"
+                                  }
+                                },
+                                {
+                                  "kind": "null"
+                                }
+                              ]
+                            },
+                            "description": {
+                              "kind": "string"
+                            },
+                            "name": {
+                              "kind": "string"
+                            },
+                            "type": {
+                              "kind": "string"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "conditionsModule": {
+                    "kind": "object",
+                    "fields": {
+                      "conditions": {
+                        "kind": "array",
+                        "item": {
+                          "kind": "string"
+                        }
+                      },
+                      "keywords": {
+                        "kind": "array",
+                        "item": {
+                          "kind": "string"
+                        }
+                      }
+                    }
+                  },
+                  "contactsLocationsModule": {
+                    "kind": "object",
+                    "fields": {
+                      "centralContacts": {
+                        "kind": "union",
+                        "variants": [
+                          {
+                            "kind": "array",
+                            "item": {
+                              "kind": "object",
+                              "fields": {
+                                "email": {
+                                  "kind": "string"
+                                },
+                                "name": {
+                                  "kind": "string"
+                                },
+                                "phone": {
+                                  "kind": "string"
+                                },
+                                "role": {
+                                  "kind": "string"
+                                }
+                              }
+                            }
+                          },
+                          {
+                            "kind": "null"
+                          }
+                        ]
+                      },
+                      "locations": {
+                        "kind": "array",
+                        "item": {
+                          "kind": "object",
+                          "fields": {
+                            "city": {
+                              "kind": "string"
+                            },
+                            "contacts": {
+                              "kind": "union",
+                              "variants": [
+                                {
+                                  "kind": "array",
+                                  "item": {
+                                    "kind": "object",
+                                    "fields": {
+                                      "email": {
+                                        "kind": "union",
+                                        "variants": [
+                                          {
+                                            "kind": "string"
+                                          },
+                                          {
+                                            "kind": "null"
+                                          }
+                                        ]
+                                      },
+                                      "name": {
+                                        "kind": "string"
+                                      },
+                                      "phone": {
+                                        "kind": "union",
+                                        "variants": [
+                                          {
+                                            "kind": "string"
+                                          },
+                                          {
+                                            "kind": "null"
+                                          }
+                                        ]
+                                      },
+                                      "role": {
+                                        "kind": "string"
+                                      }
+                                    }
+                                  }
+                                },
+                                {
+                                  "kind": "null"
+                                }
+                              ]
+                            },
+                            "country": {
+                              "kind": "string"
+                            },
+                            "facility": {
+                              "kind": "string"
+                            },
+                            "geoPoint": {
+                              "kind": "object",
+                              "fields": {
+                                "lat": {
+                                  "kind": "number"
+                                },
+                                "lon": {
+                                  "kind": "number"
+                                }
+                              }
+                            },
+                            "state": {
+                              "kind": "union",
+                              "variants": [
+                                {
+                                  "kind": "string"
+                                },
+                                {
+                                  "kind": "null"
+                                }
+                              ]
+                            },
+                            "status": {
+                              "kind": "union",
+                              "variants": [
+                                {
+                                  "kind": "string"
+                                },
+                                {
+                                  "kind": "null"
+                                }
+                              ]
+                            },
+                            "zip": {
+                              "kind": "string"
+                            }
+                          }
+                        }
+                      },
+                      "overallOfficials": {
+                        "kind": "union",
+                        "variants": [
+                          {
+                            "kind": "array",
+                            "item": {
+                              "kind": "object",
+                              "fields": {
+                                "affiliation": {
+                                  "kind": "string"
+                                },
+                                "name": {
+                                  "kind": "string"
+                                },
+                                "role": {
+                                  "kind": "string"
+                                }
+                              }
+                            }
+                          },
+                          {
+                            "kind": "null"
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  "descriptionModule": {
+                    "kind": "object",
+                    "fields": {
+                      "briefSummary": {
+                        "kind": "string"
+                      },
+                      "detailedDescription": {
+                        "kind": "union",
+                        "variants": [
+                          {
+                            "kind": "null"
+                          },
+                          {
+                            "kind": "string"
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  "designModule": {
+                    "kind": "object",
+                    "fields": {
+                      "designInfo": {
+                        "kind": "object",
+                        "fields": {
+                          "allocation": {
+                            "kind": "union",
+                            "variants": [
+                              {
+                                "kind": "string"
+                              },
+                              {
+                                "kind": "null"
+                              }
+                            ]
+                          },
+                          "interventionModel": {
+                            "kind": "union",
+                            "variants": [
+                              {
+                                "kind": "string"
+                              },
+                              {
+                                "kind": "null"
+                              }
+                            ]
+                          },
+                          "maskingInfo": {
+                            "kind": "union",
+                            "variants": [
+                              {
+                                "kind": "object",
+                                "fields": {
+                                  "masking": {
+                                    "kind": "string"
+                                  },
+                                  "whoMasked": {
+                                    "kind": "array",
+                                    "item": {
+                                      "kind": "string"
+                                    }
+                                  }
+                                }
+                              },
+                              {
+                                "kind": "null"
+                              }
+                            ]
+                          },
+                          "observationalModel": {
+                            "kind": "union",
+                            "variants": [
+                              {
+                                "kind": "null"
+                              },
+                              {
+                                "kind": "string"
+                              }
+                            ]
+                          },
+                          "primaryPurpose": {
+                            "kind": "union",
+                            "variants": [
+                              {
+                                "kind": "string"
+                              },
+                              {
+                                "kind": "null"
+                              }
+                            ]
+                          },
+                          "timePerspective": {
+                            "kind": "union",
+                            "variants": [
+                              {
+                                "kind": "null"
+                              },
+                              {
+                                "kind": "string"
+                              }
+                            ]
+                          }
+                        }
+                      },
+                      "enrollmentInfo": {
+                        "kind": "object",
+                        "fields": {
+                          "count": {
+                            "kind": "number"
+                          },
+                          "type": {
+                            "kind": "string"
+                          }
+                        }
+                      },
+                      "patientRegistry": {
+                        "kind": "union",
+                        "variants": [
+                          {
+                            "kind": "null"
+                          },
+                          {
+                            "kind": "boolean"
+                          }
+                        ]
+                      },
+                      "phases": {
+                        "kind": "union",
+                        "variants": [
+                          {
+                            "kind": "array",
+                            "item": {
+                              "kind": "string"
+                            }
+                          },
+                          {
+                            "kind": "null"
+                          }
+                        ]
+                      },
+                      "studyType": {
+                        "kind": "string"
+                      }
+                    }
+                  },
+                  "eligibilityModule": {
+                    "kind": "object",
+                    "fields": {
+                      "eligibilityCriteria": {
+                        "kind": "string"
+                      },
+                      "healthyVolunteers": {
+                        "kind": "boolean"
+                      },
+                      "maximumAge": {
+                        "kind": "string"
+                      },
+                      "minimumAge": {
+                        "kind": "string"
+                      },
+                      "samplingMethod": {
+                        "kind": "union",
+                        "variants": [
+                          {
+                            "kind": "null"
+                          },
+                          {
+                            "kind": "string"
+                          }
+                        ]
+                      },
+                      "sex": {
+                        "kind": "string"
+                      },
+                      "stdAges": {
+                        "kind": "array",
+                        "item": {
+                          "kind": "string"
+                        }
+                      },
+                      "studyPopulation": {
+                        "kind": "union",
+                        "variants": [
+                          {
+                            "kind": "null"
+                          },
+                          {
+                            "kind": "string"
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  "identificationModule": {
+                    "kind": "object",
+                    "fields": {
+                      "acronym": {
+                        "kind": "union",
+                        "variants": [
+                          {
+                            "kind": "null"
+                          },
+                          {
+                            "kind": "string"
+                          }
+                        ]
+                      },
+                      "briefTitle": {
+                        "kind": "string"
+                      },
+                      "nctId": {
+                        "kind": "string"
+                      },
+                      "officialTitle": {
+                        "kind": "string"
+                      },
+                      "orgStudyIdInfo": {
+                        "kind": "object",
+                        "fields": {
+                          "id": {
+                            "kind": "string"
+                          }
+                        }
+                      },
+                      "organization": {
+                        "kind": "object",
+                        "fields": {
+                          "class": {
+                            "kind": "string"
+                          },
+                          "fullName": {
+                            "kind": "string"
+                          }
+                        }
+                      },
+                      "secondaryIdInfos": {
+                        "kind": "union",
+                        "variants": [
+                          {
+                            "kind": "array",
+                            "item": {
+                              "kind": "object",
+                              "fields": {
+                                "id": {
+                                  "kind": "string"
+                                },
+                                "link": {
+                                  "kind": "string"
+                                },
+                                "type": {
+                                  "kind": "string"
+                                }
+                              }
+                            }
+                          },
+                          {
+                            "kind": "null"
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  "ipdSharingStatementModule": {
+                    "kind": "union",
+                    "variants": [
+                      {
+                        "kind": "object",
+                        "fields": {
+                          "ipdSharing": {
+                            "kind": "string"
+                          }
+                        }
+                      },
+                      {
+                        "kind": "null"
+                      }
+                    ]
+                  },
+                  "outcomesModule": {
+                    "kind": "object",
+                    "fields": {
+                      "otherOutcomes": {
+                        "kind": "union",
+                        "variants": [
+                          {
+                            "kind": "null"
+                          },
+                          {
+                            "kind": "array",
+                            "item": {
+                              "kind": "object",
+                              "fields": {
+                                "description": {
+                                  "kind": "string"
+                                },
+                                "measure": {
+                                  "kind": "string"
+                                },
+                                "timeFrame": {
+                                  "kind": "string"
+                                }
+                              }
+                            }
+                          }
+                        ]
+                      },
+                      "primaryOutcomes": {
+                        "kind": "array",
+                        "item": {
+                          "kind": "object",
+                          "fields": {
+                            "description": {
+                              "kind": "string"
+                            },
+                            "measure": {
+                              "kind": "string"
+                            },
+                            "timeFrame": {
+                              "kind": "string"
+                            }
+                          }
+                        }
+                      },
+                      "secondaryOutcomes": {
+                        "kind": "union",
+                        "variants": [
+                          {
+                            "kind": "null"
+                          },
+                          {
+                            "kind": "array",
+                            "item": {
+                              "kind": "object",
+                              "fields": {
+                                "description": {
+                                  "kind": "string"
+                                },
+                                "measure": {
+                                  "kind": "string"
+                                },
+                                "timeFrame": {
+                                  "kind": "string"
+                                }
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  "oversightModule": {
+                    "kind": "object",
+                    "fields": {
+                      "isFdaRegulatedDevice": {
+                        "kind": "boolean"
+                      },
+                      "isFdaRegulatedDrug": {
+                        "kind": "boolean"
+                      },
+                      "oversightHasDmc": {
+                        "kind": "boolean"
+                      }
+                    }
+                  },
+                  "referencesModule": {
+                    "kind": "union",
+                    "variants": [
+                      {
+                        "kind": "null"
+                      },
+                      {
+                        "kind": "object",
+                        "fields": {
+                          "references": {
+                            "kind": "array",
+                            "item": {
+                              "kind": "object",
+                              "fields": {
+                                "citation": {
+                                  "kind": "string"
+                                },
+                                "pmid": {
+                                  "kind": "string"
+                                },
+                                "type": {
+                                  "kind": "string"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    ]
+                  },
+                  "sponsorCollaboratorsModule": {
+                    "kind": "object",
+                    "fields": {
+                      "collaborators": {
+                        "kind": "array",
+                        "item": {
+                          "kind": "object",
+                          "fields": {
+                            "class": {
+                              "kind": "string"
+                            },
+                            "name": {
+                              "kind": "string"
+                            }
+                          }
+                        }
+                      },
+                      "leadSponsor": {
+                        "kind": "object",
+                        "fields": {
+                          "class": {
+                            "kind": "string"
+                          },
+                          "name": {
+                            "kind": "string"
+                          }
+                        }
+                      },
+                      "responsibleParty": {
+                        "kind": "object",
+                        "fields": {
+                          "investigatorAffiliation": {
+                            "kind": "string"
+                          },
+                          "investigatorFullName": {
+                            "kind": "string"
+                          },
+                          "investigatorTitle": {
+                            "kind": "string"
+                          },
+                          "type": {
+                            "kind": "string"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "statusModule": {
+                    "kind": "object",
+                    "fields": {
+                      "completionDateStruct": {
+                        "kind": "object",
+                        "fields": {
+                          "date": {
+                            "kind": "string"
+                          },
+                          "type": {
+                            "kind": "string"
+                          }
+                        }
+                      },
+                      "expandedAccessInfo": {
+                        "kind": "object",
+                        "fields": {
+                          "hasExpandedAccess": {
+                            "kind": "boolean"
+                          }
+                        }
+                      },
+                      "lastUpdatePostDateStruct": {
+                        "kind": "object",
+                        "fields": {
+                          "date": {
+                            "kind": "string"
+                          },
+                          "type": {
+                            "kind": "string"
+                          }
+                        }
+                      },
+                      "lastUpdateSubmitDate": {
+                        "kind": "string"
+                      },
+                      "overallStatus": {
+                        "kind": "string"
+                      },
+                      "primaryCompletionDateStruct": {
+                        "kind": "object",
+                        "fields": {
+                          "date": {
+                            "kind": "string"
+                          },
+                          "type": {
+                            "kind": "string"
+                          }
+                        }
+                      },
+                      "startDateStruct": {
+                        "kind": "object",
+                        "fields": {
+                          "date": {
+                            "kind": "string"
+                          },
+                          "type": {
+                            "kind": "string"
+                          }
+                        }
+                      },
+                      "statusVerifiedDate": {
+                        "kind": "string"
+                      },
+                      "studyFirstPostDateStruct": {
+                        "kind": "object",
+                        "fields": {
+                          "date": {
+                            "kind": "string"
+                          },
+                          "type": {
+                            "kind": "string"
+                          }
+                        }
+                      },
+                      "studyFirstSubmitDate": {
+                        "kind": "string"
+                      },
+                      "studyFirstSubmitQcDate": {
+                        "kind": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

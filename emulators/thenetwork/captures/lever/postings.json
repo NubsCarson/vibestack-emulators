@@ -1,0 +1,241 @@
+{
+  "version": 1,
+  "capturedAt": "2026-12-06T10:17:38.985Z",
+  "request": {
+    "method": "GET",
+    "url": "https://api.lever.co/v0/postings/palantir?mode=json",
+    "headers": {}
+  },
+  "response": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "headers": {
+      "content-type": "application/json; charset=utf-8"
+    },
+    "body": [
+      {
+        "additionalPlain": "[REDACTED]",
+        "additional": "[REDACTED]",
+        "categories": {
+          "commitment": "Full-time",
+          "location": "Singapore, Singapore",
+          "team": "Administrative",
+          "allLocations": [
+            "Singapore, Singapore"
+          ]
+        },
+        "createdAt": 1786469891368,
+        "descriptionPlain": "[REDACTED]",
+        "description": "[REDACTED]",
+        "id": "00000000-0000-4000-8000-000000000000",
+        "lists": [
+          {
+            "text": "Administrative Business Partner (Foundry)",
+            "content": "[REDACTED]"
+          },
+          {
+            "text": "What We Value",
+            "content": "[REDACTED]"
+          },
+          {
+            "text": "What We Require",
+            "content": "[REDACTED]"
+          }
+        ],
+        "text": "Administrative Business Partner",
+        "country": "SG",
+        "workplaceType": "hybrid",
+        "opening": "[REDACTED]",
+        "openingPlain": "[REDACTED]",
+        "descriptionBody": "[REDACTED]",
+        "descriptionBodyPlain": "[REDACTED]",
+        "hostedUrl": "[REDACTED]",
+        "applyUrl": "[REDACTED]"
+      },
+      {
+        "additionalPlain": "[REDACTED]",
+        "additional": "[REDACTED]",
+        "categories": {
+          "commitment": "Full-time",
+          "location": "London, United Kingdom",
+          "team": "Administrative",
+          "allLocations": [
+            "London, United Kingdom"
+          ]
+        },
+        "createdAt": 1711403416463,
+        "descriptionPlain": "[REDACTED]",
+        "description": "[REDACTED]",
+        "id": "00000000-0000-4000-8000-000000000000",
+        "lists": [
+          {
+            "text": "Administrative Business Partner (Foundry)",
+            "content": "[REDACTED]"
+          },
+          {
+            "text": "What We Value",
+            "content": "[REDACTED]"
+          },
+          {
+            "text": "What We Require",
+            "content": "[REDACTED]"
+          }
+        ],
+        "text": "Administrative Business Partner",
+        "country": "GB",
+        "workplaceType": "onsite",
+        "opening": "[REDACTED]",
+        "openingPlain": "[REDACTED]",
+        "descriptionBody": "[REDACTED]",
+        "descriptionBodyPlain": "[REDACTED]",
+        "hostedUrl": "[REDACTED]",
+        "applyUrl": "[REDACTED]"
+      },
+      {
+        "additionalPlain": "[REDACTED]",
+        "additional": "[REDACTED]",
+        "categories": {
+          "commitment": "Internship",
+          "location": "Paris, France",
+          "team": "Echo",
+          "allLocations": [
+            "Paris, France"
+          ]
+        },
+        "createdAt": 1778517108152,
+        "descriptionPlain": "[REDACTED]",
+        "description": "[REDACTED]",
+        "id": "00000000-0000-4000-8000-000000000000",
+        "lists": [],
+        "text": "Deployment Strategist, Internship",
+        "country": "FR",
+        "workplaceType": "onsite",
+        "opening": "",
+        "openingPlain": "",
+        "descriptionBody": "[REDACTED]",
+        "descriptionBodyPlain": "[REDACTED]",
+        "hostedUrl": "[REDACTED]",
+        "applyUrl": "[REDACTED]"
+      },
+      {
+        "additionalPlain": "[REDACTED]",
+        "additional": "[REDACTED]",
+        "categories": {
+          "commitment": "Full-time",
+          "location": "Warsaw, Poland",
+          "team": "Business Development",
+          "allLocations": [
+            "Warsaw, Poland"
+          ]
+        },
+        "createdAt": 1777626681817,
+        "descriptionPlain": "[REDACTED]",
+        "description": "[REDACTED]",
+        "id": "00000000-0000-4000-8000-000000000000",
+        "lists": [],
+        "text": "Edge Infrastructure Engineer",
+        "country": "PL",
+        "workplaceType": "onsite",
+        "opening": "",
+        "openingPlain": "",
+        "descriptionBody": "[REDACTED]",
+        "descriptionBodyPlain": "[REDACTED]",
+        "hostedUrl": "[REDACTED]",
+        "applyUrl": "[REDACTED]"
+      }
+    ]
+  },
+  "shape": {
+    "status": 200,
+    "contentType": "application/json",
+    "body": {
+      "kind": "array",
+      "item": {
+        "kind": "object",
+        "fields": {
+          "additional": {
+            "kind": "string"
+          },
+          "additionalPlain": {
+            "kind": "string"
+          },
+          "applyUrl": {
+            "kind": "string"
+          },
+          "categories": {
+            "kind": "object",
+            "fields": {
+              "allLocations": {
+                "kind": "array",
+                "item": {
+                  "kind": "string"
+                }
+              },
+              "commitment": {
+                "kind": "string"
+              },
+              "location": {
+                "kind": "string"
+              },
+              "team": {
+                "kind": "string"
+              }
+            }
+          },
+          "country": {
+            "kind": "string"
+          },
+          "createdAt": {
+            "kind": "number",
+            "volatile": "unix-timestamp"
+          },
+          "description": {
+            "kind": "string"
+          },
+          "descriptionBody": {
+            "kind": "string"
+          },
+          "descriptionBodyPlain": {
+            "kind": "string"
+          },
+          "descriptionPlain": {
+            "kind": "string"
+          },
+          "hostedUrl": {
+            "kind": "string"
+          },
+          "id": {
+            "kind": "string",
+            "volatile": "uuid"
+          },
+          "lists": {
+            "kind": "array",
+            "item": {
+              "kind": "object",
+              "fields": {
+                "content": {
+                  "kind": "string"
+                },
+                "text": {
+                  "kind": "string"
+                }
+              }
+            }
+          },
+          "opening": {
+            "kind": "string"
+          },
+          "openingPlain": {
+            "kind": "string"
+          },
+          "text": {
+            "kind": "string"
+          },
+          "workplaceType": {
+            "kind": "string"
+          }
+        }
+      }
+    }
+  }
+}

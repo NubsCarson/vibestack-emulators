@@ -1,0 +1,93 @@
+{
+  "version": 1,
+  "capturedAt": "2026-12-06T10:18:37.004Z",
+  "request": {
+    "method": "GET",
+    "url": "https://api.openai.com/v1/models",
+    "headers": {}
+  },
+  "response": {
+    "status": 200,
+    "contentType": "application/json",
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "object": "list",
+      "data": [
+        {
+          "id": "tts-1-hd-1106",
+          "object": "model",
+          "created": 1699053533,
+          "owned_by": "system",
+          "shutdown_date": null
+        },
+        {
+          "id": "gpt-realtime-mini",
+          "object": "model",
+          "created": 1759517133,
+          "owned_by": "system",
+          "shutdown_date": "2027-01-20"
+        },
+        {
+          "id": "gpt-4o-transcribe-diarize",
+          "object": "model",
+          "created": 1750798887,
+          "owned_by": "system",
+          "shutdown_date": "2027-02-26"
+        },
+        {
+          "id": "gpt-5.4",
+          "object": "model",
+          "created": 1772691852,
+          "owned_by": "system",
+          "shutdown_date": null
+        }
+      ]
+    }
+  },
+  "shape": {
+    "status": 200,
+    "contentType": "application/json",
+    "body": {
+      "kind": "object",
+      "fields": {
+        "data": {
+          "kind": "array",
+          "item": {
+            "kind": "object",
+            "fields": {
+              "created": {
+                "kind": "number",
+                "volatile": "unix-timestamp"
+              },
+              "id": {
+                "kind": "string"
+              },
+              "object": {
+                "kind": "string"
+              },
+              "owned_by": {
+                "kind": "string"
+              },
+              "shutdown_date": {
+                "kind": "union",
+                "variants": [
+                  {
+                    "kind": "null"
+                  },
+                  {
+                    "kind": "string"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "object": {
+          "kind": "string"
+        }
+      }
+    }
+  }
+}

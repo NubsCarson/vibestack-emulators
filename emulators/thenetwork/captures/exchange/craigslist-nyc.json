@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "capturedAt": "2026-12-06T10:18:42.977Z",
+  "request": {
+    "method": "GET",
+    "url": "https://newyork.craigslist.org/search/sss",
+    "headers": {}
+  },
+  "response": {
+    "status": 200,
+    "contentType": "text/html; charset=utf-8",
+    "headers": {
+      "content-type": "text/html; charset=utf-8"
+    },
+    "body": "<!DOCTYPE html><html><head><title>new york for sale - craigslist</title><script type=\"application/ld+json\">{\"@context\": \"https://schema.org/\", \"@type\": \"ItemList\", \"itemListElement\": [{\"@type\": \"ListItem\", \"position\": \"0\", \"item\": {\"@type\": \"Product\", \"name\": \"[REDACTED]\", \"description\": \"[REDACTED]\", \"offers\": {\"@type\": \"Offer\", \"price\": \"500.00\", \"priceCurrency\": \"USD\"}}}, {\"@type\": \"ListItem\", \"position\": \"1\", \"item\": {\"@type\": \"Product\", \"name\": \"[REDACTED]\", \"description\": \"[REDACTED]\", \"offers\": {\"@type\": \"Offer\", \"price\": \"25.00\", \"priceCurrency\": \"USD\"}}}, {\"@type\": \"ListItem\", \"position\": \"2\", \"item\": {\"@type\": \"Product\", \"name\": \"[REDACTED]\", \"description\": \"[REDACTED]\", \"offers\": {\"@type\": \"Offer\", \"price\": \"800.00\", \"priceCurrency\": \"USD\"}}}]}</script></head><body>[REDACTED]</body></html>"
+  },
+  "shape": {
+    "status": 200,
+    "contentType": "text/html",
+    "body": {
+      "kind": "string"
+    }
+  }
+}

@@ -1,0 +1,380 @@
+{
+  "version": 1,
+  "capturedAt": "2026-12-06T10:17:40.911Z",
+  "request": {
+    "method": "GET",
+    "url": "https://hn.algolia.com/api/v1/search?query=hiring&hitsPerPage=2",
+    "headers": {}
+  },
+  "response": {
+    "status": 200,
+    "contentType": "application/json",
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "exhaustive": {
+        "nbHits": false,
+        "typo": false
+      },
+      "exhaustiveNbHits": false,
+      "exhaustiveTypo": false,
+      "hits": [
+        {
+          "_highlightResult": {
+            "author": {
+              "matchLevel": "none",
+              "matchedWords": [],
+              "value": "[REDACTED]"
+            },
+            "title": {
+              "fullyHighlighted": false,
+              "matchLevel": "full",
+              "matchedWords": [
+                "hiring"
+              ],
+              "value": "[REDACTED]"
+            },
+            "url": {
+              "matchLevel": "none",
+              "matchedWords": [],
+              "value": "[REDACTED]"
+            }
+          },
+          "_tags": [
+            "[REDACTED]",
+            "[REDACTED]",
+            "[REDACTED]"
+          ],
+          "author": "[REDACTED]",
+          "children": [
+            0,
+            0
+          ],
+          "created_at": "2016-10-13T15:15:48Z",
+          "created_at_i": 1476371748,
+          "num_comments": 923,
+          "objectID": "[REDACTED]",
+          "points": 1764,
+          "story_id": 0,
+          "title": "[REDACTED]",
+          "updated_at": "2026-10-28T15:03:43Z",
+          "url": "[REDACTED]"
+        },
+        {
+          "_highlightResult": {
+            "author": {
+              "matchLevel": "none",
+              "matchedWords": [],
+              "value": "[REDACTED]"
+            },
+            "story_text": {
+              "fullyHighlighted": false,
+              "matchLevel": "full",
+              "matchedWords": [
+                "hiring"
+              ],
+              "value": "[REDACTED]"
+            },
+            "title": {
+              "fullyHighlighted": false,
+              "matchLevel": "full",
+              "matchedWords": [
+                "hiring"
+              ],
+              "value": "[REDACTED]"
+            }
+          },
+          "_tags": [
+            "[REDACTED]",
+            "[REDACTED]",
+            "[REDACTED]",
+            "[REDACTED]"
+          ],
+          "author": "[REDACTED]",
+          "children": [
+            0,
+            0
+          ],
+          "created_at": "2020-03-23T16:13:49Z",
+          "created_at_i": 1584980029,
+          "num_comments": 781,
+          "objectID": "[REDACTED]",
+          "points": 1083,
+          "story_id": 0,
+          "story_text": "[REDACTED]",
+          "title": "[REDACTED]",
+          "updated_at": "2026-11-23T23:19:50Z"
+        }
+      ],
+      "hitsPerPage": 2,
+      "nbHits": 208878,
+      "nbPages": 500,
+      "page": 0,
+      "params": "[REDACTED]",
+      "processingTimeMS": 8,
+      "processingTimingsMS": {
+        "_request": {
+          "roundTrip": 15
+        },
+        "fetch": {
+          "query": 2,
+          "scanning": 4,
+          "total": 7
+        },
+        "total": 8
+      },
+      "query": "hiring",
+      "serverTimeMS": 9
+    }
+  },
+  "shape": {
+    "status": 200,
+    "contentType": "application/json",
+    "body": {
+      "kind": "object",
+      "fields": {
+        "exhaustive": {
+          "kind": "object",
+          "fields": {
+            "nbHits": {
+              "kind": "boolean"
+            },
+            "typo": {
+              "kind": "boolean"
+            }
+          }
+        },
+        "exhaustiveNbHits": {
+          "kind": "boolean"
+        },
+        "exhaustiveTypo": {
+          "kind": "boolean"
+        },
+        "hits": {
+          "kind": "array",
+          "item": {
+            "kind": "object",
+            "fields": {
+              "_highlightResult": {
+                "kind": "object",
+                "fields": {
+                  "author": {
+                    "kind": "object",
+                    "fields": {
+                      "matchLevel": {
+                        "kind": "string"
+                      },
+                      "matchedWords": {
+                        "kind": "array",
+                        "item": {
+                          "kind": "unknown"
+                        },
+                        "empty": true
+                      },
+                      "value": {
+                        "kind": "string"
+                      }
+                    }
+                  },
+                  "story_text": {
+                    "kind": "union",
+                    "variants": [
+                      {
+                        "kind": "null"
+                      },
+                      {
+                        "kind": "object",
+                        "fields": {
+                          "fullyHighlighted": {
+                            "kind": "boolean"
+                          },
+                          "matchLevel": {
+                            "kind": "string"
+                          },
+                          "matchedWords": {
+                            "kind": "array",
+                            "item": {
+                              "kind": "string"
+                            }
+                          },
+                          "value": {
+                            "kind": "string"
+                          }
+                        }
+                      }
+                    ]
+                  },
+                  "title": {
+                    "kind": "object",
+                    "fields": {
+                      "fullyHighlighted": {
+                        "kind": "boolean"
+                      },
+                      "matchLevel": {
+                        "kind": "string"
+                      },
+                      "matchedWords": {
+                        "kind": "array",
+                        "item": {
+                          "kind": "string"
+                        }
+                      },
+                      "value": {
+                        "kind": "string"
+                      }
+                    }
+                  },
+                  "url": {
+                    "kind": "union",
+                    "variants": [
+                      {
+                        "kind": "object",
+                        "fields": {
+                          "matchLevel": {
+                            "kind": "string"
+                          },
+                          "matchedWords": {
+                            "kind": "array",
+                            "item": {
+                              "kind": "unknown"
+                            },
+                            "empty": true
+                          },
+                          "value": {
+                            "kind": "string"
+                          }
+                        }
+                      },
+                      {
+                        "kind": "null"
+                      }
+                    ]
+                  }
+                }
+              },
+              "_tags": {
+                "kind": "array",
+                "item": {
+                  "kind": "string"
+                }
+              },
+              "author": {
+                "kind": "string"
+              },
+              "children": {
+                "kind": "array",
+                "item": {
+                  "kind": "number"
+                }
+              },
+              "created_at": {
+                "kind": "string",
+                "volatile": "iso-date"
+              },
+              "created_at_i": {
+                "kind": "number",
+                "volatile": "unix-timestamp"
+              },
+              "num_comments": {
+                "kind": "number"
+              },
+              "objectID": {
+                "kind": "string"
+              },
+              "points": {
+                "kind": "number"
+              },
+              "story_id": {
+                "kind": "number"
+              },
+              "story_text": {
+                "kind": "union",
+                "variants": [
+                  {
+                    "kind": "null"
+                  },
+                  {
+                    "kind": "string"
+                  }
+                ]
+              },
+              "title": {
+                "kind": "string"
+              },
+              "updated_at": {
+                "kind": "string",
+                "volatile": "iso-date"
+              },
+              "url": {
+                "kind": "union",
+                "variants": [
+                  {
+                    "kind": "string"
+                  },
+                  {
+                    "kind": "null"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "hitsPerPage": {
+          "kind": "number"
+        },
+        "nbHits": {
+          "kind": "number"
+        },
+        "nbPages": {
+          "kind": "number"
+        },
+        "page": {
+          "kind": "number"
+        },
+        "params": {
+          "kind": "string"
+        },
+        "processingTimeMS": {
+          "kind": "number"
+        },
+        "processingTimingsMS": {
+          "kind": "object",
+          "fields": {
+            "_request": {
+              "kind": "object",
+              "fields": {
+                "roundTrip": {
+                  "kind": "number"
+                }
+              }
+            },
+            "fetch": {
+              "kind": "object",
+              "fields": {
+                "query": {
+                  "kind": "number"
+                },
+                "scanning": {
+                  "kind": "number"
+                },
+                "total": {
+                  "kind": "number"
+                }
+              }
+            },
+            "total": {
+              "kind": "number"
+            }
+          }
+        },
+        "query": {
+          "kind": "string"
+        },
+        "serverTimeMS": {
+          "kind": "number"
+        }
+      }
+    }
+  }
+}

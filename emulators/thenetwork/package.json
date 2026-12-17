@@ -1,0 +1,13 @@
+{
+  "name": "@vibestack/thenetwork",
+  "version": "0.1.0",
+  "description": "Loopback services, browser sites and seeded people for The Network agent simulations",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "main": "./index.ts",
+  "engines": { "node": ">=26" },
+  "peerDependencies": {
+    "vibestack": ">=0.3.4"
+  }
+}

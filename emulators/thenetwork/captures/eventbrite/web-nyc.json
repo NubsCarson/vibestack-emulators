@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "capturedAt": "2026-12-06T10:18:42.039Z",
+  "request": {
+    "method": "GET",
+    "url": "https://www.eventbrite.com/d/ny--new-york/events/",
+    "headers": {}
+  },
+  "response": {
+    "status": 200,
+    "contentType": "text/html",
+    "headers": {
+      "content-type": "text/html"
+    },
+    "body": "<!DOCTYPE html><html><head><title>\n    New York, NY Events, Calendar &amp; Tickets | Eventbrite\n</title><script type=\"application/ld+json\">{\"@context\": \"https://schema.org/\", \"@type\": \"ItemList\", \"itemListElement\": [{\"@type\": \"ListItem\", \"position\": 12, \"item\": {\"@type\": \"Event\", \"startDate\": \"2026-12-08\", \"endDate\": \"2026-12-08\", \"eventAttendanceMode\": \"https://schema.org/OfflineEventAttendanceMode\", \"name\": \"Rock N Roll Bingo - Alligator Lounge\", \"url\": \"https://www.eventbrite.com/e/rock-n-roll-bingo-alligator-lounge-tickets-1977599857409\", \"location\": {\"@type\": \"Place\", \"name\": \"Alligator Lounge\", \"address\": {\"@type\": \"PostalAddress\", \"addressLocality\": \"Brooklyn\", \"addressRegion\": \"NY\", \"addressCountry\": \"US\"}}}}, {\"@type\": \"ListItem\", \"position\": 14, \"item\": {\"@type\": \"Event\", \"startDate\": \"2026-12-12\", \"endDate\": \"2026-12-12\", \"eventAttendanceMode\": \"https://schema.org/OfflineEventAttendanceMode\", \"name\": \"Riichi Mahjong Learn-and-Play\", \"url\": \"https://www.eventbrite.com/e/riichi-mahjong-learn-and-play-tickets-1986451699507\", \"location\": {\"@type\": \"Place\", \"name\": \"Sparrow's Nest Studio\", \"address\": {\"@type\": \"PostalAddress\", \"addressLocality\": \"New York\", \"addressRegion\": \"NY\", \"addressCountry\": \"US\"}}}}, {\"@type\": \"ListItem\", \"position\": 20, \"item\": {\"@type\": \"Event\", \"startDate\": \"2026-12-12\", \"endDate\": \"2026-12-12\", \"eventAttendanceMode\": \"https://schema.org/OfflineEventAttendanceMode\", \"name\": \"Winter Wonderland FREE GIVEAWAY\", \"url\": \"https://www.eventbrite.com/e/winter-wonderland-free-giveaway-tickets-2005148870248\", \"location\": {\"@type\": \"Place\", \"name\": \"P.S. 304 Early Childhood School\", \"address\": {\"@type\": \"PostalAddress\", \"addressLocality\": \"The Bronx\", \"addressRegion\": \"NY\", \"addressCountry\": \"US\"}}}}, {\"@type\": \"ListItem\", \"position\": 21, \"item\": {\"@type\": \"Event\", \"startDate\": \"2026-12-18\", \"endDate\": \"2026-12-18\", \"eventAttendanceMode\": \"https://schema.org/OfflineEventAttendanceMode\", \"name\": \"Daniel Arsham:  Ways of Seeing\", \"url\": \"https://www.eventbrite.com/e/daniel-arsham-ways-of-seeing-tickets-2004787610711\", \"location\": {\"@type\": \"Place\", \"name\": \"Leica Store and Gallery New York\", \"address\": {\"@type\": \"PostalAddress\", \"addressLocality\": \"New York\", \"addressRegion\": \"NY\", \"addressCountry\": \"US\"}}}}]}</script></head><body>[REDACTED]</body></html>"
+  },
+  "shape": {
+    "status": 200,
+    "contentType": "text/html",
+    "body": {
+      "kind": "string"
+    }
+  }
+}

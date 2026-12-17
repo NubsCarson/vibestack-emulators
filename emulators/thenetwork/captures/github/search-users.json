@@ -1,0 +1,149 @@
+{
+  "version": 1,
+  "capturedAt": "2026-12-06T10:17:41.446Z",
+  "request": {
+    "method": "GET",
+    "url": "https://api.github.com/search/users?q=octocat&per_page=2",
+    "headers": {}
+  },
+  "response": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "headers": {
+      "content-type": "application/json; charset=utf-8"
+    },
+    "body": {
+      "total_count": 1169,
+      "incomplete_results": false,
+      "items": [
+        {
+          "login": "[REDACTED]",
+          "id": 0,
+          "node_id": "[REDACTED]",
+          "avatar_url": "[REDACTED]",
+          "gravatar_id": "",
+          "url": "[REDACTED]",
+          "html_url": "[REDACTED]",
+          "followers_url": "[REDACTED]",
+          "following_url": "[REDACTED]",
+          "gists_url": "[REDACTED]",
+          "starred_url": "[REDACTED]",
+          "subscriptions_url": "[REDACTED]",
+          "organizations_url": "[REDACTED]",
+          "repos_url": "[REDACTED]",
+          "events_url": "[REDACTED]",
+          "received_events_url": "[REDACTED]",
+          "type": "User",
+          "user_view_type": "public",
+          "site_admin": false,
+          "score": 0
+        },
+        {
+          "login": "[REDACTED]",
+          "id": 0,
+          "node_id": "[REDACTED]",
+          "avatar_url": "[REDACTED]",
+          "gravatar_id": "",
+          "url": "[REDACTED]",
+          "html_url": "[REDACTED]",
+          "followers_url": "[REDACTED]",
+          "following_url": "[REDACTED]",
+          "gists_url": "[REDACTED]",
+          "starred_url": "[REDACTED]",
+          "subscriptions_url": "[REDACTED]",
+          "organizations_url": "[REDACTED]",
+          "repos_url": "[REDACTED]",
+          "events_url": "[REDACTED]",
+          "received_events_url": "[REDACTED]",
+          "type": "User",
+          "user_view_type": "public",
+          "site_admin": true,
+          "score": 0
+        }
+      ]
+    }
+  },
+  "shape": {
+    "status": 200,
+    "contentType": "application/json",
+    "body": {
+      "kind": "object",
+      "fields": {
+        "incomplete_results": {
+          "kind": "boolean"
+        },
+        "items": {
+          "kind": "array",
+          "item": {
+            "kind": "object",
+            "fields": {
+              "avatar_url": {
+                "kind": "string"
+              },
+              "events_url": {
+                "kind": "string"
+              },
+              "followers_url": {
+                "kind": "string"
+              },
+              "following_url": {
+                "kind": "string"
+              },
+              "gists_url": {
+                "kind": "string"
+              },
+              "gravatar_id": {
+                "kind": "string"
+              },
+              "html_url": {
+                "kind": "string"
+              },
+              "id": {
+                "kind": "number"
+              },
+              "login": {
+                "kind": "string"
+              },
+              "node_id": {
+                "kind": "string"
+              },
+              "organizations_url": {
+                "kind": "string"
+              },
+              "received_events_url": {
+                "kind": "string"
+              },
+              "repos_url": {
+                "kind": "string"
+              },
+              "score": {
+                "kind": "number"
+              },
+              "site_admin": {
+                "kind": "boolean"
+              },
+              "starred_url": {
+                "kind": "string"
+              },
+              "subscriptions_url": {
+                "kind": "string"
+              },
+              "type": {
+                "kind": "string"
+              },
+              "url": {
+                "kind": "string"
+              },
+              "user_view_type": {
+                "kind": "string"
+              }
+            }
+          }
+        },
+        "total_count": {
+          "kind": "number"
+        }
+      }
+    }
+  }
+}

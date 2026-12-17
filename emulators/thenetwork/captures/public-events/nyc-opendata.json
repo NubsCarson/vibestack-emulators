@@ -1,0 +1,119 @@
+{
+  "version": 1,
+  "capturedAt": "2026-12-06T10:18:38.485Z",
+  "request": {
+    "method": "GET",
+    "url": "https://data.cityofnewyork.us/resource/43nn-pn8j.json?%24limit=2&%24where=grade%3D%27A%27",
+    "headers": {}
+  },
+  "response": {
+    "status": 200,
+    "contentType": "application/json;charset=utf-8",
+    "headers": {
+      "content-type": "application/json;charset=utf-8"
+    },
+    "body": [
+      {
+        "camis": "[REDACTED]",
+        "dba": "[REDACTED]",
+        "boro": "Queens",
+        "street": "[REDACTED]",
+        "zipcode": "[REDACTED]",
+        "phone": "[REDACTED]",
+        "cuisine_description": "Japanese",
+        "inspection_date": "2018-03-08T00:00:00.000",
+        "action": "Violations were cited in the following area(s).",
+        "violation_code": "09C",
+        "violation_description": "[REDACTED]",
+        "critical_flag": "Not Critical",
+        "score": "11",
+        "grade": "A",
+        "grade_date": "2018-03-08T00:00:00.000",
+        "record_date": "2026-12-04T06:00:21.000",
+        "inspection_type": "Cycle Inspection / Initial Inspection"
+      },
+      {
+        "camis": "[REDACTED]",
+        "dba": "[REDACTED]",
+        "boro": "Manhattan",
+        "street": "[REDACTED]",
+        "zipcode": "[REDACTED]",
+        "phone": "[REDACTED]",
+        "cuisine_description": "Pizza",
+        "inspection_date": "2024-10-30T00:00:00.000",
+        "action": "Violations were cited in the following area(s).",
+        "violation_code": "04L",
+        "violation_description": "[REDACTED]",
+        "critical_flag": "Critical",
+        "score": "11",
+        "grade": "A",
+        "grade_date": "2024-10-30T00:00:00.000",
+        "record_date": "2026-12-04T06:00:21.000",
+        "inspection_type": "Cycle Inspection / Initial Inspection"
+      }
+    ]
+  },
+  "shape": {
+    "status": 200,
+    "contentType": "application/json",
+    "body": {
+      "kind": "array",
+      "item": {
+        "kind": "object",
+        "fields": {
+          "action": {
+            "kind": "string"
+          },
+          "boro": {
+            "kind": "string"
+          },
+          "camis": {
+            "kind": "string"
+          },
+          "critical_flag": {
+            "kind": "string"
+          },
+          "cuisine_description": {
+            "kind": "string"
+          },
+          "dba": {
+            "kind": "string"
+          },
+          "grade": {
+            "kind": "string"
+          },
+          "grade_date": {
+            "kind": "string"
+          },
+          "inspection_date": {
+            "kind": "string"
+          },
+          "inspection_type": {
+            "kind": "string"
+          },
+          "phone": {
+            "kind": "string"
+          },
+          "record_date": {
+            "kind": "string"
+          },
+          "score": {
+            "kind": "string"
+          },
+          "street": {
+            "kind": "string"
+          },
+          "violation_code": {
+            "kind": "string"
+          },
+          "violation_description": {
+            "kind": "string"
+          },
+          "zipcode": {
+            "kind": "string"
+          }
+        }
+      }
+    }
+  }
+}

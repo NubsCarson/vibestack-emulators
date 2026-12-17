@@ -1,0 +1,75 @@
+{
+  "arxiv": [
+    "GET /discovery/arxiv"
+  ],
+  "ashby": [
+    "GET /ats/ashby/posting-api/job-board/all"
+  ],
+  "cf-access": [
+    "GET /cf-access/cdn-cgi/access/certs"
+  ],
+  "clinicaltrials": [
+    "GET /discovery/clinicaltrials"
+  ],
+  "dating": [
+    "GET /web/dating/hinge"
+  ],
+  "eventbrite": [
+    "GET /web/eventbrite",
+    "GET /web/eventbrite/d/ny--new-york/events/"
+  ],
+  "exchange": [
+    "GET /web/exchange/craigslist"
+  ],
+  "github": [
+    "GET /discovery/github",
+    "GET /discovery/github/search/users"
+  ],
+  "greenhouse": [
+    "GET /ats/greenhouse/v1/boards/all/jobs"
+  ],
+  "hn-algolia": [
+    "GET /jobs/hn/api/v1/search"
+  ],
+  "lever": [
+    "GET /ats/lever/v0/postings/all"
+  ],
+  "luma": [
+    "GET /web/luma",
+    "GET /web/luma/nyc"
+  ],
+  "openai": [
+    "GET /llm/openai/v1/models"
+  ],
+  "openalex": [
+    "GET /discovery/openalex"
+  ],
+  "openstreetmap": [
+    "GET /tiles/12/1205/1539.png"
+  ],
+  "partiful": [
+    "GET /web/partiful",
+    "GET /web/partiful/"
+  ],
+  "propublica": [
+    "GET /discovery/propublica"
+  ],
+  "public-events": [
+    "GET /discovery/opendata/nyc"
+  ],
+  "sec": [
+    "GET /discovery/sec"
+  ],
+  "surplus": [
+    "POST /llm/surplus/v1/chat/completions"
+  ],
+  "turnstile": [
+    "POST /turnstile/v0/siteverify"
+  ],
+  "workers-ai": [
+    "POST /cf/client/v4/accounts/:accountId/ai/run/@cf/cloudflare/clef-flash"
+  ],
+  "youtube": [
+    "GET /discovery/youtube-rss"
+  ]
+}

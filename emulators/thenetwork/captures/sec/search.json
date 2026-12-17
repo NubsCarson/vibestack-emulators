@@ -1,0 +1,1974 @@
+{
+  "version": 1,
+  "capturedAt": "2026-12-06T10:17:42.810Z",
+  "request": {
+    "method": "GET",
+    "url": "https://efts.sec.gov/LATEST/search-index?q=robotics",
+    "headers": {}
+  },
+  "response": {
+    "status": 200,
+    "contentType": "application/json",
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "took": 38,
+      "timed_out": false,
+      "_shards": {
+        "total": 50,
+        "successful": 50,
+        "skipped": 0,
+        "failed": 0
+      },
+      "hits": {
+        "total": {
+          "value": 10000,
+          "relation": "gte"
+        },
+        "max_score": 12.439722,
+        "hits": [
+          {
+            "_index": "edgar_file",
+            "_id": "[REDACTED]",
+            "_score": 12.439722,
+            "_source": {
+              "ciks": [
+                "[REDACTED]"
+              ],
+              "period_ending": null,
+              "file_num": [
+                "[REDACTED]"
+              ],
+              "display_names": [
+                "[REDACTED]"
+              ],
+              "xsl": null,
+              "sequence": 1,
+              "root_forms": [
+                "425"
+              ],
+              "file_date": "2019-03-15",
+              "biz_states": [
+                "CA"
+              ],
+              "sics": [
+                "3841"
+              ],
+              "form": "425",
+              "adsh": "[REDACTED]",
+              "film_num": [
+                "[REDACTED]"
+              ],
+              "biz_locations": [
+                "[REDACTED]"
+              ],
+              "file_type": "425",
+              "file_description": "[REDACTED]",
+              "inc_states": [],
+              "items": []
+            }
+          },
+          {
+            "_index": "edgar_file",
+            "_id": "[REDACTED]",
+            "_score": 12.43446,
+            "_source": {
+              "ciks": [
+                "[REDACTED]"
+              ],
+              "period_ending": "2023-12-31",
+              "file_num": [
+                "[REDACTED]"
+              ],
+              "display_names": [
+                "[REDACTED]"
+              ],
+              "xsl": null,
+              "sequence": 4,
+              "root_forms": [
+                "10-K"
+              ],
+              "file_date": "2024-02-29",
+              "biz_states": [
+                "CA"
+              ],
+              "sics": [
+                "3790"
+              ],
+              "form": "10-K",
+              "adsh": "[REDACTED]",
+              "film_num": [
+                "[REDACTED]"
+              ],
+              "biz_locations": [
+                "[REDACTED]"
+              ],
+              "file_type": "EX-10.17",
+              "file_description": "[REDACTED]",
+              "inc_states": [
+                "DE"
+              ],
+              "items": []
+            }
+          },
+          {
+            "_index": "edgar_file",
+            "_id": "[REDACTED]",
+            "_score": 12.423783,
+            "_source": {
+              "ciks": [
+                "[REDACTED]"
+              ],
+              "period_ending": "2019-03-15",
+              "file_num": [
+                "[REDACTED]"
+              ],
+              "display_names": [
+                "[REDACTED]"
+              ],
+              "xsl": null,
+              "sequence": 5,
+              "root_forms": [
+                "8-K"
+              ],
+              "file_date": "2019-03-15",
+              "biz_states": [
+                "CA"
+              ],
+              "sics": [
+                "3841"
+              ],
+              "form": "8-K",
+              "adsh": "[REDACTED]",
+              "film_num": [
+                "[REDACTED]"
+              ],
+              "biz_locations": [
+                "[REDACTED]"
+              ],
+              "file_type": "EX-10.3",
+              "file_description": "[REDACTED]",
+              "inc_states": [],
+              "items": [
+                "[REDACTED]",
+                "[REDACTED]",
+                "[REDACTED]",
+                "[REDACTED]"
+              ]
+            }
+          },
+          {
+            "_index": "edgar_file",
+            "_id": "[REDACTED]",
+            "_score": 12.416169,
+            "_source": {
+              "ciks": [
+                "[REDACTED]"
+              ],
+              "period_ending": "2023-12-31",
+              "file_num": [
+                "[REDACTED]"
+              ],
+              "display_names": [
+                "[REDACTED]"
+              ],
+              "xsl": null,
+              "sequence": 3,
+              "root_forms": [
+                "10-K"
+              ],
+              "file_date": "2024-02-29",
+              "biz_states": [
+                "CA"
+              ],
+              "sics": [
+                "3790"
+              ],
+              "form": "10-K",
+              "adsh": "[REDACTED]",
+              "film_num": [
+                "[REDACTED]"
+              ],
+              "biz_locations": [
+                "[REDACTED]"
+              ],
+              "file_type": "EX-10.16",
+              "file_description": "[REDACTED]",
+              "inc_states": [
+                "DE"
+              ],
+              "items": []
+            }
+          },
+          {
+            "_index": "edgar_file",
+            "_id": "[REDACTED]",
+            "_score": 12.4143715,
+            "_source": {
+              "ciks": [
+                "[REDACTED]"
+              ],
+              "period_ending": null,
+              "file_num": [
+                "[REDACTED]"
+              ],
+              "display_names": [
+                "[REDACTED]"
+              ],
+              "xsl": null,
+              "sequence": 10,
+              "root_forms": [
+                "S-1"
+              ],
+              "file_date": "2017-02-14",
+              "biz_states": [
+                "FL"
+              ],
+              "sics": [],
+              "form": "S-1",
+              "adsh": "[REDACTED]",
+              "film_num": [
+                "[REDACTED]"
+              ],
+              "biz_locations": [
+                "[REDACTED]"
+              ],
+              "file_type": "EX-10.7",
+              "file_description": "[REDACTED]",
+              "inc_states": [
+                "FL"
+              ],
+              "items": []
+            }
+          },
+          {
+            "_index": "edgar_file",
+            "_id": "[REDACTED]",
+            "_score": 12.400547,
+            "_source": {
+              "ciks": [
+                "[REDACTED]"
+              ],
+              "period_ending": "2005-08-18",
+              "file_num": [
+                "[REDACTED]"
+              ],
+              "display_names": [
+                "[REDACTED]"
+              ],
+              "xsl": null,
+              "sequence": 1,
+              "root_forms": [
+                "8-K"
+              ],
+              "file_date": "2006-09-20",
+              "biz_states": [
+                "NY"
+              ],
+              "sics": [
+                "3569"
+              ],
+              "form": "8-K/A",
+              "adsh": "[REDACTED]",
+              "film_num": [
+                "[REDACTED]"
+              ],
+              "biz_locations": [
+                "[REDACTED]"
+              ],
+              "file_type": "8-K/A",
+              "file_description": null,
+              "inc_states": [
+                "DE"
+              ],
+              "items": [
+                "[REDACTED]",
+                "[REDACTED]"
+              ]
+            }
+          },
+          {
+            "_index": "edgar_file",
+            "_id": "[REDACTED]",
+            "_score": 12.388266,
+            "_source": {
+              "ciks": [
+                "[REDACTED]"
+              ],
+              "period_ending": null,
+              "file_num": [
+                "[REDACTED]"
+              ],
+              "display_names": [
+                "[REDACTED]"
+              ],
+              "xsl": null,
+              "sequence": 1,
+              "root_forms": [
+                "425"
+              ],
+              "file_date": "2019-03-15",
+              "biz_states": [
+                "CA"
+              ],
+              "sics": [
+                "3841"
+              ],
+              "form": "425",
+              "adsh": "[REDACTED]",
+              "film_num": [
+                "[REDACTED]"
+              ],
+              "biz_locations": [
+                "[REDACTED]"
+              ],
+              "file_type": "425",
+              "file_description": "[REDACTED]",
+              "inc_states": [],
+              "items": []
+            }
+          },
+          {
+            "_index": "edgar_file",
+            "_id": "[REDACTED]",
+            "_score": 12.368466,
+            "_source": {
+              "ciks": [
+                "[REDACTED]"
+              ],
+              "period_ending": "2006-03-31",
+              "file_num": [
+                "[REDACTED]"
+              ],
+              "display_names": [
+                "[REDACTED]"
+              ],
+              "xsl": null,
+              "sequence": 1,
+              "root_forms": [
+                "10KSB"
+              ],
+              "file_date": "2007-01-26",
+              "biz_states": [
+                "NY"
+              ],
+              "sics": [
+                "3569"
+              ],
+              "form": "10KSB/A",
+              "adsh": "[REDACTED]",
+              "film_num": [
+                "[REDACTED]"
+              ],
+              "biz_locations": [
+                "[REDACTED]"
+              ],
+              "file_type": "10KSB/A",
+              "file_description": null,
+              "inc_states": [
+                "DE"
+              ],
+              "items": []
+            }
+          },
+          {
+            "_index": "edgar_file",
+            "_id": "[REDACTED]",
+            "_score": 12.368466,
+            "_source": {
+              "ciks": [
+                "[REDACTED]"
+              ],
+              "period_ending": "2006-03-31",
+              "file_num": [
+                "[REDACTED]"
+              ],
+              "display_names": [
+                "[REDACTED]"
+              ],
+              "xsl": null,
+              "sequence": 1,
+              "root_forms": [
+                "10KSB"
+              ],
+              "file_date": "2007-02-05",
+              "biz_states": [
+                "NY"
+              ],
+              "sics": [
+                "3569"
+              ],
+              "form": "10KSB/A",
+              "adsh": "[REDACTED]",
+              "film_num": [
+                "[REDACTED]"
+              ],
+              "biz_locations": [
+                "[REDACTED]"
+              ],
+              "file_type": "10KSB/A",
+              "file_description": null,
+              "inc_states": [
+                "DE"
+              ],
+              "items": []
+            }
+          },
+          {
+            "_index": "edgar_file",
+            "_id": "[REDACTED]",
+            "_score": 12.364918,
+            "_source": {
+              "ciks": [
+                "[REDACTED]"
+              ],
+              "period_ending": "2019-10-04",
+              "file_num": [
+                "[REDACTED]"
+              ],
+              "display_names": [
+                "[REDACTED]"
+              ],
+              "xsl": null,
+              "sequence": 1,
+              "root_forms": [
+                "8-K"
+              ],
+              "file_date": "2019-10-07",
+              "biz_states": [
+                "CA"
+              ],
+              "sics": [
+                "3841"
+              ],
+              "form": "8-K",
+              "adsh": "[REDACTED]",
+              "film_num": [
+                "[REDACTED]"
+              ],
+              "biz_locations": [
+                "[REDACTED]"
+              ],
+              "file_type": "8-K",
+              "file_description": "[REDACTED]",
+              "inc_states": [],
+              "items": [
+                "[REDACTED]",
+                "[REDACTED]",
+                "[REDACTED]"
+              ]
+            }
+          },
+          {
+            "_index": "edgar_file",
+            "_id": "[REDACTED]",
+            "_score": 12.364148,
+            "_source": {
+              "ciks": [
+                "[REDACTED]"
+              ],
+              "period_ending": null,
+              "file_num": [
+                "[REDACTED]"
+              ],
+              "display_names": [
+                "[REDACTED]"
+              ],
+              "xsl": null,
+              "sequence": 1,
+              "root_forms": [
+                "424B2"
+              ],
+              "file_date": "2026-03-02",
+              "biz_states": [],
+              "sics": [
+                "6029"
+              ],
+              "form": "424B2",
+              "adsh": "[REDACTED]",
+              "film_num": [
+                "[REDACTED]"
+              ],
+              "biz_locations": [
+                "[REDACTED]"
+              ],
+              "file_type": "424B2",
+              "file_description": "[REDACTED]",
+              "inc_states": [
+                "A6"
+              ],
+              "items": []
+            }
+          },
+          {
+            "_index": "edgar_file",
+            "_id": "[REDACTED]",
+            "_score": 12.362086,
+            "_source": {
+              "ciks": [
+                "[REDACTED]"
+              ],
+              "period_ending": null,
+              "file_num": [
+                "[REDACTED]"
+              ],
+              "display_names": [
+                "[REDACTED]"
+              ],
+              "xsl": null,
+              "sequence": 1,
+              "root_forms": [
+                "424B2"
+              ],
+              "file_date": "2024-10-01",
+              "biz_states": [
+                "A6"
+              ],
+              "sics": [
+                "6029"
+              ],
+              "form": "424B2",
+              "adsh": "[REDACTED]",
+              "film_num": [
+                "[REDACTED]"
+              ],
+              "biz_locations": [
+                "[REDACTED]"
+              ],
+              "file_type": "424B2",
+              "file_description": "[REDACTED]",
+              "inc_states": [
+                "A6"
+              ],
+              "items": []
+            }
+          },
+          {
+            "_index": "edgar_file",
+            "_id": "[REDACTED]",
+            "_score": 12.360641,
+            "_source": {
+              "ciks": [
+                "[REDACTED]"
+              ],
+              "period_ending": null,
+              "file_num": [
+                "[REDACTED]"
+              ],
+              "display_names": [
+                "[REDACTED]"
+              ],
+              "xsl": null,
+              "sequence": 5,
+              "root_forms": [
+                "C"
+              ],
+              "file_date": "2019-09-05",
+              "biz_states": [
+                "CA"
+              ],
+              "sics": [],
+              "form": "C",
+              "adsh": "[REDACTED]",
+              "film_num": [
+                "[REDACTED]"
+              ],
+              "biz_locations": [
+                "[REDACTED]"
+              ],
+              "file_type": "EX-99",
+              "file_description": "[REDACTED]",
+              "inc_states": [
+                "DE"
+              ],
+              "items": []
+            }
+          },
+          {
+            "_index": "edgar_file",
+            "_id": "[REDACTED]",
+            "_score": 12.350797,
+            "_source": {
+              "ciks": [
+                "[REDACTED]"
+              ],
+              "period_ending": "2026-10-14",
+              "file_num": [
+                "[REDACTED]"
+              ],
+              "display_names": [
+                "[REDACTED]"
+              ],
+              "xsl": null,
+              "sequence": "[REDACTED]",
+              "root_forms": [
+                "8-K"
+              ],
+              "file_date": "2026-10-14",
+              "biz_states": [
+                "CA"
+              ],
+              "sics": [
+                "6199"
+              ],
+              "form": "8-K",
+              "adsh": "[REDACTED]",
+              "film_num": [
+                "[REDACTED]"
+              ],
+              "biz_locations": [
+                "[REDACTED]"
+              ],
+              "file_type": "EX-99.1",
+              "ma_i_individual": null,
+              "file_description": "[REDACTED]",
+              "inc_states": [
+                "DE"
+              ],
+              "items": [
+                "[REDACTED]",
+                "[REDACTED]",
+                "[REDACTED]",
+                "[REDACTED]"
+              ]
+            }
+          },
+          {
+            "_index": "edgar_file",
+            "_id": "[REDACTED]",
+            "_score": 12.3472595,
+            "_source": {
+              "ciks": [
+                "[REDACTED]"
+              ],
+              "period_ending": "2026-08-17",
+              "file_num": [
+                "[REDACTED]"
+              ],
+              "display_names": [
+                "[REDACTED]"
+              ],
+              "xsl": null,
+              "sequence": 1,
+              "root_forms": [
+                "8-K"
+              ],
+              "file_date": "2026-08-18",
+              "biz_states": [
+                "MA"
+              ],
+              "sics": [
+                "6770"
+              ],
+              "form": "8-K",
+              "adsh": "[REDACTED]",
+              "film_num": [
+                "[REDACTED]"
+              ],
+              "biz_locations": [
+                "[REDACTED]"
+              ],
+              "file_type": "8-K",
+              "file_description": "[REDACTED]",
+              "inc_states": [
+                "E9"
+              ],
+              "items": [
+                "[REDACTED]",
+                "[REDACTED]",
+                "[REDACTED]",
+                "[REDACTED]"
+              ]
+            }
+          },
+          {
+            "_index": "edgar_file",
+            "_id": "[REDACTED]",
+            "_score": 12.344328,
+            "_source": {
+              "ciks": [
+                "[REDACTED]"
+              ],
+              "period_ending": null,
+              "file_num": [
+                "[REDACTED]"
+              ],
+              "display_names": [
+                "[REDACTED]"
+              ],
+              "xsl": null,
+              "sequence": 1,
+              "root_forms": [
+                "424B2"
+              ],
+              "file_date": "2024-12-23",
+              "biz_states": [
+                "A6"
+              ],
+              "sics": [
+                "6029"
+              ],
+              "form": "424B2",
+              "adsh": "[REDACTED]",
+              "film_num": [
+                "[REDACTED]"
+              ],
+              "biz_locations": [
+                "[REDACTED]"
+              ],
+              "file_type": "424B2",
+              "file_description": "[REDACTED]",
+              "inc_states": [
+                "A6"
+              ],
+              "items": []
+            }
+          },
+          {
+            "_index": "edgar_file",
+            "_id": "[REDACTED]",
+            "_score": 12.3398,
+            "_source": {
+              "ciks": [
+                "[REDACTED]"
+              ],
+              "period_ending": "2026-04-23",
+              "file_num": [
+                "[REDACTED]"
+              ],
+              "display_names": [
+                "[REDACTED]"
+              ],
+              "xsl": null,
+              "sequence": "[REDACTED]",
+              "root_forms": [
+                "8-K"
+              ],
+              "file_date": "2026-04-24",
+              "biz_states": [],
+              "sics": [
+                "7000"
+              ],
+              "form": "8-K",
+              "adsh": "[REDACTED]",
+              "film_num": [
+                "[REDACTED]"
+              ],
+              "biz_locations": [
+                "[REDACTED]"
+              ],
+              "file_type": "EX-99.1",
+              "file_description": "[REDACTED]",
+              "inc_states": [
+                "NV"
+              ],
+              "items": [
+                "[REDACTED]",
+                "[REDACTED]",
+                "[REDACTED]"
+              ]
+            }
+          },
+          {
+            "_index": "edgar_file",
+            "_id": "[REDACTED]",
+            "_score": 12.33297,
+            "_source": {
+              "ciks": [
+                "[REDACTED]"
+              ],
+              "period_ending": "2026-03-13",
+              "file_num": [
+                "[REDACTED]"
+              ],
+              "display_names": [
+                "[REDACTED]"
+              ],
+              "xsl": null,
+              "sequence": "[REDACTED]",
+              "root_forms": [
+                "6-K"
+              ],
+              "file_date": "2026-03-16",
+              "biz_states": [
+                "A1"
+              ],
+              "sics": [
+                "6199"
+              ],
+              "form": "6-K",
+              "adsh": "[REDACTED]",
+              "film_num": [
+                "[REDACTED]"
+              ],
+              "biz_locations": [
+                "[REDACTED]"
+              ],
+              "file_type": "EX-99.2",
+              "file_description": "[REDACTED]",
+              "inc_states": [
+                "A1"
+              ],
+              "items": []
+            }
+          },
+          {
+            "_index": "edgar_file",
+            "_id": "[REDACTED]",
+            "_score": 12.331921,
+            "_source": {
+              "ciks": [
+                "[REDACTED]"
+              ],
+              "period_ending": "2026-07-06",
+              "file_num": [
+                "[REDACTED]"
+              ],
+              "display_names": [
+                "[REDACTED]"
+              ],
+              "xsl": null,
+              "sequence": "[REDACTED]",
+              "root_forms": [
+                "8-K"
+              ],
+              "file_date": "2026-07-06",
+              "biz_states": [
+                "NY"
+              ],
+              "sics": [
+                "8200"
+              ],
+              "form": "8-K",
+              "adsh": "[REDACTED]",
+              "film_num": [
+                "[REDACTED]"
+              ],
+              "biz_locations": [
+                "[REDACTED]"
+              ],
+              "file_type": "EX-99.1",
+              "file_description": "[REDACTED]",
+              "inc_states": [
+                "DE"
+              ],
+              "items": [
+                "[REDACTED]",
+                "[REDACTED]"
+              ]
+            }
+          },
+          {
+            "_index": "edgar_file",
+            "_id": "[REDACTED]",
+            "_score": 12.327774,
+            "_source": {
+              "ciks": [
+                "[REDACTED]"
+              ],
+              "period_ending": "2026-09-09",
+              "file_num": [
+                "[REDACTED]"
+              ],
+              "display_names": [
+                "[REDACTED]"
+              ],
+              "xsl": null,
+              "sequence": "[REDACTED]",
+              "root_forms": [
+                "6-K"
+              ],
+              "file_date": "2026-09-09",
+              "biz_states": [
+                "K3"
+              ],
+              "sics": [
+                "7389"
+              ],
+              "form": "6-K",
+              "adsh": "[REDACTED]",
+              "film_num": [
+                "[REDACTED]"
+              ],
+              "biz_locations": [
+                "[REDACTED]"
+              ],
+              "file_type": "EX-99.1",
+              "file_description": "[REDACTED]",
+              "inc_states": [],
+              "items": []
+            }
+          },
+          {
+            "_index": "edgar_file",
+            "_id": "[REDACTED]",
+            "_score": 12.324082,
+            "_source": {
+              "ciks": [
+                "[REDACTED]"
+              ],
+              "period_ending": "2021-08-05",
+              "file_num": [
+                "[REDACTED]"
+              ],
+              "display_names": [
+                "[REDACTED]"
+              ],
+              "xsl": null,
+              "sequence": 2,
+              "root_forms": [
+                "8-K"
+              ],
+              "file_date": "2021-08-05",
+              "biz_states": [
+                "MA"
+              ],
+              "sics": [
+                "3663"
+              ],
+              "form": "8-K",
+              "adsh": "[REDACTED]",
+              "film_num": [
+                "[REDACTED]"
+              ],
+              "biz_locations": [
+                "[REDACTED]"
+              ],
+              "file_type": "EX-99.1",
+              "file_description": "[REDACTED]",
+              "inc_states": [
+                "NV"
+              ],
+              "items": [
+                "[REDACTED]",
+                "[REDACTED]"
+              ]
+            }
+          },
+          {
+            "_index": "edgar_file",
+            "_id": "[REDACTED]",
+            "_score": 12.324051,
+            "_source": {
+              "ciks": [
+                "[REDACTED]"
+              ],
+              "period_ending": "2019-06-30",
+              "file_num": [
+                "[REDACTED]"
+              ],
+              "display_names": [
+                "[REDACTED]"
+              ],
+              "xsl": null,
+              "sequence": 3,
+              "root_forms": [
+                "10-Q"
+              ],
+              "file_date": "2019-08-14",
+              "biz_states": [
+                "CA"
+              ],
+              "sics": [
+                "3841"
+              ],
+              "form": "10-Q",
+              "adsh": "[REDACTED]",
+              "film_num": [
+                "[REDACTED]"
+              ],
+              "biz_locations": [
+                "[REDACTED]"
+              ],
+              "file_type": "EX-10.3",
+              "file_description": "[REDACTED]",
+              "inc_states": [],
+              "items": []
+            }
+          },
+          {
+            "_index": "edgar_file",
+            "_id": "[REDACTED]",
+            "_score": 12.323719,
+            "_source": {
+              "ciks": [
+                "[REDACTED]"
+              ],
+              "period_ending": "2026-09-23",
+              "file_num": [
+                "[REDACTED]"
+              ],
+              "display_names": [
+                "[REDACTED]"
+              ],
+              "xsl": null,
+              "sequence": "[REDACTED]",
+              "root_forms": [
+                "8-K"
+              ],
+              "file_date": "2026-09-24",
+              "biz_states": [
+                "NY"
+              ],
+              "sics": [
+                "3711"
+              ],
+              "form": "8-K",
+              "adsh": "[REDACTED]",
+              "film_num": [
+                "[REDACTED]"
+              ],
+              "biz_locations": [
+                "[REDACTED]"
+              ],
+              "file_type": "EX-99.1",
+              "ma_i_individual": null,
+              "file_description": "[REDACTED]",
+              "inc_states": [
+                "DE"
+              ],
+              "items": [
+                "[REDACTED]",
+                "[REDACTED]",
+                "[REDACTED]"
+              ]
+            }
+          },
+          {
+            "_index": "edgar_file",
+            "_id": "[REDACTED]",
+            "_score": 12.32186,
+            "_source": {
+              "ciks": [
+                "[REDACTED]"
+              ],
+              "period_ending": "2026-09-10",
+              "file_num": [
+                "[REDACTED]"
+              ],
+              "display_names": [
+                "[REDACTED]"
+              ],
+              "xsl": null,
+              "sequence": "[REDACTED]",
+              "root_forms": [
+                "6-K"
+              ],
+              "file_date": "2026-09-10",
+              "biz_states": [
+                "K3"
+              ],
+              "sics": [
+                "7389"
+              ],
+              "form": "6-K",
+              "adsh": "[REDACTED]",
+              "film_num": [
+                "[REDACTED]"
+              ],
+              "biz_locations": [
+                "[REDACTED]"
+              ],
+              "file_type": "EX-99.1",
+              "file_description": "[REDACTED]",
+              "inc_states": [],
+              "items": []
+            }
+          },
+          {
+            "_index": "edgar_file",
+            "_id": "[REDACTED]",
+            "_score": 12.316283,
+            "_source": {
+              "ciks": [
+                "[REDACTED]"
+              ],
+              "period_ending": "2024-10-16",
+              "file_num": [
+                "[REDACTED]"
+              ],
+              "display_names": [
+                "[REDACTED]"
+              ],
+              "xsl": null,
+              "sequence": "[REDACTED]",
+              "root_forms": [
+                "8-K"
+              ],
+              "file_date": "2024-10-22",
+              "biz_states": [
+                "NV"
+              ],
+              "sics": [
+                "3569"
+              ],
+              "form": "8-K",
+              "adsh": "[REDACTED]",
+              "film_num": [
+                "[REDACTED]"
+              ],
+              "biz_locations": [
+                "[REDACTED]"
+              ],
+              "file_type": "EX-99.1",
+              "file_description": "[REDACTED]",
+              "inc_states": [
+                "NV"
+              ],
+              "items": [
+                "[REDACTED]",
+                "[REDACTED]",
+                "[REDACTED]"
+              ]
+            }
+          },
+          {
+            "_index": "edgar_file",
+            "_id": "[REDACTED]",
+            "_score": 12.314287,
+            "_source": {
+              "ciks": [
+                "[REDACTED]"
+              ],
+              "period_ending": null,
+              "file_num": [
+                "[REDACTED]"
+              ],
+              "display_names": [
+                "[REDACTED]"
+              ],
+              "xsl": null,
+              "sequence": 1,
+              "root_forms": [
+                "497"
+              ],
+              "file_date": "2026-03-05",
+              "biz_states": [
+                "NY"
+              ],
+              "sics": [],
+              "form": "497",
+              "adsh": "[REDACTED]",
+              "film_num": [
+                "[REDACTED]"
+              ],
+              "biz_locations": [
+                "[REDACTED]"
+              ],
+              "file_type": "497",
+              "file_description": "[REDACTED]",
+              "inc_states": [],
+              "items": []
+            }
+          },
+          {
+            "_index": "edgar_file",
+            "_id": "[REDACTED]",
+            "_score": 12.314206,
+            "_source": {
+              "ciks": [
+                "[REDACTED]"
+              ],
+              "period_ending": "2026-03-13",
+              "file_num": [
+                "[REDACTED]"
+              ],
+              "display_names": [
+                "[REDACTED]"
+              ],
+              "xsl": null,
+              "sequence": "[REDACTED]",
+              "root_forms": [
+                "6-K"
+              ],
+              "file_date": "2026-03-16",
+              "biz_states": [
+                "A1"
+              ],
+              "sics": [
+                "6199"
+              ],
+              "form": "6-K",
+              "adsh": "[REDACTED]",
+              "film_num": [
+                "[REDACTED]"
+              ],
+              "biz_locations": [
+                "[REDACTED]"
+              ],
+              "file_type": "EX-99.1",
+              "file_description": "[REDACTED]",
+              "inc_states": [
+                "A1"
+              ],
+              "items": []
+            }
+          },
+          {
+            "_index": "edgar_file",
+            "_id": "[REDACTED]",
+            "_score": 12.284544,
+            "_source": {
+              "ciks": [
+                "[REDACTED]"
+              ],
+              "period_ending": "2026-10-12",
+              "file_num": [
+                "[REDACTED]"
+              ],
+              "display_names": [
+                "[REDACTED]"
+              ],
+              "xsl": null,
+              "sequence": 1,
+              "root_forms": [
+                "8-K"
+              ],
+              "file_date": "2026-10-14",
+              "biz_states": [
+                "NY"
+              ],
+              "sics": [
+                "3711"
+              ],
+              "form": "8-K",
+              "adsh": "[REDACTED]",
+              "film_num": [
+                "[REDACTED]"
+              ],
+              "biz_locations": [
+                "[REDACTED]"
+              ],
+              "file_type": "8-K",
+              "ma_i_individual": null,
+              "file_description": "[REDACTED]",
+              "inc_states": [
+                "DE"
+              ],
+              "items": [
+                "[REDACTED]",
+                "[REDACTED]"
+              ]
+            }
+          },
+          {
+            "_index": "edgar_file",
+            "_id": "[REDACTED]",
+            "_score": 12.274967,
+            "_source": {
+              "ciks": [
+                "[REDACTED]"
+              ],
+              "period_ending": "2019-03-12",
+              "file_num": [
+                "[REDACTED]"
+              ],
+              "display_names": [
+                "[REDACTED]"
+              ],
+              "xsl": null,
+              "sequence": 58,
+              "root_forms": [
+                "8-K"
+              ],
+              "file_date": "2019-03-15",
+              "biz_states": [
+                "GA"
+              ],
+              "sics": [
+                "3861"
+              ],
+              "form": "8-K",
+              "adsh": "[REDACTED]",
+              "film_num": [
+                "[REDACTED]"
+              ],
+              "biz_locations": [
+                "[REDACTED]"
+              ],
+              "file_type": "EX-99.1",
+              "file_description": null,
+              "inc_states": [
+                "NV"
+              ],
+              "items": [
+                "[REDACTED]",
+                "[REDACTED]",
+                "[REDACTED]",
+                "[REDACTED]"
+              ]
+            }
+          },
+          {
+            "_index": "edgar_file",
+            "_id": "[REDACTED]",
+            "_score": 12.273607,
+            "_source": {
+              "ciks": [
+                "[REDACTED]"
+              ],
+              "period_ending": "2026-10-23",
+              "file_num": [
+                "[REDACTED]"
+              ],
+              "display_names": [
+                "[REDACTED]"
+              ],
+              "xsl": null,
+              "sequence": 1,
+              "root_forms": [
+                "8-K"
+              ],
+              "file_date": "2026-10-26",
+              "biz_states": [
+                "NY"
+              ],
+              "sics": [
+                "3711"
+              ],
+              "form": "8-K",
+              "adsh": "[REDACTED]",
+              "film_num": [
+                "[REDACTED]"
+              ],
+              "biz_locations": [
+                "[REDACTED]"
+              ],
+              "file_type": "8-K",
+              "ma_i_individual": null,
+              "file_description": "[REDACTED]",
+              "inc_states": [
+                "DE"
+              ],
+              "items": [
+                "[REDACTED]",
+                "[REDACTED]",
+                "[REDACTED]"
+              ]
+            }
+          },
+          {
+            "_index": "edgar_file",
+            "_id": "[REDACTED]",
+            "_score": 12.272643,
+            "_source": {
+              "ciks": [
+                "[REDACTED]"
+              ],
+              "period_ending": null,
+              "file_num": [
+                "[REDACTED]"
+              ],
+              "display_names": [
+                "[REDACTED]"
+              ],
+              "xsl": null,
+              "sequence": "[REDACTED]",
+              "root_forms": [
+                "425"
+              ],
+              "file_date": "2026-08-18",
+              "biz_states": [
+                "MA"
+              ],
+              "sics": [
+                "6770"
+              ],
+              "form": "425",
+              "adsh": "[REDACTED]",
+              "film_num": [
+                "[REDACTED]"
+              ],
+              "biz_locations": [
+                "[REDACTED]"
+              ],
+              "file_type": "EX-99.1",
+              "file_description": "[REDACTED]",
+              "inc_states": [
+                "E9"
+              ],
+              "items": []
+            }
+          },
+          {
+            "_index": "edgar_file",
+            "_id": "[REDACTED]",
+            "_score": 12.2614,
+            "_source": {
+              "ciks": [
+                "[REDACTED]"
+              ],
+              "period_ending": null,
+              "file_num": [
+                "[REDACTED]"
+              ],
+              "display_names": [
+                "[REDACTED]"
+              ],
+              "xsl": null,
+              "sequence": 1,
+              "root_forms": [
+                "424B3"
+              ],
+              "file_date": "2026-10-07",
+              "biz_states": [
+                "PR"
+              ],
+              "sics": [],
+              "form": "424B3",
+              "adsh": "[REDACTED]",
+              "film_num": [
+                "[REDACTED]"
+              ],
+              "biz_locations": [
+                "[REDACTED]"
+              ],
+              "file_type": "424B3",
+              "ma_i_individual": null,
+              "file_description": "[REDACTED]",
+              "inc_states": [
+                "MD"
+              ],
+              "items": []
+            }
+          }
+        ]
+      },
+      "aggregations": {
+        "entity_filter": {
+          "doc_count_error_upper_bound": 306,
+          "sum_other_doc_count": 89166,
+          "buckets": [
+            {
+              "key": "[REDACTED]",
+              "doc_count": 1881
+            },
+            {
+              "key": "[REDACTED]",
+              "doc_count": 1862
+            }
+          ]
+        },
+        "sic_filter": {
+          "doc_count_error_upper_bound": 218,
+          "sum_other_doc_count": 18358,
+          "buckets": [
+            {
+              "key": "[REDACTED]",
+              "doc_count": 3956
+            },
+            {
+              "key": "[REDACTED]",
+              "doc_count": 3568
+            }
+          ]
+        },
+        "form_filter": {
+          "doc_count_error_upper_bound": 149,
+          "sum_other_doc_count": 11706,
+          "buckets": [
+            {
+              "key": "[REDACTED]",
+              "doc_count": 26692
+            },
+            {
+              "key": "[REDACTED]",
+              "doc_count": 11776
+            }
+          ]
+        },
+        "biz_states_filter": {
+          "doc_count_error_upper_bound": 140,
+          "sum_other_doc_count": 10224,
+          "buckets": [
+            {
+              "key": "[REDACTED]",
+              "doc_count": 17620
+            },
+            {
+              "key": "[REDACTED]",
+              "doc_count": 16280
+            }
+          ]
+        }
+      },
+      "query": {
+        "_source": {
+          "exclude": [
+            "[REDACTED]"
+          ]
+        },
+        "query": {
+          "bool": {
+            "must": [
+              {
+                "match_phrase": {
+                  "doc_text": "[REDACTED]"
+                }
+              }
+            ],
+            "must_not": [],
+            "should": [],
+            "filter": []
+          }
+        },
+        "from": 0,
+        "size": 100,
+        "aggregations": {
+          "form_filter": {
+            "terms": {
+              "field": "root_forms",
+              "size": 30
+            }
+          },
+          "entity_filter": {
+            "terms": {
+              "field": "display_names.raw",
+              "size": 30
+            }
+          },
+          "sic_filter": {
+            "terms": {
+              "field": "sics",
+              "size": 30
+            }
+          },
+          "biz_states_filter": {
+            "terms": {
+              "field": "biz_states",
+              "size": 30
+            }
+          }
+        }
+      }
+    }
+  },
+  "shape": {
+    "status": 200,
+    "contentType": "application/json",
+    "body": {
+      "kind": "object",
+      "fields": {
+        "_shards": {
+          "kind": "object",
+          "fields": {
+            "failed": {
+              "kind": "number"
+            },
+            "skipped": {
+              "kind": "number"
+            },
+            "successful": {
+              "kind": "number"
+            },
+            "total": {
+              "kind": "number"
+            }
+          }
+        },
+        "aggregations": {
+          "kind": "object",
+          "fields": {
+            "biz_states_filter": {
+              "kind": "object",
+              "fields": {
+                "buckets": {
+                  "kind": "array",
+                  "item": {
+                    "kind": "object",
+                    "fields": {
+                      "doc_count": {
+                        "kind": "number"
+                      },
+                      "key": {
+                        "kind": "string"
+                      }
+                    }
+                  }
+                },
+                "doc_count_error_upper_bound": {
+                  "kind": "number"
+                },
+                "sum_other_doc_count": {
+                  "kind": "number"
+                }
+              }
+            },
+            "entity_filter": {
+              "kind": "object",
+              "fields": {
+                "buckets": {
+                  "kind": "array",
+                  "item": {
+                    "kind": "object",
+                    "fields": {
+                      "doc_count": {
+                        "kind": "number"
+                      },
+                      "key": {
+                        "kind": "string"
+                      }
+                    }
+                  }
+                },
+                "doc_count_error_upper_bound": {
+                  "kind": "number"
+                },
+                "sum_other_doc_count": {
+                  "kind": "number"
+                }
+              }
+            },
+            "form_filter": {
+              "kind": "object",
+              "fields": {
+                "buckets": {
+                  "kind": "array",
+                  "item": {
+                    "kind": "object",
+                    "fields": {
+                      "doc_count": {
+                        "kind": "number"
+                      },
+                      "key": {
+                        "kind": "string"
+                      }
+                    }
+                  }
+                },
+                "doc_count_error_upper_bound": {
+                  "kind": "number"
+                },
+                "sum_other_doc_count": {
+                  "kind": "number"
+                }
+              }
+            },
+            "sic_filter": {
+              "kind": "object",
+              "fields": {
+                "buckets": {
+                  "kind": "array",
+                  "item": {
+                    "kind": "object",
+                    "fields": {
+                      "doc_count": {
+                        "kind": "number"
+                      },
+                      "key": {
+                        "kind": "string"
+                      }
+                    }
+                  }
+                },
+                "doc_count_error_upper_bound": {
+                  "kind": "number"
+                },
+                "sum_other_doc_count": {
+                  "kind": "number"
+                }
+              }
+            }
+          }
+        },
+        "hits": {
+          "kind": "object",
+          "fields": {
+            "hits": {
+              "kind": "array",
+              "item": {
+                "kind": "object",
+                "fields": {
+                  "_id": {
+                    "kind": "string"
+                  },
+                  "_index": {
+                    "kind": "string"
+                  },
+                  "_score": {
+                    "kind": "number"
+                  },
+                  "_source": {
+                    "kind": "object",
+                    "fields": {
+                      "adsh": {
+                        "kind": "string"
+                      },
+                      "biz_locations": {
+                        "kind": "array",
+                        "item": {
+                          "kind": "string"
+                        }
+                      },
+                      "biz_states": {
+                        "kind": "array",
+                        "item": {
+                          "kind": "string"
+                        }
+                      },
+                      "ciks": {
+                        "kind": "array",
+                        "item": {
+                          "kind": "string"
+                        }
+                      },
+                      "display_names": {
+                        "kind": "array",
+                        "item": {
+                          "kind": "string"
+                        }
+                      },
+                      "file_date": {
+                        "kind": "string"
+                      },
+                      "file_description": {
+                        "kind": "union",
+                        "variants": [
+                          {
+                            "kind": "string"
+                          },
+                          {
+                            "kind": "null"
+                          }
+                        ]
+                      },
+                      "file_num": {
+                        "kind": "array",
+                        "item": {
+                          "kind": "string"
+                        }
+                      },
+                      "file_type": {
+                        "kind": "string"
+                      },
+                      "film_num": {
+                        "kind": "array",
+                        "item": {
+                          "kind": "string"
+                        }
+                      },
+                      "form": {
+                        "kind": "string"
+                      },
+                      "inc_states": {
+                        "kind": "array",
+                        "item": {
+                          "kind": "string"
+                        }
+                      },
+                      "items": {
+                        "kind": "array",
+                        "item": {
+                          "kind": "string"
+                        }
+                      },
+                      "ma_i_individual": {
+                        "kind": "null"
+                      },
+                      "period_ending": {
+                        "kind": "union",
+                        "variants": [
+                          {
+                            "kind": "null"
+                          },
+                          {
+                            "kind": "string"
+                          }
+                        ]
+                      },
+                      "root_forms": {
+                        "kind": "array",
+                        "item": {
+                          "kind": "string"
+                        }
+                      },
+                      "sequence": {
+                        "kind": "union",
+                        "variants": [
+                          {
+                            "kind": "number"
+                          },
+                          {
+                            "kind": "string"
+                          }
+                        ]
+                      },
+                      "sics": {
+                        "kind": "array",
+                        "item": {
+                          "kind": "string"
+                        }
+                      },
+                      "xsl": {
+                        "kind": "null"
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "max_score": {
+              "kind": "number"
+            },
+            "total": {
+              "kind": "object",
+              "fields": {
+                "relation": {
+                  "kind": "string"
+                },
+                "value": {
+                  "kind": "number"
+                }
+              }
+            }
+          }
+        },
+        "query": {
+          "kind": "object",
+          "fields": {
+            "_source": {
+              "kind": "object",
+              "fields": {
+                "exclude": {
+                  "kind": "array",
+                  "item": {
+                    "kind": "string"
+                  }
+                }
+              }
+            },
+            "aggregations": {
+              "kind": "object",
+              "fields": {
+                "biz_states_filter": {
+                  "kind": "object",
+                  "fields": {
+                    "terms": {
+                      "kind": "object",
+                      "fields": {
+                        "field": {
+                          "kind": "string"
+                        },
+                        "size": {
+                          "kind": "number"
+                        }
+                      }
+                    }
+                  }
+                },
+                "entity_filter": {
+                  "kind": "object",
+                  "fields": {
+                    "terms": {
+                      "kind": "object",
+                      "fields": {
+                        "field": {
+                          "kind": "string"
+                        },
+                        "size": {
+                          "kind": "number"
+                        }
+                      }
+                    }
+                  }
+                },
+                "form_filter": {
+                  "kind": "object",
+                  "fields": {
+                    "terms": {
+                      "kind": "object",
+                      "fields": {
+                        "field": {
+                          "kind": "string"
+                        },
+                        "size": {
+                          "kind": "number"
+                        }
+                      }
+                    }
+                  }
+                },
+                "sic_filter": {
+                  "kind": "object",
+                  "fields": {
+                    "terms": {
+                      "kind": "object",
+                      "fields": {
+                        "field": {
+                          "kind": "string"
+                        },
+                        "size": {
+                          "kind": "number"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "from": {
+              "kind": "number"
+            },
+            "query": {
+              "kind": "object",
+              "fields": {
+                "bool": {
+                  "kind": "object",
+                  "fields": {
+                    "filter": {
+                      "kind": "array",
+                      "item": {
+                        "kind": "unknown"
+                      },
+                      "empty": true
+                    },
+                    "must": {
+                      "kind": "array",
+                      "item": {
+                        "kind": "object",
+                        "fields": {
+                          "match_phrase": {
+                            "kind": "object",
+                            "fields": {
+                              "doc_text": {
+                                "kind": "string"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "must_not": {
+                      "kind": "array",
+                      "item": {
+                        "kind": "unknown"
+                      },
+                      "empty": true
+                    },
+                    "should": {
+                      "kind": "array",
+                      "item": {
+                        "kind": "unknown"
+                      },
+                      "empty": true
+                    }
+                  }
+                }
+              }
+            },
+            "size": {
+              "kind": "number"
+            }
+          }
+        },
+        "timed_out": {
+          "kind": "boolean"
+        },
+        "took": {
+          "kind": "number"
+        }
+      }
+    }
+  }
+}

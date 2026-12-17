@@ -17,7 +17,7 @@ const full = name === "vibestack-emulators"
 const { entries } = JSON.parse(readFileSync(file("emulators/manifest.json"),"utf8"))
 const services = entries.filter(e => e.service !== "websites")
 assert.deepEqual(entries.filter(e => e.kind === "website").map(e => e.service),["websites"])
-assert.equal(services.length,full ? 100 : 90)
+assert.equal(services.length,full ? 101 : 90)
 assert.ok(devDependencies.vitest && devDependencies["puppeteer-core"])
 assert.match(scripts["test:browser"],/--outputFile\.json=dist\/browser\.json\b/)
 for (const path of ["qa/browser-report.mjs","test/browser.test.ts","test/compatibility.test.ts","test/music.test.ts","test/http.test.ts","test/agent.test.mjs"]) {
@@ -27,6 +27,7 @@ for (const path of ["qa/browser-report.mjs","test/browser.test.ts","test/compati
 assert.equal(scripts.fidelity,"node qa/fidelity.mjs")
 for (const path of ["qa/fidelity.mjs","qa/fidelity-report.mjs","qa/report-ui.mjs","qa/touch.mjs","qa/touch-report.mjs","research/touch.json"]) assert.ok(existsSync(file(path)),path)
 assert.equal(Boolean(scripts["gtm:provider"]),full)
+assert.equal(Boolean(scripts["thenetwork:provider"]),full)
 assert.equal(existsSync(file("emulators/gtm")),full)
 assert.ok(existsSync(file("emulators/effect")))
 for (const entry of entries) for (const path of entry.files) assert.ok(existsSync(file(path)),path)
@@ -254,6 +255,22 @@ for (const id of Object.keys(providers)) {
 }
 await runDataSmoke()
 const gtm = full ? await (await import("./gtm.mjs")).runGtmSmoke() : []
-const portable = [...Object.keys(providers),...await runPlatformSmoke(),...gtm].sort()
+const portable = [...Object.keys(providers),...await runPlatformSmoke(),...gtm]
+if (full) {
+  const { bootSimulationMode } = await import(file("emulators/thenetwork/index.ts"))
+  const sim = await bootSimulationMode({ seed:42, port:0, installGlobalFetch:false })
+  try {
+    const origin = sim.env.MOCK_SERVICES_URL
+    const { websites } = await (await fetch(origin + "/_mock/catalog",{redirect:"error"})).json()
+    assert.equal(websites.length,25)
+    for (const path of ["/_mock/health", ...websites]) {
+      const response = await fetch(origin + path,{redirect:"error"})
+      assert.equal(response.status,200,path)
+      await response.arrayBuffer()
+    }
+    portable.push("thenetwork")
+  } finally { await sim.stop(true) }
+}
+portable.sort()
 assert.deepEqual(portable,services.map(e => e.service).sort())
 process.stdout.write("Verified 17 websites and "+portable.length+" API servers · "+portable.join(", ")+"\n")

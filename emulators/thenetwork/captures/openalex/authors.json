@@ -1,0 +1,837 @@
+{
+  "version": 1,
+  "capturedAt": "2026-12-06T10:23:48.375Z",
+  "request": {
+    "method": "GET",
+    "url": "https://api.openalex.org/authors?search=jordan&per-page=2",
+    "headers": {}
+  },
+  "response": {
+    "status": 200,
+    "contentType": "application/json",
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "meta": {
+        "notice": "[REDACTED]",
+        "count": 28825,
+        "db_response_time_ms": 70,
+        "page": 1,
+        "per_page": 2,
+        "groups_count": null,
+        "x_query": {
+          "oql": "[REDACTED]",
+          "x_new_oql": "[REDACTED]",
+          "oqo": {
+            "get_rows": "[REDACTED]",
+            "filter_rows": [
+              {
+                "column_id": "text.search",
+                "value": "[REDACTED]",
+                "operator": "has"
+              }
+            ]
+          },
+          "url": "[REDACTED]",
+          "order": "best matches first",
+          "order_default": true
+        },
+        "cost_usd": 0.001
+      },
+      "results": [
+        {
+          "id": "[REDACTED]",
+          "orcid": "[REDACTED]",
+          "observed_orcids": [
+            "[REDACTED]"
+          ],
+          "display_name": "[REDACTED]",
+          "type": null,
+          "is_claimed": false,
+          "raw_author_names": [
+            "[REDACTED]",
+            "[REDACTED]"
+          ],
+          "full_name": "[REDACTED]",
+          "relevance_score": 0,
+          "works_count": 1265,
+          "cited_by_count": 272853,
+          "summary_stats": {
+            "2yr_mean_citedness": 22.581632653061224,
+            "h_index": 195,
+            "i10_index": 746
+          },
+          "ids": {
+            "openalex": "[REDACTED]",
+            "orcid": "[REDACTED]",
+            "observed_orcids": [
+              "[REDACTED]"
+            ]
+          },
+          "affiliations": [
+            {
+              "institution": {
+                "id": "[REDACTED]",
+                "ror": "[REDACTED]",
+                "display_name": "[REDACTED]",
+                "country_code": "SE",
+                "type": "education",
+                "lineage": [
+                  "[REDACTED]"
+                ]
+              },
+              "years": [
+                2012
+              ]
+            },
+            {
+              "institution": {
+                "id": "[REDACTED]",
+                "ror": "[REDACTED]",
+                "display_name": "[REDACTED]",
+                "country_code": "US",
+                "type": "nonprofit",
+                "lineage": [
+                  "[REDACTED]"
+                ]
+              },
+              "years": [
+                2014
+              ]
+            }
+          ],
+          "last_known_institutions": [
+            {
+              "id": "[REDACTED]",
+              "ror": "[REDACTED]",
+              "display_name": "[REDACTED]",
+              "country_code": "FR",
+              "type": "government",
+              "lineage": [
+                "[REDACTED]"
+              ]
+            },
+            {
+              "id": "[REDACTED]",
+              "ror": "[REDACTED]",
+              "display_name": "[REDACTED]",
+              "country_code": "FR",
+              "type": "education",
+              "lineage": [
+                "[REDACTED]"
+              ]
+            }
+          ],
+          "topics": [
+            {
+              "id": "[REDACTED]",
+              "display_name": "[REDACTED]",
+              "count": 200,
+              "subfield": {
+                "id": "[REDACTED]",
+                "display_name": "[REDACTED]"
+              },
+              "field": {
+                "id": "[REDACTED]",
+                "display_name": "[REDACTED]"
+              },
+              "domain": {
+                "id": "[REDACTED]",
+                "display_name": "[REDACTED]"
+              }
+            },
+            {
+              "id": "[REDACTED]",
+              "display_name": "[REDACTED]",
+              "count": 161,
+              "subfield": {
+                "id": "[REDACTED]",
+                "display_name": "[REDACTED]"
+              },
+              "field": {
+                "id": "[REDACTED]",
+                "display_name": "[REDACTED]"
+              },
+              "domain": {
+                "id": "[REDACTED]",
+                "display_name": "[REDACTED]"
+              }
+            }
+          ],
+          "topic_share": [
+            {
+              "id": "[REDACTED]",
+              "display_name": "[REDACTED]",
+              "value": 0.0025752,
+              "subfield": {
+                "id": "[REDACTED]",
+                "display_name": "[REDACTED]"
+              },
+              "field": {
+                "id": "[REDACTED]",
+                "display_name": "[REDACTED]"
+              },
+              "domain": {
+                "id": "[REDACTED]",
+                "display_name": "[REDACTED]"
+              }
+            },
+            {
+              "id": "[REDACTED]",
+              "display_name": "[REDACTED]",
+              "value": 0.0022917,
+              "subfield": {
+                "id": "[REDACTED]",
+                "display_name": "[REDACTED]"
+              },
+              "field": {
+                "id": "[REDACTED]",
+                "display_name": "[REDACTED]"
+              },
+              "domain": {
+                "id": "[REDACTED]",
+                "display_name": "[REDACTED]"
+              }
+            }
+          ],
+          "x_concepts": [
+            {
+              "id": "[REDACTED]",
+              "wikidata": "[REDACTED]",
+              "display_name": "[REDACTED]",
+              "score": 0
+            },
+            {
+              "id": "[REDACTED]",
+              "wikidata": "[REDACTED]",
+              "display_name": "[REDACTED]",
+              "score": 0
+            }
+          ],
+          "counts_by_year": [
+            {
+              "year": 1981,
+              "works_count": 1,
+              "oa_works_count": 0,
+              "cited_by_count": 0
+            },
+            {
+              "year": 1986,
+              "works_count": 1,
+              "oa_works_count": 0,
+              "cited_by_count": 0
+            }
+          ],
+          "display_name_alternatives": [
+            "[REDACTED]",
+            "[REDACTED]"
+          ],
+          "block_key": "[REDACTED]",
+          "works_api_url": "[REDACTED]",
+          "awards_count": 20,
+          "awards_api_url": "[REDACTED]",
+          "updated_date": "2026-12-05T11:58:10",
+          "created_date": "2016-06-24T00:00:00"
+        },
+        {
+          "id": "[REDACTED]",
+          "orcid": "[REDACTED]",
+          "observed_orcids": [
+            "[REDACTED]"
+          ],
+          "display_name": "[REDACTED]",
+          "type": null,
+          "is_claimed": false,
+          "raw_author_names": [
+            "[REDACTED]",
+            "[REDACTED]"
+          ],
+          "full_name": "[REDACTED]",
+          "relevance_score": 0,
+          "works_count": 897,
+          "cited_by_count": 113342,
+          "summary_stats": {
+            "2yr_mean_citedness": 10.934959349593496,
+            "h_index": 144,
+            "i10_index": 505
+          },
+          "ids": {
+            "openalex": "[REDACTED]",
+            "orcid": "[REDACTED]",
+            "observed_orcids": [
+              "[REDACTED]"
+            ]
+          },
+          "affiliations": [
+            {
+              "institution": {
+                "id": "[REDACTED]",
+                "ror": "[REDACTED]",
+                "display_name": "[REDACTED]",
+                "country_code": "US",
+                "type": "nonprofit",
+                "lineage": [
+                  "[REDACTED]"
+                ]
+              },
+              "years": [
+                2026,
+                2025
+              ]
+            },
+            {
+              "institution": {
+                "id": "[REDACTED]",
+                "ror": "[REDACTED]",
+                "display_name": "[REDACTED]",
+                "country_code": "US",
+                "type": "education",
+                "lineage": [
+                  "[REDACTED]"
+                ]
+              },
+              "years": [
+                2023,
+                2022,
+                2017,
+                2010
+              ]
+            }
+          ],
+          "last_known_institutions": [
+            {
+              "id": "[REDACTED]",
+              "ror": "[REDACTED]",
+              "display_name": "[REDACTED]",
+              "country_code": "US",
+              "type": "nonprofit",
+              "lineage": [
+                "[REDACTED]"
+              ]
+            },
+            {
+              "id": "[REDACTED]",
+              "ror": "[REDACTED]",
+              "display_name": "[REDACTED]",
+              "country_code": "US",
+              "type": "education",
+              "lineage": [
+                "[REDACTED]"
+              ]
+            }
+          ],
+          "topics": [
+            {
+              "id": "[REDACTED]",
+              "display_name": "[REDACTED]",
+              "count": 546,
+              "subfield": {
+                "id": "[REDACTED]",
+                "display_name": "[REDACTED]"
+              },
+              "field": {
+                "id": "[REDACTED]",
+                "display_name": "[REDACTED]"
+              },
+              "domain": {
+                "id": "[REDACTED]",
+                "display_name": "[REDACTED]"
+              }
+            },
+            {
+              "id": "[REDACTED]",
+              "display_name": "[REDACTED]",
+              "count": 220,
+              "subfield": {
+                "id": "[REDACTED]",
+                "display_name": "[REDACTED]"
+              },
+              "field": {
+                "id": "[REDACTED]",
+                "display_name": "[REDACTED]"
+              },
+              "domain": {
+                "id": "[REDACTED]",
+                "display_name": "[REDACTED]"
+              }
+            }
+          ],
+          "topic_share": [
+            {
+              "id": "[REDACTED]",
+              "display_name": "[REDACTED]",
+              "value": 0.0009888,
+              "subfield": {
+                "id": "[REDACTED]",
+                "display_name": "[REDACTED]"
+              },
+              "field": {
+                "id": "[REDACTED]",
+                "display_name": "[REDACTED]"
+              },
+              "domain": {
+                "id": "[REDACTED]",
+                "display_name": "[REDACTED]"
+              }
+            },
+            {
+              "id": "[REDACTED]",
+              "display_name": "[REDACTED]",
+              "value": 0.0008988,
+              "subfield": {
+                "id": "[REDACTED]",
+                "display_name": "[REDACTED]"
+              },
+              "field": {
+                "id": "[REDACTED]",
+                "display_name": "[REDACTED]"
+              },
+              "domain": {
+                "id": "[REDACTED]",
+                "display_name": "[REDACTED]"
+              }
+            }
+          ],
+          "x_concepts": [
+            {
+              "id": "[REDACTED]",
+              "wikidata": "[REDACTED]",
+              "display_name": "[REDACTED]",
+              "score": 0
+            },
+            {
+              "id": "[REDACTED]",
+              "wikidata": "[REDACTED]",
+              "display_name": "[REDACTED]",
+              "score": 0
+            }
+          ],
+          "counts_by_year": [
+            {
+              "year": 1986,
+              "works_count": 3,
+              "oa_works_count": 1,
+              "cited_by_count": 0
+            },
+            {
+              "year": 1987,
+              "works_count": 2,
+              "oa_works_count": 1,
+              "cited_by_count": 0
+            }
+          ],
+          "display_name_alternatives": [
+            "[REDACTED]",
+            "[REDACTED]"
+          ],
+          "block_key": "[REDACTED]",
+          "works_api_url": "[REDACTED]",
+          "awards_count": 12,
+          "awards_api_url": "[REDACTED]",
+          "updated_date": "2026-12-05T11:58:10",
+          "created_date": "2016-06-24T00:00:00"
+        }
+      ],
+      "group_by": []
+    }
+  },
+  "shape": {
+    "status": 200,
+    "contentType": "application/json",
+    "body": {
+      "kind": "object",
+      "fields": {
+        "group_by": {
+          "kind": "array",
+          "item": {
+            "kind": "unknown"
+          },
+          "empty": true
+        },
+        "meta": {
+          "kind": "object",
+          "fields": {
+            "cost_usd": {
+              "kind": "number"
+            },
+            "count": {
+              "kind": "number"
+            },
+            "db_response_time_ms": {
+              "kind": "number"
+            },
+            "groups_count": {
+              "kind": "null"
+            },
+            "notice": {
+              "kind": "string"
+            },
+            "page": {
+              "kind": "number"
+            },
+            "per_page": {
+              "kind": "number"
+            },
+            "x_query": {
+              "kind": "object",
+              "fields": {
+                "oql": {
+                  "kind": "string"
+                },
+                "oqo": {
+                  "kind": "object",
+                  "fields": {
+                    "filter_rows": {
+                      "kind": "array",
+                      "item": {
+                        "kind": "object",
+                        "fields": {
+                          "column_id": {
+                            "kind": "string"
+                          },
+                          "operator": {
+                            "kind": "string"
+                          },
+                          "value": {
+                            "kind": "string"
+                          }
+                        }
+                      }
+                    },
+                    "get_rows": {
+                      "kind": "string"
+                    }
+                  }
+                },
+                "order": {
+                  "kind": "string"
+                },
+                "order_default": {
+                  "kind": "boolean"
+                },
+                "url": {
+                  "kind": "string"
+                },
+                "x_new_oql": {
+                  "kind": "string"
+                }
+              }
+            }
+          }
+        },
+        "results": {
+          "kind": "array",
+          "item": {
+            "kind": "object",
+            "fields": {
+              "affiliations": {
+                "kind": "array",
+                "item": {
+                  "kind": "object",
+                  "fields": {
+                    "institution": {
+                      "kind": "object",
+                      "fields": {
+                        "country_code": {
+                          "kind": "string"
+                        },
+                        "display_name": {
+                          "kind": "string"
+                        },
+                        "id": {
+                          "kind": "string"
+                        },
+                        "lineage": {
+                          "kind": "array",
+                          "item": {
+                            "kind": "string"
+                          }
+                        },
+                        "ror": {
+                          "kind": "string"
+                        },
+                        "type": {
+                          "kind": "string"
+                        }
+                      }
+                    },
+                    "years": {
+                      "kind": "array",
+                      "item": {
+                        "kind": "number"
+                      }
+                    }
+                  }
+                }
+              },
+              "awards_api_url": {
+                "kind": "string"
+              },
+              "awards_count": {
+                "kind": "number"
+              },
+              "block_key": {
+                "kind": "string"
+              },
+              "cited_by_count": {
+                "kind": "number"
+              },
+              "counts_by_year": {
+                "kind": "array",
+                "item": {
+                  "kind": "object",
+                  "fields": {
+                    "cited_by_count": {
+                      "kind": "number"
+                    },
+                    "oa_works_count": {
+                      "kind": "number"
+                    },
+                    "works_count": {
+                      "kind": "number"
+                    },
+                    "year": {
+                      "kind": "number"
+                    }
+                  }
+                }
+              },
+              "created_date": {
+                "kind": "string"
+              },
+              "display_name": {
+                "kind": "string"
+              },
+              "display_name_alternatives": {
+                "kind": "array",
+                "item": {
+                  "kind": "string"
+                }
+              },
+              "full_name": {
+                "kind": "string"
+              },
+              "id": {
+                "kind": "string"
+              },
+              "ids": {
+                "kind": "object",
+                "fields": {
+                  "observed_orcids": {
+                    "kind": "array",
+                    "item": {
+                      "kind": "string"
+                    }
+                  },
+                  "openalex": {
+                    "kind": "string"
+                  },
+                  "orcid": {
+                    "kind": "string"
+                  }
+                }
+              },
+              "is_claimed": {
+                "kind": "boolean"
+              },
+              "last_known_institutions": {
+                "kind": "array",
+                "item": {
+                  "kind": "object",
+                  "fields": {
+                    "country_code": {
+                      "kind": "string"
+                    },
+                    "display_name": {
+                      "kind": "string"
+                    },
+                    "id": {
+                      "kind": "string"
+                    },
+                    "lineage": {
+                      "kind": "array",
+                      "item": {
+                        "kind": "string"
+                      }
+                    },
+                    "ror": {
+                      "kind": "string"
+                    },
+                    "type": {
+                      "kind": "string"
+                    }
+                  }
+                }
+              },
+              "observed_orcids": {
+                "kind": "array",
+                "item": {
+                  "kind": "string"
+                }
+              },
+              "orcid": {
+                "kind": "string"
+              },
+              "raw_author_names": {
+                "kind": "array",
+                "item": {
+                  "kind": "string"
+                }
+              },
+              "relevance_score": {
+                "kind": "number"
+              },
+              "summary_stats": {
+                "kind": "object",
+                "fields": {
+                  "2yr_mean_citedness": {
+                    "kind": "number"
+                  },
+                  "h_index": {
+                    "kind": "number"
+                  },
+                  "i10_index": {
+                    "kind": "number"
+                  }
+                }
+              },
+              "topic_share": {
+                "kind": "array",
+                "item": {
+                  "kind": "object",
+                  "fields": {
+                    "display_name": {
+                      "kind": "string"
+                    },
+                    "domain": {
+                      "kind": "object",
+                      "fields": {
+                        "display_name": {
+                          "kind": "string"
+                        },
+                        "id": {
+                          "kind": "string"
+                        }
+                      }
+                    },
+                    "field": {
+                      "kind": "object",
+                      "fields": {
+                        "display_name": {
+                          "kind": "string"
+                        },
+                        "id": {
+                          "kind": "string"
+                        }
+                      }
+                    },
+                    "id": {
+                      "kind": "string"
+                    },
+                    "subfield": {
+                      "kind": "object",
+                      "fields": {
+                        "display_name": {
+                          "kind": "string"
+                        },
+                        "id": {
+                          "kind": "string"
+                        }
+                      }
+                    },
+                    "value": {
+                      "kind": "number"
+                    }
+                  }
+                }
+              },
+              "topics": {
+                "kind": "array",
+                "item": {
+                  "kind": "object",
+                  "fields": {
+                    "count": {
+                      "kind": "number"
+                    },
+                    "display_name": {
+                      "kind": "string"
+                    },
+                    "domain": {
+                      "kind": "object",
+                      "fields": {
+                        "display_name": {
+                          "kind": "string"
+                        },
+                        "id": {
+                          "kind": "string"
+                        }
+                      }
+                    },
+                    "field": {
+                      "kind": "object",
+                      "fields": {
+                        "display_name": {
+                          "kind": "string"
+                        },
+                        "id": {
+                          "kind": "string"
+                        }
+                      }
+                    },
+                    "id": {
+                      "kind": "string"
+                    },
+                    "subfield": {
+                      "kind": "object",
+                      "fields": {
+                        "display_name": {
+                          "kind": "string"
+                        },
+                        "id": {
+                          "kind": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "type": {
+                "kind": "null"
+              },
+              "updated_date": {
+                "kind": "string"
+              },
+              "works_api_url": {
+                "kind": "string"
+              },
+              "works_count": {
+                "kind": "number"
+              },
+              "x_concepts": {
+                "kind": "array",
+                "item": {
+                  "kind": "object",
+                  "fields": {
+                    "display_name": {
+                      "kind": "string"
+                    },
+                    "id": {
+                      "kind": "string"
+                    },
+                    "score": {
+                      "kind": "number"
+                    },
+                    "wikidata": {
+                      "kind": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
