@@ -84,7 +84,7 @@ export function createLabPages<T extends Entry>({
     const scopes = phase === "consent" ? `<p class="scopes">${glyph("eye", "Read records")}${glyph("compose", "Update records")}</p>` : "";
     return documentPage(title, `<section class="lab narrow sheet access" data-phase="${phase}">
       <h1>${icon(mark)}${title}</h1><p class="site">${html(site.label)}</p>${scopes}${refused ? `<p role="alert">${icon("alert")}Access denied or expired</p>` : ""}
-      <div class="row">${phase === "out" ? proceed + `<a class="pill" href="/">${lead("All sites")}</a>` : form(site, "access/deny", "Deny", "verify") + proceed}</div></section>`);
+      <div class="row">${phase === "out" ? proceed + link("/", "All sites", "search") : form(site, "access/deny", "Deny", "verify") + proceed}</div></section>`);
   }
 
   function workspacePage(site: Site, entries: T[], content: string) {

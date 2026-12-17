@@ -952,6 +952,8 @@ function labPages() {
   assert.match(rendered[1], /role="alert">.*Access denied or expired<\/p>/);
   assert.match(rendered[1], /Deny<\/button><\/form><form [^>]+><button type="submit" data-story="[^"]+Enter a simulation[^"]+" data-quint="verify">/);
   assert.match(rendered[0], /data-quint="signIn">.*Use fixture account<\/button>/);
+  assert.match(rendered[0], /<a class="pill" href="\/" data-story="spec\/index\.md, &quot;Story: Find and select&quot;" data-quint="search">.*All sites<\/a>/);
+  for (const pending of rendered.slice(1, 3)) assert.doesNotMatch(pending, /All sites/);
   assert.match(rendered[5], /action="\/email\/cancel">.*data-quint="search">.*action="\/email\/commit">.*data-quint="checkout">/s);
   assert.match(rendered[5], /class="stat warn" title="Test balance">.*\$3\.00/);
   assert.match(rendered[6], /class="state confirmed"><span class="glyph" role="img" aria-label="Confirmed" title="Confirmed"><svg [^>]+><path [^>]+\/><\/svg><\/span>Accepted<\/p>/);

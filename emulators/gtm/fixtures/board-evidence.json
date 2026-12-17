@@ -2,10 +2,9 @@
   "scope": "Three anonymous GET response structures on public recruitment boards. The fixtures use invented roles. Job content, posting IDs, applicant data and response headers are excluded from the stored captures.",
   "captureBase": "Paths are relative to this file. Explicit new recordings are staged under .cache/gtm/captures/ in the consuming workspace.",
   "commands": {
-    "offline": "node emulators/board-parity.mjs",
-    "verifyRegistry": "node emulators/verify-boards.mjs",
-    "refreshAll": "node emulators/board-parity.mjs --capture-public",
-    "refreshOne": "node emulators/board-parity.mjs --capture-public lever",
+    "offline": "node --import vibelang/register qa/board-parity.mjs",
+    "refreshAll": "node --import vibelang/register qa/board-parity.mjs --capture-public",
+    "refreshOne": "node --import vibelang/register qa/board-parity.mjs --capture-public lever",
     "refreshOptions": ["greenhouse", "lever", "ashbyhq"]
   },
   "evidence": {
@@ -15,7 +14,7 @@
     "credentialed": "No credentialed operation is exercised. Authentication, applications, emails, publication, spend, permissions and successful outcomes require separate evidence."
   },
   "interpretation": "Vibestack compares status, media type and JSON types with no allowance for extra keys. The runner rejects an empty jobs feed and reports empty nested arrays without certifying their item types. The normalized list records differences such as UUID classifications versus deterministic synthetic string IDs. Values, counts, identifiers and business semantics are outside the comparison.",
-  "registry": "The offline and capture runners leave the manifest untouched. The verification command checks all three response contracts on loopback before invoking Vibestack emulate verify for each individual capture and the exact local path below. A provider stamp covers that read alone. The aggregate boards service and other channels receive no evidence from this exercise.",
+  "registry": "The offline and capture runners leave the manifest untouched. A consumer may verify its own registry after all three checks pass. Run Vibestack emulate verify separately for each capture and exact local path below. A provider stamp covers that read alone. The aggregate boards service and other channels receive no evidence from this exercise.",
   "routes": [
     {
       "service": "greenhouse",
