@@ -1,7 +1,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { ApiError, decode, fingerprint, sha256 } from "./shared.vibe";
 import { Schema as S } from "effect";
-import { decodeBase64, digest as hashed, httpServer, jsonText, randomText, repeatText, unsafeSync } from "./shared.host.ts";
+import { callSync, decodeBase64, digest as hashed, httpServer, jsonText, randomText, repeatText } from "./shared.host.ts";
 import { listen, sha256Stream, shut } from "./social-emulator.host.ts";
 import { concat, latin1 } from "./social-bytes.vibe";
 import { socialExamples } from "./social-fixtures.vibe";
@@ -719,9 +719,9 @@ effect function putVideo(state: State, url: URL, bytes: Uint8Array, req: Incomin
 function xHooks(state: State): XHooks {
   return {
     account: () => state.xVideos.account().data,
-    mint: () => unsafeSync(() => runSync(nextSocialId(state))),
+    mint: () => callSync(runSync, nextSocialId(state)),
     posted: id => state.posts.set(id, "x"),
-    video: (id, body) => unsafeSync(() => runSync(state.xVideos.create(id, body))),
+    video: (id, body) => callSync(runSync, state.xVideos.create(id, body)),
     media: id => state.xVideos.history().some(job => job.id === id && job.assetHash),
   };
 }

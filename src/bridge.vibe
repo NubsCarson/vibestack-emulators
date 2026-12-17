@@ -3,7 +3,7 @@ import { city } from "./classifieds.vibe"
 import { conferenceData } from "./meetings.vibe"
 import type { Session } from "../gen/index.ts"
 import { authorHandle, balance, dnsRecords, marked, pick, refuse, tiers, latest, mailAddress as address, mailFilter, mailLabels, records, results, signedInName, type Fields, type Refusal, type Workspaces } from "./workspace.vibe"
-import { base64url as encode, encodeUrl, fixed2, fromBase64url, repoText, unsafeSync, uuid } from "./platform.host.ts"
+import { base64url as encode, callSync, encodeUrl, fixed2, fromBase64url, repoText, uuid } from "./platform.host.ts"
 import { raise } from "./workspace.host.ts"
 
 type Route = { id:string, base:string, methods:string[], example:string, scope:string, source:string }
@@ -119,7 +119,7 @@ function event(s: Session, row: Item) {
 // spec/index.md, "Story: Find and select"
 // spec/index.md, "Story: Exchange messages"
 // spec/index.md, "Story: Participate on a site"
-export const providerRoute = (url: URL, method: string, run: string, work: Workspaces, body: Body): Reply => unsafeSync(() => runSync(providerReply(url, method, run, work, body)))
+export const providerRoute = (url: URL, method: string, run: string, work: Workspaces, body: Body): Reply => callSync(runSync, providerReply(url, method, run, work, body))
 export effect function providerReply(url: URL, method: string, run: string, work: Workspaces, body: Body): Reply!Refusal {
   const route = apiRoutes.find(r => url.pathname === r.base || url.pathname.startsWith(r.base + "/"))
   const site = sites.find(item => item.id === route?.id)

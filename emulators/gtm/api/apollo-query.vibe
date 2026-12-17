@@ -1,6 +1,6 @@
 import { Schema as S } from "effect";
 import { domainSchema, personIdSchema } from "./apollo-identity.vibe";
-import { unsafeSync } from "./shared.host.ts";
+import { callSync } from "./shared.host.ts";
 
 export { domainSchema, personIdSchema };
 
@@ -60,7 +60,7 @@ export effect function readFilters(query: unknown) {
 }
 
 export function apolloFilters(query: unknown) {
-  return unsafeSync(() => runSync(readFilters(query)));
+  return callSync(runSync, readFilters(query));
 }
 
 const flag = S.Union([S.Boolean, S.Literals(["true", "false"])]);
@@ -91,7 +91,7 @@ export effect function readDetail(input: unknown) {
 }
 
 export function apolloDetail(input: unknown): MatchDetail {
-  return unsafeSync(() => runSync(readDetail(input)));
+  return callSync(runSync, readDetail(input));
 }
 
 export function searchQuery(input: ReturnType<typeof apolloFilters>) {

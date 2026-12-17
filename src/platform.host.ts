@@ -15,4 +15,4 @@ export const repeatText = (value: string, count: number): string => value.repeat
 /** @throws {never} */
 export const fixed2 = (value: number): string => value.toFixed(2)
 /** @throws {never} */
-export const unsafeSync = <T>(fn: () => T): T => fn()
+export const callSync = <A, B>(fn: (arg: A) => B, arg: A): B => fn(arg)

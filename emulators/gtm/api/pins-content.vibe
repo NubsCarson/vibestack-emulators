@@ -1,6 +1,6 @@
 import { Schema as S } from "effect";
 import { numberId } from "./social-ids.vibe";
-import { decodeBase64, encodeBase64, jsonText, sha256 as sha, unsafeSync } from "./shared.host.ts";
+import { callSync, decodeBase64, encodeBase64, jsonText, sha256 as sha } from "./shared.host.ts";
 import { PinContentError } from "./pins-content.host.ts";
 
 export { PinContentError };
@@ -37,7 +37,7 @@ export effect function reviewLink(link: string) {
 }
 
 export function publicLink(link: string) {
-  return unsafeSync(() => runSync(reviewLink(link)));
+  return callSync(runSync, reviewLink(link));
 }
 
 const word = (bytes: Uint8Array, at: number) => bytes[at] * 0x100 + bytes[at + 1];
@@ -79,5 +79,5 @@ export effect function reviewImage(data:typeof packet.Type) {
 }
 
 export function image(data:typeof packet.Type) {
-  return unsafeSync(() => runSync(reviewImage(data)));
+  return callSync(runSync, reviewImage(data));
 }

@@ -1,10 +1,10 @@
 import { Schema as S } from "effect";
-import { jsonText, sha256, unsafeSync } from "./shared.host.ts";
+import { callSync, failError, jsonText, sha256 } from "./shared.host.ts";
 
 export { ApiError, sha256 } from "./shared.host.ts";
 
 export function requireThat(value: unknown, why: string): asserts value {
-  if (!value) unsafeSync(() => runSync(fail(new Error(why))));
+  if (!value) failError(why);
 }
 
 export function fingerprint(value: unknown): string {
@@ -16,7 +16,7 @@ export function fingerprint(value: unknown): string {
 }
 
 export function parse<T>(schema: S.Decoder<T>, input: unknown): T {
-  return unsafeSync(() => S.decodeUnknownSync(schema, { onExcessProperty: "error" })(input));
+  return callSync(S.decodeUnknownSync(schema, { onExcessProperty: "error" }), input);
 }
 
 export effect function decode<T>(schema: S.Decoder<T>, input: unknown) {

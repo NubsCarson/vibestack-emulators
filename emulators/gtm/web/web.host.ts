@@ -15,5 +15,5 @@ export const encodeUrl = (value: string): string => encodeURIComponent(value);
 /** @throws {never} */
 export const fixed2 = (value: number): string => value.toFixed(2);
 /** @throws {never} */
-export const unsafeSync = <T>(fn: () => T): T => fn();
+export const callSync = <A, B>(fn: (arg: A) => B, arg: A): B => fn(arg);
 export function refuse(error: unknown): never { throw error }

@@ -36,6 +36,10 @@ export const encodeUrl = (value: string): string => encodeURIComponent(value);
 /** @throws {never} */
 export const repeatText = (value: string, count: number): string => value.repeat(count);
 /** @throws {never} */
-export const unsafeSync = <T>(fn: () => T): T => fn();
+export const callSync = <A, B>(fn: (arg: A) => B, arg: A): B => fn(arg);
+/** @throws {never} */
+export function failError(why: string): never {
+  throw new Error(why);
+}
 
 export { ApiError } from "./api-error.host.ts";

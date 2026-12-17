@@ -1,7 +1,7 @@
 import { Schema as S } from "effect";
 import { createFixtureServer } from "../../data/fixture-server.vibe";
 import { sendJson } from "vibestack/emulate";
-import { unsafeSync } from "./shared.host.ts";
+import { callSync } from "./shared.host.ts";
 import {
   apolloApiKey, bulkMatchPath, domainSchema, enrichPath, invalid, legacySearchPath, matchOptions, matchPath, maxQueryBytes, readDetail,
   readFilters, searchPath, type MatchDetail,
@@ -293,7 +293,7 @@ export async function startApolloEmulator(port = 0): Promise<{ origin: string; c
     },
     onRequest(req, res, ctx) {
       ctx.requests.clear();
-      const answer = unsafeSync(() => runSync(route(req, res.socket?.localPort, ctx)));
+      const answer = callSync(runSync, route(req, res.socket?.localPort, ctx));
       if (answer) sendJson(res, answer.status, answer.body);
     },
   });
