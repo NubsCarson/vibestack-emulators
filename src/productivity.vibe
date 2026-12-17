@@ -2,6 +2,7 @@ import type { Item, Paths, Site } from "./catalog.vibe"
 import { workspaceMark } from "./marks.vibe"
 import { mailAddress, mailLabels, signedInName, type Workspace } from "./workspace.vibe"
 import { esc, glyph, icon, iconize, tip, type IconName } from "./ui.vibe"
+import { repeatText } from "./platform.host.ts"
 
 const iconOnly = (control: string, label: string, name: IconName, attrs: string) =>
   control.replace("<button ",() => `<button ${attrs}${tip(label)} `).replace(">" + label + "</button>",() => ">" + icon(name) + "</button>")
@@ -277,7 +278,7 @@ function monthPreview(rows: Item[], filter: (query: string, label: string) => st
   })
   return `<section class="month-preview" aria-label="Dates with events"><h3>${label}</h3>
     <div>${["S","M","T","W","T","F","S"].map(day => `<b>${day}</b>`).join("")}
-      ${"<span></span>".repeat(first.getUTCDay())}${days.join("")}</div></section>`
+      ${repeatText("<span></span>",first.getUTCDay())}${days.join("")}</div></section>`
 }
 
 // spec/index.md, "Story: Exchange messages"

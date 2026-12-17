@@ -1,7 +1,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { ApiError, decode, fingerprint, sha256 } from "./shared.vibe";
 import { Schema as S } from "effect";
-import { decodeBase64, digest as hashed, httpServer, randomText } from "./shared.host.ts";
+import { decodeBase64, digest as hashed, httpServer, jsonText, randomText, repeatText, unsafeSync } from "./shared.host.ts";
 import { listen, sha256Stream, shut } from "./social-emulator.host.ts";
 import { concat, latin1 } from "./social-bytes.vibe";
 import { socialExamples } from "./social-fixtures.vibe";
@@ -71,7 +71,7 @@ effect function publishUpload(state:State, id:string, channel:SocialChannel) {
 
 function json(res: ServerResponse, data: object, code = 200, headers: Record<string,string> = {}) {
   res.writeHead(code, { "content-type": "application/json", "cache-control": "no-store", ...headers });
-  res.end(JSON.stringify(data));
+  res.end(jsonText(data));
 }
 
 function unauthorized(res: ServerResponse, path: string) {
@@ -294,7 +294,7 @@ effect function createPost(state: State, channel: SocialChannel, path: string, i
     const key = Array.from(id, ch => "abcdefghij"[Number(ch)]).join("").padStart(13, "3");
     const uri = "at://" + owner + "/app.bsky.feed.post/" + key;
     state.posts.set(uri, channel);
-    return json(res, { uri, cid: "bafy" + key.repeat(4) });
+    return json(res, { uri, cid: "bafy" + repeatText(key, 4) });
   }
   json(res, {}, 404);
 }
@@ -386,7 +386,7 @@ effect function tiktok(state: State, url: URL, input: unknown, res: ServerRespon
     return json(res, { data: { videos: [{ id, view_count: views, like_count: likes, comment_count: comments, share_count: shares,
       ...(withTime && state.scenario !== "missing-time" ? { create_time: Math.max(1, Math.floor(timestamp / 1000)) } : {}),
       rehearsal_publish_id:state.scenario === "wrong-request" ? "v_inbox_file~other" : upload.receipt.replace(/^\w+:/, ""),
-      rehearsal_video_sha256:state.scenario === "wrong-bytes" ? "0".repeat(64) : proof.assetHash,
+      rehearsal_video_sha256:state.scenario === "wrong-bytes" ? repeatText("0", 64) : proof.assetHash,
     }] }, error });
   }
   if (url.pathname === "/v2/post/publish/inbox/video/init/") return try tiktokInit(state, url, input, false, res);
@@ -637,7 +637,7 @@ effect function youtubeList(state: State, url: URL, res: ServerResponse) {
     const resource = {
       kind: video.kind, etag: video.etag, id: scenario === "wrong-video" ? "wrong_00001" : upload.id, ...rehearsalHashes(state, entry),
       snippet: { ...video.snippet, publishedAt: at ? new Date(at).toISOString() : undefined,
-        channelId: scenario === "wrong-owner" ? "UC" + "x".repeat(22) : video.snippet.channelId,
+        channelId: scenario === "wrong-owner" ? "UC" + repeatText("x", 22) : video.snippet.channelId,
         ...(upload.title === undefined ? {} : {
           ...(scenario === "missing-title" ? { title: undefined } : scenario === "wrong-title" ? { title: upload.title + "!" } : {}),
           ...(scenario === "missing-description" ? { description: undefined } :
@@ -648,7 +648,7 @@ effect function youtubeList(state: State, url: URL, res: ServerResponse) {
     };
     return Object.fromEntries(Object.entries(resource).filter(([key]) => !listedParts.has(key) || parts.has(key)));
   });
-  const body = { kind: "youtube#videoListResponse", etag: hashed("sha256", JSON.stringify(items), "base64url").slice(0, 27),
+  const body = { kind: "youtube#videoListResponse", etag: hashed("sha256", jsonText(items), "base64url").slice(0, 27),
     items, pageInfo: { totalResults: items.length, resultsPerPage: items.length } };
   const shown = pick(body, mask);
   json(res, typeof shown === "object" && shown ? shown : {});
@@ -656,8 +656,8 @@ effect function youtubeList(state: State, url: URL, res: ServerResponse) {
 
 const rehearsalHashes = (state: State, { upload, proof }: NonNullable<ReturnType<typeof listed>>) => ({
   ...(upload.title === undefined && upload.description === undefined ? { rehearsal_redacted_snippet_sha256: proof.snippetHash } : {}),
-  rehearsal_request_sha256: state.scenario === "wrong-request" ? "0".repeat(64) : proof.requestHash,
-  rehearsal_video_sha256: state.scenario === "wrong-bytes" ? "0".repeat(64) : proof.assetHash });
+  rehearsal_request_sha256: state.scenario === "wrong-request" ? repeatText("0", 64) : proof.requestHash,
+  rehearsal_video_sha256: state.scenario === "wrong-bytes" ? repeatText("0", 64) : proof.assetHash });
 
 function youtubeProof(state: State, url: URL, res: ServerResponse) {
   const id = url.searchParams.get("id") ?? "";
@@ -719,9 +719,9 @@ effect function putVideo(state: State, url: URL, bytes: Uint8Array, req: Incomin
 function xHooks(state: State): XHooks {
   return {
     account: () => state.xVideos.account().data,
-    mint: () => runSync(nextSocialId(state)),
+    mint: () => unsafeSync(() => runSync(nextSocialId(state))),
     posted: id => state.posts.set(id, "x"),
-    video: (id, body) => runSync(state.xVideos.create(id, body)),
+    video: (id, body) => unsafeSync(() => runSync(state.xVideos.create(id, body))),
     media: id => state.xVideos.history().some(job => job.id === id && job.assetHash),
   };
 }

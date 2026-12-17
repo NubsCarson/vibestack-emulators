@@ -1,7 +1,7 @@
 import { escapeHtml as html } from "vibestack/emulate";
 import { labStory, Refusal } from "./lab-catalog.vibe";
 import { icon, tip } from "./lab-icons.vibe";
-import { base64, readBytes, runOrThrow, sha256 as hash } from "./web.host.ts";
+import { base64, readBytes, runOrThrow, sha256 as hash, unsafeSync } from "./web.host.ts";
 
 const text = Schema.NonEmptyString;
 const key = Schema.String.check(Schema.isPattern(/^[a-z0-9-]+$/));
@@ -22,7 +22,7 @@ const intact = (row: Page) => hash(row.html) === row.hash;
 const portrait = "(max-width:700px) and (orientation:portrait),(max-aspect-ratio:4/5)";
 
 export function referenceCapture(data: unknown, scenes: URL) {
-  const capture = decode(data);
+  const capture = unsafeSync(() => decode(data));
   const find = (id: string) => Object.hasOwn(capture.products, id) ? capture.products[id] : undefined;
 
   function sourceDetails(id: string) {

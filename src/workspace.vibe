@@ -3,7 +3,7 @@ import { accounts, assemblyTasks, fnv, geoAreas, headlines, type Item, type Site
 import { stockLabels } from "./stores.vibe"
 import { city, listing, listingEntry } from "./classifieds.vibe"
 import { devices, meeting, passcode } from "./meetings.vibe"
-import { uuid } from "./platform.host.ts"
+import { fixed2, jsonText, unsafeSync, uuid } from "./platform.host.ts"
 import { raise, Refusal } from "./workspace.host.ts"
 
 export { Refusal }
@@ -12,7 +12,7 @@ export type Fields = Record<string, string>
 export type Workspace = { state: Session, version: string }
 
 export const fresh = (): Workspace => ({ state: initial, version: "0" })
-export const money = (cents: number) => "$" + (cents / 100).toFixed(2)
+export const money = (cents: number) => "$" + fixed2(cents / 100)
 export const latest = (s: Session, target: string, ...kinds: string[]) =>
   s.history.findLast(e => e.target === target && kinds.includes(e.kind))
 export const marked = (s: Session, target: string, kind: string) =>
@@ -127,8 +127,8 @@ effect function known(author: string) {
   if (!entry) throw refuse("No account for " + author + ".", 404)
   return entry
 }
-export const bioOf = (author: string) => runSync(known(author)).bio
-export const userId = (author: string) => runSync(known(author)).id
+export const bioOf = (author: string) => unsafeSync(() => runSync(known(author))).bio
+export const userId = (author: string) => unsafeSync(() => runSync(known(author))).id
 export const conversationId = (author: string) =>
   [userId("You"),userId(author)].sort((a,b) => a.length - b.length || a.localeCompare(b)).join("-")
 export function correspondent(site: Site, s: Session) {
@@ -173,7 +173,7 @@ function linkedResult(site: Site, row: Item, run: string) {
   return item ? {...row,links:{item:url(item),...(profile ? {profile:url(profile)} : {})}} : row
 }
 
-export const address = (site: Site, s: Session, sub: string, query = "") => runSync(locate(site, s, sub, query))
+export const address = (site: Site, s: Session, sub: string, query = "") => unsafeSync(() => runSync(locate(site, s, sub, query)))
 export effect function locate(site: Site, s: Session, sub: string, query = ""): { sub: string, events?: Event[] }!Refusal {
   const parts = sub.split("/").filter(Boolean)
   if (!parts.length) return { sub: "" }
@@ -341,7 +341,7 @@ export effect function pick(items: Item[], id: string) {
   if (!row) throw refuse("Choose an available result.", 404)
   return row
 }
-export const byId = (items: Item[], id: string) => runSync(pick(items, id))
+export const byId = (items: Item[], id: string) => unsafeSync(() => runSync(pick(items, id)))
 export const recipients = (site: Site) => [...new Set([...site.messages, ...site.items, ...network(site)]
   .filter(r => site.messages.includes(r) || site.actions.includes("profile") || site.id === "craigslist")
   .map(r => r.author))]
@@ -498,7 +498,7 @@ effect function decode(site: Site, s: Session, f: Fields): Event!Refusal {
     case "readMessage": return { type, refId: (try pick(site.messages, f.item)).id }
     case "reply": return { type, text: try need(f.text, "a reply") }
     case "writeMessage": return { type, refId: try recipient(site,f.item), text: try need(f.text, "a message"), detail: f.detail?.trim() ?? "" }
-    case "review": return { type, text: JSON.stringify(try prepare(site, s, f)), grocery: site.id === "instacart" }
+    case "review": return { type, text: jsonText(try prepare(site, s, f)), grocery: site.id === "instacart" }
     default: return try interaction(site, s, f)
   }
 }
@@ -521,7 +521,7 @@ export class Workspaces {
     return "accepted"
   }
 
-  submit(key: string, site: Site, fields: Fields) { runSync(this.attempt(key, site, fields)) }
+  submit(key: string, site: Site, fields: Fields) { unsafeSync(() => runSync(this.attempt(key, site, fields))) }
 
   effect attempt(key: string, site: Site, fields: Fields) {
     const workspace = this.read(key)

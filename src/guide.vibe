@@ -1,4 +1,4 @@
-import { repoText } from "./platform.host.ts"
+import { encodeUrl, jsonText, repoText } from "./platform.host.ts"
 import { raise } from "./workspace.host.ts"
 import type { Site } from "./catalog.vibe"
 import { directoryMark } from "./marks.vibe"
@@ -88,7 +88,7 @@ function showControl(control: PublicControl, captures: ReturnType<typeof publicD
   const target = capture?.records.find(s => s.node === control.node)
   const observed = target && capture ? `<p class="meta">${figure("image","Capture",capture.key)}${figure("list","Node",target.node)}${figure("grid","Size in px",target.size?.map(n => Math.round(n * 100) / 100).join(" × ") ?? "")}</p>
     <p class="dom-path">${chain(capture.records,target.node)}</p>
-    ${code(JSON.stringify({tag:target.tag,...target.attributes},null,2))}
+    ${code(jsonText({tag:target.tag,...target.attributes},undefined,2))}
     <p class="meta">${figure("globe","Source",capture.url)}${figure("clock","Captured",capture.at.slice(0,10))}${figure("eye","Browser",capture.browser)}</p>`
     : `<p class="meta">${glyph("alert","Archived path unavailable")}${esc(control.source ?? "Public observation")}</p>`
   return `<details class="selector"><summary>${esc(control.slot)}${control.adapter ? glyph("alert","Adapted selector") : ""}</summary>
@@ -104,7 +104,7 @@ function phoneSamples(sample: TouchSample) {
     const local = localTag || localName !== undefined ? `<p class="meta adapted">${glyph("alert","Local tag or name differs")}<code>${esc(localTag ?? observed.tag)} ${esc(localName ?? observed.name)}</code></p>` : ""
     return `<details class="selector"><summary>${esc(label)}</summary>
       <p class="meta">${figure("list","Node",node)}${figure("grid","Size in px",w+" × "+h)}${figure("target","Left and top in px",x+", "+y)}</p>
-      <p class="dom-path">${esc(path)}</p>${code(JSON.stringify(observed.attrs,null,2))}
+      <p class="dom-path">${esc(path)}</p>${code(jsonText(observed.attrs,undefined,2))}
       <p class="meta">${glyph("code","Local selector")}<code>${esc(selector)}</code></p>${local}</details>`
   })
   return `<details class="selector touch-sample" id="touch-${esc(key)}">
@@ -118,7 +118,7 @@ const stageIcons: Record<string,IconName> = { home:"home", search:"search", resu
 // spec/index.md, "Story: Find and select"
 export function referencePage(run: string, sites: Site[], filter: string | null) {
   const data = references(sites,filter)
-  const filterParam = filter ? "?site=" + encodeURIComponent(filter) : ""
+  const filterParam = filter ? "?site=" + encodeUrl(filter) : ""
   const records = data.sites.flatMap(site => site.controls)
   const samples = data.sites.flatMap(site => site.captures)
   const phones = data.sites.flatMap(site => site.touch.flatMap(sample => sample.controls))
@@ -127,7 +127,7 @@ export function referencePage(run: string, sites: Site[], filter: string | null)
   const list = data.sites.map(page => {
     const {id,visit,controls,captures,fieldOverride} = page
     const field = visit.field || fieldOverride ? `<details class="selector"><summary>Search field</summary>
-        ${code(JSON.stringify({anonymous:visit.field,profile:fieldOverride},null,2))}</details>` : ""
+        ${code(jsonText({anonymous:visit.field,profile:fieldOverride},undefined,2))}</details>` : ""
     const notes = [
       page.id === "gmail" || page.id === "chase" ? glyph("lock","Signed-in screens use local fixtures · Private account screens were not captured") : "",
       captures.some(c => c.records.some(r => r.tag === "#open-shadow-root")) ? glyph("info","Enter each open shadow root before the selector · Local mail keeps these controls in the main document") : ""

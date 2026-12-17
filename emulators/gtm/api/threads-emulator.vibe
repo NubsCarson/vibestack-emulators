@@ -1,7 +1,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { Schema as S } from "effect";
 import { sha256 } from "./shared.vibe";
-import { httpServer, randomText } from "./shared.host.ts";
+import { httpServer, jsonText, randomText } from "./shared.host.ts";
 import { listen, shut } from "./social-emulator.host.ts";
 import { concat } from "./social-bytes.vibe";
 import { numberId } from "./social-ids.vibe";
@@ -86,7 +86,7 @@ effect function next(state: State) {
 
 function json(res: ServerResponse, data: object, status = 200) {
   res.writeHead(status, { "content-type": "application/json", "cache-control": "no-store" });
-  res.end(JSON.stringify(data));
+  res.end(jsonText(data));
 }
 
 async function readForm(req: IncomingMessage) {

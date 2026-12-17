@@ -2,7 +2,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Duplex } from "node:stream";
 import { Schema as S } from "effect";
 import { decode, fingerprint, parseJson, readBody } from "./shared.vibe";
-import { closeServer, decodeBase64, encodeBase64, httpServer } from "./shared.host.ts";
+import { closeServer, decodeBase64, encodeBase64, httpServer, jsonText } from "./shared.host.ts";
 import { connection, listening, pairConnections } from "./mail-emulator.host.ts";
 import { mailbox, messageId } from "./mail-address.vibe";
 
@@ -44,7 +44,7 @@ error InvalidMail
 
 function json(res: ServerResponse, data: object, code = 200) {
   res.writeHead(code, { "content-type": "application/json", "cache-control": "no-store" });
-  res.end(JSON.stringify(data));
+  res.end(jsonText(data));
 }
 
 function respond(res: ServerResponse, answer: Reply) {

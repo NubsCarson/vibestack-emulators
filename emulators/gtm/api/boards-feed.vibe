@@ -1,5 +1,5 @@
 import { Schema as S } from "effect";
-import { fixtureText } from "./shared.host.ts";
+import { fixtureText, unsafeSync } from "./shared.host.ts";
 
 const opt = S.optionalKey;
 const line = S.String.check(S.isMaxLength(2048));
@@ -29,7 +29,7 @@ const boardFeed = S.Struct({ jobs: postings, meta: opt(S.JsonObject) });
 export const decodeFeed = S.decodeUnknownOption(S.Union([postings, boardFeed]));
 
 function example<T>(name: string, schema: S.Decoder<T>): T {
-  return S.decodeUnknownSync(S.fromJsonString(schema), { onExcessProperty: "error" })(fixtureText(name));
+  return unsafeSync(() => S.decodeUnknownSync(S.fromJsonString(schema), { onExcessProperty: "error" })(fixtureText(name)));
 }
 
 export const jobFeedExamples = {

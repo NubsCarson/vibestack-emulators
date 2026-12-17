@@ -1,7 +1,7 @@
 import { escapeHtml as html } from "vibestack/emulate";
 import { labStory, Refusal, type Article, type Entry, type Site } from "./lab-catalog.vibe";
 import { icon } from "./lab-icons.vibe";
-import { runOrThrow } from "./web.host.ts";
+import { jsonText, runOrThrow } from "./web.host.ts";
 
 const examples = new Map<string, [string, string, string]>([
   ["email", ["Mira Demo", "Saturday market pilot", "Can you share a walk sample and confirm the workshop time? Please reply to this thread."]],
@@ -109,7 +109,7 @@ export function eventCard(site: Site, item: Article, entries: Entry[], detail: b
   const day = saturday ? "2027-01-16" : "2027-01-17";
   const action = booking(entries, item.id);
   const registered = action === "Cancel my place";
-  const schema = JSON.stringify({
+  const schema = jsonText({
     "@context": "https://schema.org", "@type": "Event", identifier: item.id, name: item.title, description: item.body,
     startDate: day + "T15:00:00.000Z", endDate: day + "T16:00:00.000Z",
     url: "https://events.example/" + site.id + "/" + item.slug, isAccessibleForFree: true,

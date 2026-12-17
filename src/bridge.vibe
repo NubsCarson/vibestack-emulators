@@ -3,7 +3,7 @@ import { city } from "./classifieds.vibe"
 import { conferenceData } from "./meetings.vibe"
 import type { Session } from "../gen/index.ts"
 import { authorHandle, balance, dnsRecords, marked, pick, refuse, tiers, latest, mailAddress as address, mailFilter, mailLabels, records, results, signedInName, type Fields, type Refusal, type Workspaces } from "./workspace.vibe"
-import { base64url as encode, fromBase64url, repoText, uuid } from "./platform.host.ts"
+import { base64url as encode, encodeUrl, fixed2, fromBase64url, repoText, unsafeSync, uuid } from "./platform.host.ts"
 import { raise } from "./workspace.host.ts"
 
 type Route = { id:string, base:string, methods:string[], example:string, scope:string, source:string }
@@ -119,7 +119,7 @@ function event(s: Session, row: Item) {
 // spec/index.md, "Story: Find and select"
 // spec/index.md, "Story: Exchange messages"
 // spec/index.md, "Story: Participate on a site"
-export const providerRoute = (url: URL, method: string, run: string, work: Workspaces, body: Body): Reply => runSync(providerReply(url, method, run, work, body))
+export const providerRoute = (url: URL, method: string, run: string, work: Workspaces, body: Body): Reply => unsafeSync(() => runSync(providerReply(url, method, run, work, body)))
 export effect function providerReply(url: URL, method: string, run: string, work: Workspaces, body: Body): Reply!Refusal {
   const route = apiRoutes.find(r => url.pathname === r.base || url.pathname.startsWith(r.base + "/"))
   const site = sites.find(item => item.id === route?.id)
@@ -242,7 +242,7 @@ export effect function providerReply(url: URL, method: string, run: string, work
         id:shareId(i),author:member,commentary:entry.text,visibility:"PUBLIC",lifecycleState:"PUBLISHED"
       }] : []).reverse()
       if (tail) {
-        const post = posts.find(p => tail === "/" + encodeURIComponent(p.id) || tail === "/" + p.id)
+        const post = posts.find(p => tail === "/" + encodeUrl(p.id) || tail === "/" + p.id)
         if (!post) throw refuse("Unknown member post.",404)
         return ok(post)
       }
@@ -269,7 +269,7 @@ export effect function providerReply(url: URL, method: string, run: string, work
   if (method === "GET" && site.id === "chase") {
     if (tail !== "/demo-checking/balances") throw refuse("Unknown demo account.",404)
     return ok({id:"demo-checking",items:[{effectiveDate:"2026-12-14",currency:"USD",
-      balances:[{type:"INTERIM_AVAILABLE",amount:(balance(s)/100).toFixed(2)}]}]})
+      balances:[{type:"INTERIM_AVAILABLE",amount:fixed2(balance(s)/100)}]}]})
   }
   if (method === "GET" && site.id === "taskrabbit") {
     if (tail !== "/" + brand + "/services") throw refuse("Unknown demo brand.",404)

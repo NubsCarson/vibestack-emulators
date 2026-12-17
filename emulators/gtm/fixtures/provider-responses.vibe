@@ -1,3 +1,4 @@
+import { repeatText } from "../api/shared.host.ts";
 import { socialExamples } from "../api/social-fixtures.vibe";
 
 export const apolloPerson = {
@@ -28,7 +29,7 @@ export function instagramComments(receipt: string) {
 }
 
 export function youtubeComments(receipt: string) {
-  const author = "UC" + "b".repeat(22);
+  const author = "UC" + repeatText("b", 22);
   const channelId = socialExamples.youtube.accountId;
   const video = {
     id: receipt, snippet: { channelId }, status: { privacyStatus: "public", uploadStatus: "processed" },
@@ -60,7 +61,7 @@ export const greenhouseRevisions = {
   contracts: [
     { ...listing, content: "Contract only. Contact jobs@example.test." },
     { ...listing, id: 302, absolute_url: "https://careers.example/jobs/302",
-      content: "Private excerpt. ".repeat(43) + "Contract only. Call 6123 4567." },
+      content: repeatText("Private excerpt. ", 43) + "Contract only. Call 6123 4567." },
     { ...listing, id: 303, absolute_url: "https://careers.example/jobs/303",
       descriptionPlain: "Other wording.", descriptionHtml: "<p>Contract only.</p>" },
   ],

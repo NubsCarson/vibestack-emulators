@@ -1,4 +1,5 @@
 import { buttonsText, parseJson } from "./page.host.ts"
+import { encodeUrl, jsonText } from "./platform.host.ts"
 import { renderPortal } from "../emulators/wikipedia/portal.mjs"
 import { music } from "./music.vibe"
 import { directoryMark } from "./marks.vibe"
@@ -76,7 +77,7 @@ export function directory(run: string, origin: string, available: Site[], curren
         <p class="brief-note">Links work on this machine while the simulator runs. The task file includes the prompt and local links. Run activity stays here.</p>
         <div class="brief-tools">
           <button type="button" data-copy-prompt>${icon("link")}Copy prompt</button>
-          <a download="${site.id}-task.json" href="data:application/json;charset=utf-8,${esc(encodeURIComponent(JSON.stringify(file,null,2)))}">${icon("file")}Save JSON</a>
+          <a download="${site.id}-task.json" href="data:application/json;charset=utf-8,${esc(encodeUrl(jsonText(file,undefined,2)))}">${icon("file")}Save JSON</a>
           <a href="${task.startPath}">${icon("external")}Open site</a>
           <a href="${esc(stateUrl)}">${icon("braces")}Inspect state</a>
         </div>

@@ -1,6 +1,6 @@
 // spec/index.md, "Story: Participate on a site"
 import { codeCategory, isListing, isListingReply, listingCategories, listingCities, type Entry } from "../gen/index.ts"
-import { repoText } from "./platform.host.ts"
+import { jsonText, repoText } from "./platform.host.ts"
 import { raise } from "./workspace.host.ts"
 import { choice, esc, field, icon, tip } from "./ui.vibe"
 import { fnv, hostOrigin } from "./catalog.vibe"
@@ -81,7 +81,7 @@ export function listingEntry(text: string, title: string, city: string, category
   if (!isListingReply(privacy, showPhone, phone) || !["","false","0"].includes(flag) && !showPhone || !/^(?:\(?\d{3}\)?[ .-]?\d{3}[ .-]?\d{4})?$/.test(typed))
     return "Choose an email privacy option and enter a ten-digit phone number to show it."
   const ad: Omit<Listing,"city"> = { title, category, dollars, area, postal, privacy, phone }
-  return { refId:city, text, detail:JSON.stringify(ad) }
+  return { refId:city, text, detail:jsonText(ad) }
 }
 
 function parseDetail(text: string): unknown {

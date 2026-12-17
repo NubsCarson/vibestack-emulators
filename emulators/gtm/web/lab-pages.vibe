@@ -3,7 +3,7 @@ import { inboxFor, labStory, usd, type Article, type Attachment, type Entry, typ
 import { activeVersion, detailPath, feedCard } from "./lab-feed.vibe";
 import { eventCard, mailFolder } from "./lab-listings.vibe";
 import { glyph, icon, tip, type LabIcon } from "./lab-icons.vibe";
-import { webText } from "./web.host.ts";
+import { encodeUrl, jsonText, webText } from "./web.host.ts";
 
 export const labStyles = webText("lab.css");
 const enter = 'spec/index.md, "Story: Enter a simulation"';
@@ -110,7 +110,7 @@ export function createLabPages<T extends Entry>({
   }
 
   function composeLink(site: Site, kind: string, target = "", label = actions[kind]) {
-    return link("/" + site.id + "/compose/" + kind + (target ? "?target=" + encodeURIComponent(target) : ""), label,
+    return link("/" + site.id + "/compose/" + kind + (target ? "?target=" + encodeUrl(target) : ""), label,
       ["message", "reply", "send"].includes(kind) ? "compose" : "participate");
   }
   function card(site: Site, item: Article, detail: boolean, entries: T[]) {
@@ -228,7 +228,7 @@ export function createLabPages<T extends Entry>({
     const state = refunded ? "Refunded" : result.state;
     const states: Readonly<Record<string, LabIcon>> = { confirmed: "check", pending: "clock", draft: "compose", uncertain: "alert", rejected: "close", takeover: "lock", Refunded: "reset" };
     const figures = result.metrics ?? result.spend ?? result.reel;
-    const metrics = figures ? `<dl class="metric" data-metrics="${html(JSON.stringify(figures))}">${Object.entries(figures).map(([name, value]) =>
+    const metrics = figures ? `<dl class="metric" data-metrics="${html(jsonText(figures))}">${Object.entries(figures).map(([name, value]) =>
       `<div><dt>${html(words(name.replace(cents, "")))}</dt><dd>${html(figure(name, value))}</dd></div>`).join("")}</dl>` : "";
     const mark = marks[actions[packet.kind] ?? ""];
     return `<article data-id="${html(packet.id)}" data-state="${result.state}"><h2>${mark ? icon(mark) : ""}${html(subject(packet.kind))}</h2>

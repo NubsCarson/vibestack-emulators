@@ -3,7 +3,7 @@ import { Schema as S } from "effect";
 import { packet, pinDigest, reviewImage, reviewLink } from "./pins-content.vibe";
 import { pinsExample } from "./social-fixtures.vibe";
 import { decode, parseJson, readBody } from "./shared.vibe";
-import { closeServer, decodeBase64, digest, httpServer, listen, randomText } from "./shared.host.ts";
+import { closeServer, decodeBase64, digest, httpServer, jsonText, listen, randomText } from "./shared.host.ts";
 import { numberId } from "./social-ids.vibe";
 
 const { accountId, boardId } = pinsExample;
@@ -51,7 +51,7 @@ function restore(sequence:number, seed:unknown, fault:unknown) {
 
 function send(res:ServerResponse, data:object, status = 200) {
   res.writeHead(status, { "content-type":"application/json", "cache-control":"no-store" });
-  res.end(JSON.stringify(data));
+  res.end(jsonText(data));
 }
 
 type Fixture = Pick<typeof form.Type, "title" | "description" | "alt_text" | "link">;

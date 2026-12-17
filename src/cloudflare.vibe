@@ -1,4 +1,4 @@
-import { repoFile, repoText } from "./platform.host.ts"
+import { encodeUrl, repoFile, repoText } from "./platform.host.ts"
 import { refuseAsset } from "./marks.host.ts"
 import { parseJson } from "./cloudflare.host.ts"
 import { esc } from "./ui.vibe"
@@ -74,7 +74,7 @@ export function cloudflareHome(run: string, query: string, base: string) {
   const own = base+"about/?run="+run
   const dashboard = base+"?run="+run
   const docs = base+"dns/?run="+run
-  const find = (term: string) => esc(own+"&q="+encodeURIComponent(term)+"#search-results")
+  const find = (term: string) => esc(own+"&q="+encodeUrl(term)+"#search-results")
   const story = `data-story='spec/index.md, "Story: Find and select"' data-quint="search"`
   const menus: [string,[string,string,string][]][] = [
     ["Products",[["DNS","Authoritative DNS documentation for the sample zones",docs],["Dashboard","Add and edit records in this run",dashboard],

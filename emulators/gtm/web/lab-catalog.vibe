@@ -1,9 +1,9 @@
 import { story, surfaces, type BrowserAction } from "./browser-surfaces.vibe";
-import { refuse, webText } from "./web.host.ts";
+import { fixed2, refuse, webText } from "./web.host.ts";
 
 export const labStory = story;
 export error Refusal { message: string }
-export const usd = (cents: number) => "$" + (cents / 100).toFixed(2);
+export const usd = (cents: number) => "$" + fixed2(cents / 100);
 export const channelActions = {
   like: "Like", save: "Save", rsvp: "Reserve a place",
   edit: "Save changes", archive: "Archive item",

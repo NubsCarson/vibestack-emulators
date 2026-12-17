@@ -1,7 +1,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { Schema as S } from "effect";
 import { decode, parseJson, readBody } from "./shared.vibe";
-import { closeServer, digest, httpServer, listen, randomText } from "./shared.host.ts";
+import { closeServer, digest, encodeUrl, httpServer, jsonText, listen, randomText } from "./shared.host.ts";
 import { linkedinExample } from "./social-fixtures.vibe";
 
 const modes = S.Literals([
@@ -167,7 +167,7 @@ const answer = (status: number, data: object = {}): Answer => ({ status, data })
 
 function reply(res: ServerResponse, status: number, data: object = {}) {
   res.writeHead(status, { "Content-Type": "application/json", "Cache-Control": "no-store" });
-  res.end(JSON.stringify(data));
+  res.end(jsonText(data));
 }
 
 function log(state: State, step: string) {
@@ -228,9 +228,9 @@ effect function createPost(state: State, version: string, req: IncomingMessage) 
   const root = reshareContext && (state.posted.get(reshareContext.parent)?.root ?? reshareContext.parent);
   state.posted.set(id, { author, visibility, locked, root, extras: { ...extras, ...(root ? { reshareContext: { ...reshareContext, root } } : {}) } });
   if (mode === "lost") return "lost";
-  const header = mode === "encoded" ? encodeURIComponent(id) : mode === "malformed" ? id + "/invalid" :
+  const header = mode === "encoded" ? encodeUrl(id) : mode === "malformed" ? id + "/invalid" :
     mode === "duplicate-id" ? [id, "urn:li:share:1"] : id;
-  return { status: 201, headers: { "x-restli-id": header }, text: mode === "conflicting-id" ? JSON.stringify({ id: "urn:li:share:1" }) : undefined };
+  return { status: 201, headers: { "x-restli-id": header }, text: mode === "conflicting-id" ? jsonText({ id: "urn:li:share:1" }) : undefined };
 }
 
 function postView(state: State, id: string) {

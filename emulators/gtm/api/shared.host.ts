@@ -28,4 +28,14 @@ export const closeServer = (server: Server) => new Promise<void>((resolve, rejec
   server.closeAllConnections();
 });
 
+/** @throws {never} */
+export const jsonText = (value: unknown, replacer?: (key: string, value: unknown) => unknown, space?: number): string =>
+  JSON.stringify(value, replacer, space);
+/** @throws {never} */
+export const encodeUrl = (value: string): string => encodeURIComponent(value);
+/** @throws {never} */
+export const repeatText = (value: string, count: number): string => value.repeat(count);
+/** @throws {never} */
+export const unsafeSync = <T>(fn: () => T): T => fn();
+
 export { ApiError } from "./api-error.host.ts";

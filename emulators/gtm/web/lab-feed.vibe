@@ -1,6 +1,7 @@
 import { escapeHtml as html } from "vibestack/emulate";
 import { labStory, type Article, type Entry, type Site } from "./lab-catalog.vibe";
 import { icon } from "./lab-icons.vibe";
+import { encodeUrl } from "./web.host.ts";
 
 const binding = `data-story="${html(labStory)}" data-quint="participate"`;
 export function selected(entries: Entry[], target: string, kind: "like" | "save") {
@@ -25,7 +26,7 @@ export function activeVersion(entries: Entry[], target: string) {
 }
 
 export function detailPath(site: Site, item: Article) {
-  const slug = encodeURIComponent(item.slug);
+  const slug = encodeUrl(item.slug);
   switch (site.id) {
     case "instagram": return "p/" + slug;
     case "youtube": return "watch?v=" + slug;
@@ -76,7 +77,7 @@ export function feedCard(site: Site, item: Article, detail: boolean, entries: En
   const id = html(item.id);
   const base = "/" + site.id + "/";
   const author = html(info?.byline ?? item.author);
-  const profile = base + "profile/" + encodeURIComponent(info?.byline ?? item.author);
+  const profile = base + "profile/" + encodeUrl(info?.byline ?? item.author);
   const age = html(info?.age ?? "Just now");
   const likes = (info?.likes ?? 0) + Number(selected(entries, item.id, "like"));
   const image = item.image ? `<img class="${site.id === "facebook" ? "fb-post-media" : "photo"}" src="${html(item.image)}" alt="${html(item.title)}">` : "";
@@ -87,7 +88,7 @@ export function feedCard(site: Site, item: Article, detail: boolean, entries: En
   const byline = `<a href="${profile}" data-nav="${profile}" ${binding}>${author}</a>`;
   const like = toggle(site, entries, item, "like");
   const save = toggle(site, entries, item, "save");
-  const comment = `<a class="${site.id === "facebook" ? "pill" : "icon-btn"}" data-action="focus-comment" data-post-id="${id}" href="${base}compose/comment?target=${encodeURIComponent(item.id)}" aria-label="Comment" title="Comment" ${binding}>${icon("comment")}${site.id === "facebook" ? "Comment" : ""}</a>`;
+  const comment = `<a class="${site.id === "facebook" ? "pill" : "icon-btn"}" data-action="focus-comment" data-post-id="${id}" href="${base}compose/comment?target=${encodeUrl(item.id)}" aria-label="Comment" title="Comment" ${binding}>${icon("comment")}${site.id === "facebook" ? "Comment" : ""}</a>`;
   const comments = [...item.comments, ...replies];
   const text = html(item.body);
   const thread = detail ? discussion(site, item, comments) : "";

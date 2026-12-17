@@ -1,4 +1,5 @@
 import { base64 } from "./social.host.ts"
+import { jsonText } from "./platform.host.ts"
 import { geoAreas, headlines, type Item, type Site } from "./catalog.vibe"
 import { empty, icon, iconize, tip, withIcon, type IconName } from "./ui.vibe"
 import { instagram, linkedinHeader } from "./marks.vibe"
@@ -569,7 +570,7 @@ export function social(site: Site, s: Workspace["state"], c: SocialControls) {
   // spec/index.md, "Story: Find and select"
   function peopleSearch() {
     const found = peopleResults(site,s,c.geo)
-    const places = geoAreas.map(([id,name]) => `<label><input type="checkbox" name="geoUrn" value="${esc(JSON.stringify([id]))}"${c.geo.includes(id) ? " checked" : ""}>${esc(name)}</label>`).join("")
+    const places = geoAreas.map(([id,name]) => `<label><input type="checkbox" name="geoUrn" value="${esc(jsonText([id]))}"${c.geo.includes(id) ? " checked" : ""}>${esc(name)}</label>`).join("")
     const filters = `<form method="get" action="${site.path}search/results/people/" id="search-reusables__filters-bar" class="search-reusables__filters-bar" role="search" aria-label="Search people">
       <input type="hidden" name="run" value="${esc(c.run)}"><input type="search" name="keywords" maxlength="160" aria-label="Search people" placeholder="Search people" value="${esc(s.query)}">
       <fieldset class="search-reusables__filter-list"><legend>Locations</legend>${places}</fieldset>

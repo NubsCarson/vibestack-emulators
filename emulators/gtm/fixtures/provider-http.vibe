@@ -3,7 +3,7 @@ import { Schema as S } from "effect";
 import { apolloApiKey, matchPath, searchPath } from "../api/apollo-query.vibe";
 import { startBoardsEmulator } from "../api/boards-emulator.vibe";
 import { jobFeedExamples } from "../api/boards-feed.vibe";
-import { closeServer, httpServer, listen } from "../api/shared.host.ts";
+import { closeServer, httpServer, jsonText, listen, repeatText } from "../api/shared.host.ts";
 import { parse, requireThat } from "../api/shared.vibe";
 import { threadsExample } from "../api/social-fixtures.vibe";
 import { proxyTo } from "./provider-http.host.ts";
@@ -103,7 +103,7 @@ async function statusReplay<const Cases extends Record<string, object>>(
     }
     routes.push(req.url);
     res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" });
-    res.end(JSON.stringify(req.url === identity ? profile : cases[selected]));
+    res.end(jsonText(req.url === identity ? profile : cases[selected]));
   });
   return {
     ...server,
@@ -118,7 +118,7 @@ async function statusReplay<const Cases extends Record<string, object>>(
   };
 }
 
-const json = (res: ServerResponse, body: unknown) => res.end(JSON.stringify(body));
+const json = (res: ServerResponse, body: unknown) => res.end(jsonText(body));
 const notFound = (res: ServerResponse) => res.writeHead(404).end();
 
 export function startFeedProbe() {
@@ -136,7 +136,7 @@ export function startApolloProbe() {
       if (route !== "POST " + matchPath) return notFound(res);
       if (mode === "html") return res.writeHead(200, { "content-type": "text/html" }).end("private");
       if (mode === "malformed") return res.end("{private");
-      if (mode === "oversize") return json(res, { person: apolloPerson, padding: "a".repeat(2 * 1024 * 1024) });
+      if (mode === "oversize") return json(res, { person: apolloPerson, padding: repeatText("a", 2 * 1024 * 1024) });
       json(res, { person: apolloPerson });
     });
 }
@@ -157,7 +157,7 @@ function acknowledge(res: ServerResponse, response: number | string | object) {
 export function startXPostProbe() {
   return probe("x", {
     ...failures, invalid: 422, conflict: { data: { id: "123" }, errors: ["private"] },
-    malformedId: { data: { id: "private" } }, oversize: { data: { id: "123" }, extra: "x".repeat(262144) },
+    malformedId: { data: { id: "private" } }, oversize: { data: { id: "123" }, extra: repeatText("x", 262144) },
   }, "disconnect", ({ route }, res, response) => {
     if (route === "GET /2/users/me") return json(res, { data: xUser });
     if (route !== "POST /2/tweets") return notFound(res);
@@ -188,7 +188,7 @@ export function startThreadsProbe() {
       if (route !== "POST /v1.0/" + accountId + "/threads") return notFound(res);
       if (mode === 307) res.writeHead(307, { location: "/private-value" });
       if (mode === 421) res.writeHead(421);
-      if (mode === "oversize") res.write(" ".repeat(262144));
+      if (mode === "oversize") res.write(repeatText(" ", 262144));
       json(res, mode === "conflict" ? { id: "12", error: { message: "private-value" } } : { id: "12" });
     });
 }
@@ -206,7 +206,7 @@ export function startInstagramReplyProbe() {
   const { media, comments } = instagramComments("710");
   return probe("instagram", {
     ...failures, invalid: 400, parent: { id: "711" }, post: { id: "710" },
-    conflict: { id: "713", error: "private" }, oversize: { id: "714", extra: "z".repeat(262144) }, exact: { id: "715" },
+    conflict: { id: "713", error: "private" }, oversize: { id: "714", extra: repeatText("z", 262144) }, exact: { id: "715" },
   }, "exact", ({ route }, res, reply) => {
     if (route === "GET /v27.0/me") return json(res, instagramAccount);
     if (route === "GET /v27.0/710") return json(res, media);
@@ -300,7 +300,7 @@ export async function startBoardScanProbe(beforeRead: (path: string) => boolean)
       const read = req.method === "GET" && path !== "/health" && !origin && !authorization && !cookie && !req.headers["x-api-key"];
       if (read && !beforeRead(path)) {
         req.resume();
-        res.writeHead(503, { "content-type": "application/json" }).end(JSON.stringify({ error: "Scan interrupted" }));
+        res.writeHead(503, { "content-type": "application/json" }).end(jsonText({ error: "Scan interrupted" }));
         return;
       }
       proxyTo(upstream, req, res, path);

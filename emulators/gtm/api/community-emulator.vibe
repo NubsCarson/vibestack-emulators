@@ -1,7 +1,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { Schema as S } from "effect";
 import { decode, parseJson, readBody, requireThat } from "./shared.vibe";
-import { closeServer, digest, encodeBase64, httpServer, listen, randomText } from "./shared.host.ts";
+import { closeServer, digest, encodeBase64, httpServer, jsonText, listen, randomText } from "./shared.host.ts";
 import { socialExamples } from "./social-fixtures.vibe";
 import { numberId, videoId } from "./social-ids.vibe";
 
@@ -64,7 +64,7 @@ effect function requireRequest(value: unknown) {
 
 function json(res: ServerResponse, data: object, code = 200) {
   res.writeHead(code, { "content-type": "application/json", "cache-control": "no-store" });
-  res.end(JSON.stringify(data));
+  res.end(jsonText(data));
 }
 
 effect function read(req: IncomingMessage, cap = 65536) {
@@ -113,7 +113,7 @@ function inbound(state: State, sender: string) {
 }
 
 function tag(value: unknown) {
-  return digest("sha256", JSON.stringify(value), "base64url");
+  return digest("sha256", jsonText(value), "base64url");
 }
 
 effect function page(state: State, channel: Channel, receipt: string, limit: string | null, origin: string, token: string | null = null, version = "") {

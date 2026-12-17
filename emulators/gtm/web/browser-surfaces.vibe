@@ -1,4 +1,4 @@
-import { sha256 } from "./web.host.ts";
+import { jsonText, sha256 } from "./web.host.ts";
 
 export type BrowserScenario = "positive" | "negative" | "stop" | "bounce" | "silent" | "timeout" | "takeover" | "reject";
 export type AccountState = "ready" | "expired" | "challenge" | "locked" | "throttled";
@@ -100,7 +100,7 @@ export const forms = new Map([
 ]);
 
 export function digest(values: readonly unknown[]): string {
-  return sha256(JSON.stringify(values));
+  return sha256(jsonText(values));
 }
 
 export function actionDigest(action: BrowserAction): string {

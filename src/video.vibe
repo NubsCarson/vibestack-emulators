@@ -4,6 +4,7 @@ import { graphic, searchIcon } from "./search.vibe"
 import { esc, icon, iconLink, iconize, tip, type IconName } from "./ui.vibe"
 import { illustration } from "./illustrations.vibe"
 import { clipPath, mediaSize } from "./media.vibe"
+import { jsonText } from "./platform.host.ts"
 
 type VideoControls = {
   esc(value: string): string
@@ -259,7 +260,7 @@ export function videoLayout(site: Site, s: Workspace["state"], c: VideoControls)
       .replace(">Play</button>",() => `>${graphic("youtube-play")}</button>`)
     const cue = now ? "" : `<div class="ytp-cued-thumbnail-overlay"><div class="ytp-cued-thumbnail-overlay-image">${poster(row)}</div>${resume}</div>`
     const unmute = stream ? `<button type="button" class="ytp-unmute ytp-popup ytp-button" aria-label="Unmute">${icon("muted")}<span class="ytp-unmute-text">Unmute</span></button>` : ""
-    const captions = `<div id="ytp-caption-window-container" class="ytp-caption-window-container" hidden data-cues="${esc(JSON.stringify([[0,5,row.title],[5,15,row.body]]))}"><span class="ytp-caption-segment"></span></div>`
+    const captions = `<div id="ytp-caption-window-container" class="ytp-caption-window-container" hidden data-cues="${esc(jsonText([[0,5,row.title],[5,15,row.body]]))}"><span class="ytp-caption-segment"></span></div>`
     const settingsMenu = `<div id="ytp-id-5" class="ytp-popup ytp-settings-menu" hidden>
       <div class="ytp-popup-content"><div class="ytp-panel"><div class="ytp-panel-menu" role="group" aria-label="Player settings"><label class="ytp-menuitem">Playback speed ${speed}</label></div></div></div>
     </div>`
@@ -822,7 +823,7 @@ export function watchHead(site: Site, s: Workspace["state"], row: Item, rows: It
   const {id,image,channelId,upload} = videoFacts(site,s,row,origin)
   const watch = "https://www.youtube.com/watch?v=" + id
   const embed = "https://www.youtube.com/embed/" + id
-  const data = (name: string, value: unknown) => `<script type="text/plain">var ${name} = ${JSON.stringify(value)
+  const data = (name: string, value: unknown) => `<script type="text/plain">var ${name} = ${jsonText(value)
     .replace(/[<>&\u2028\u2029]/g,c => "\\u" + c.charCodeAt(0).toString(16).padStart(4,"0"))};</script>`
   const tag = (key: string, name: string, value: string) => `<meta ${key}="${name}" content="${esc(value)}">`
   return `<link rel="canonical" href="${watch}"><link rel="shortlinkUrl" href="https://youtu.be/${id}">

@@ -1,7 +1,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { Schema as S } from "effect";
 import { sha256 } from "./shared.vibe";
-import { httpServer, randomText } from "./shared.host.ts";
+import { httpServer, jsonText, randomText } from "./shared.host.ts";
 import { listen, sha256Stream, shut } from "./social-emulator.host.ts";
 import { concat, latin1 } from "./social-bytes.vibe";
 import { socialExamples } from "./social-fixtures.vibe";
@@ -89,7 +89,7 @@ effect function restore(sequence: number, seed: unknown, scenario: unknown) {
 
 function send(res: ServerResponse, body: object, status = 200) {
   res.writeHead(status, { "content-type": "application/json", "cache-control": "no-store" });
-  res.end(JSON.stringify(body));
+  res.end(jsonText(body));
 }
 
 async function read(req: IncomingMessage, length: number, consume: (bytes: Uint8Array) => void) {

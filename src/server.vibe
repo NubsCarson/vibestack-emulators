@@ -4,6 +4,7 @@ import { portalAsset } from "../emulators/wikipedia/portal.mjs"
 import { guide, references, referencePage } from "./guide.vibe"
 import { marketAsset } from "./market.vibe"
 import { publicMark } from "./marks.vibe"
+import { jsonText } from "./platform.host.ts"
 import { preview } from "./illustrations.vibe"
 import { serveMedia } from "./media.vibe"
 import { playerResponse } from "./video.vibe"
@@ -75,7 +76,7 @@ function feelingLucky(site: Site, w: Workspace, form: Fields): Fields {
 
 function send(res: ServerResponse, status: number, data: unknown, type = "application/json") {
   res.writeHead(status, { "Content-Type": type + "; charset=utf-8" })
-  res.end(type === "application/json" ? JSON.stringify(data) : data)
+  res.end(type === "application/json" ? jsonText(data) : data)
 }
 function redirect(res: ServerResponse, location: string, status = 303) {
   res.writeHead(status, { location })
@@ -272,7 +273,7 @@ effect function route(req: IncomingMessage, res: ServerResponse, { runs, restric
   const root = joined ? "/" : site.path
   const resume = call ? root + sub + "?" + new URLSearchParams(pwd ? {pwd,run} : {run})
     : (!classified && part && !sub || typed !== null) && before.phase !== "Active"
-    ? (classified ? searchPath(areas, city, code) : site.path + part) + "?" + new URLSearchParams([...(field ? [[field,q.trim()]] : typed ? [["query",typed]] : []),...(geo.length ? [["geoUrn",JSON.stringify(geo)]] : []),["run",run]]) : undefined
+    ? (classified ? searchPath(areas, city, code) : site.path + part) + "?" + new URLSearchParams([...(field ? [[field,q.trim()]] : typed ? [["query",typed]] : []),...(geo.length ? [["geoUrn",jsonText(geo)]] : []),["run",run]]) : undefined
   const currentAddress = before.phase === "Active" && html && url.searchParams.has("run") && (!classified && part &&
     [...url.searchParams.keys()].every(key => key === "run" || Boolean(field) && key === field || field === "search" && ["title","fulltext"].includes(key) || field === "keywords")
     || typed !== null && [...url.searchParams.keys()].every(key => key === "run" || key === "query"))

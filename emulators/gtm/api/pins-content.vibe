@@ -1,6 +1,6 @@
 import { Schema as S } from "effect";
 import { numberId } from "./social-ids.vibe";
-import { decodeBase64, encodeBase64, sha256 as sha } from "./shared.host.ts";
+import { decodeBase64, encodeBase64, jsonText, sha256 as sha, unsafeSync } from "./shared.host.ts";
 import { PinContentError } from "./pins-content.host.ts";
 
 export { PinContentError };
@@ -21,7 +21,7 @@ export const reviewed = S.Struct({ ...content, submittedAt:S.Int.check(S.isBetwe
 export type Review = typeof reviewed.Type;
 
 export function pinDigest(data:Pick<Review, keyof typeof content>) {
-  return sha(JSON.stringify([data.boardId, data.title, data.altText, data.text, data.link, data.assetHash]));
+  return sha(jsonText([data.boardId, data.title, data.altText, data.text, data.link, data.assetHash]));
 }
 
 export effect function reviewLink(link: string) {
@@ -37,7 +37,7 @@ export effect function reviewLink(link: string) {
 }
 
 export function publicLink(link: string) {
-  return runSync(reviewLink(link));
+  return unsafeSync(() => runSync(reviewLink(link)));
 }
 
 const word = (bytes: Uint8Array, at: number) => bytes[at] * 0x100 + bytes[at + 1];
@@ -79,5 +79,5 @@ export effect function reviewImage(data:typeof packet.Type) {
 }
 
 export function image(data:typeof packet.Type) {
-  return runSync(reviewImage(data));
+  return unsafeSync(() => runSync(reviewImage(data)));
 }
