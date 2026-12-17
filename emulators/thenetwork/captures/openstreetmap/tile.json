@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "capturedAt": "2026-12-06T10:17:36.805Z",
+  "request": {
+    "method": "GET",
+    "url": "https://tile.openstreetmap.org/12/1205/1539.png",
+    "headers": {}
+  },
+  "response": {
+    "status": 200,
+    "contentType": "image/png",
+    "headers": {
+      "content-type": "image/png"
+    },
+    "body": {
+      "kind": "binary",
+      "contentType": "image/png",
+      "byteLength": 41412,
+      "sha256": "82939ab0c1d9c8507deb0ea85b69d176b0c4f2238b3aa5b7eb44758b08699398"
+    }
+  },
+  "shape": {
+    "status": 200,
+    "contentType": "image/png",
+    "body": {
+      "kind": "object",
+      "fields": {
+        "byteLength": {
+          "kind": "number"
+        },
+        "contentType": {
+          "kind": "string"
+        },
+        "kind": {
+          "kind": "string"
+        },
+        "sha256": {
+          "kind": "string"
+        }
+      }
+    }
+  }
+}

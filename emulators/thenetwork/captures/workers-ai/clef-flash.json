@@ -1,0 +1,107 @@
+{
+  "version": 1,
+  "capturedAt": "2026-12-06T10:19:38.499Z",
+  "request": {
+    "method": "POST",
+    "url": "https://api.cloudflare.com/client/v4/accounts/test-account/ai/run/@cf/cloudflare/clef-flash",
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "model": "clef-flash",
+      "state": "One adult at a public event.",
+      "questions": {
+        "gate.one_adult": {
+          "type": "noul",
+          "instructions": "Is there exactly one adult?"
+        }
+      }
+    }
+  },
+  "response": {
+    "status": 200,
+    "contentType": "application/json",
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "result": {
+        "model": "clef-flash",
+        "answers": {
+          "gate.one_adult": {
+            "type": "noul",
+            "noul": 0.0776
+          }
+        },
+        "usage": {
+          "input_tokens": 160,
+          "output_tokens": 0
+        }
+      },
+      "success": true,
+      "errors": [],
+      "messages": []
+    }
+  },
+  "shape": {
+    "status": 200,
+    "contentType": "application/json",
+    "body": {
+      "kind": "object",
+      "fields": {
+        "errors": {
+          "kind": "array",
+          "item": {
+            "kind": "unknown"
+          },
+          "empty": true
+        },
+        "messages": {
+          "kind": "array",
+          "item": {
+            "kind": "unknown"
+          },
+          "empty": true
+        },
+        "result": {
+          "kind": "object",
+          "fields": {
+            "answers": {
+              "kind": "object",
+              "fields": {
+                "gate.one_adult": {
+                  "kind": "object",
+                  "fields": {
+                    "noul": {
+                      "kind": "number"
+                    },
+                    "type": {
+                      "kind": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "model": {
+              "kind": "string"
+            },
+            "usage": {
+              "kind": "object",
+              "fields": {
+                "input_tokens": {
+                  "kind": "number"
+                },
+                "output_tokens": {
+                  "kind": "number"
+                }
+              }
+            }
+          }
+        },
+        "success": {
+          "kind": "boolean"
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "capturedAt": "2026-12-06T10:18:39.367Z",
+  "request": {
+    "method": "GET",
+    "url": "https://lu.ma/nyc",
+    "headers": {}
+  },
+  "response": {
+    "status": 200,
+    "contentType": "text/html; charset=utf-8",
+    "headers": {
+      "content-type": "text/html; charset=utf-8"
+    },
+    "body": "<!DOCTYPE html><html><head><title>Popular events in New York · Events Calendar</title><script type=\"application/ld+json\">{\"@context\": \"https://schema.org/\", \"@type\": \"ItemList\", \"itemListElement\": [{\"@type\": \"ListItem\", \"position\": 1, \"item\": {\"@type\": \"Event\", \"startDate\": \"2026-12-06T11:00:00.000-05:00\", \"endDate\": \"2026-12-06T17:30:00.000-05:00\", \"eventAttendanceMode\": \"https://schema.org/OfflineEventAttendanceMode\", \"eventStatus\": \"https://schema.org/EventScheduled\", \"name\": \"[REDACTED]\", \"url\": \"[REDACTED]\", \"location\": {\"@type\": \"Place\", \"address\": {\"@type\": \"PostalAddress\", \"addressLocality\": \"Kings County\", \"addressRegion\": \"New York\", \"addressCountry\": \"US\"}}}}, {\"@type\": \"ListItem\", \"position\": 2, \"item\": {\"@type\": \"Event\", \"startDate\": \"2026-12-06T11:00:00.000-05:00\", \"endDate\": \"2026-12-06T14:00:00.000-05:00\", \"eventAttendanceMode\": \"https://schema.org/OfflineEventAttendanceMode\", \"eventStatus\": \"https://schema.org/EventScheduled\", \"name\": \"[REDACTED]\", \"url\": \"[REDACTED]\", \"location\": {\"@type\": \"Place\", \"address\": {\"@type\": \"PostalAddress\", \"addressLocality\": \"New York\", \"addressRegion\": \"New York\", \"addressCountry\": \"US\"}}}}, {\"@type\": \"ListItem\", \"position\": 3, \"item\": {\"@type\": \"Event\", \"startDate\": \"2026-12-06T12:00:00.000-05:00\", \"endDate\": \"2026-12-06T15:00:00.000-05:00\", \"eventAttendanceMode\": \"https://schema.org/OfflineEventAttendanceMode\", \"eventStatus\": \"https://schema.org/EventScheduled\", \"name\": \"[REDACTED]\", \"url\": \"[REDACTED]\", \"location\": {\"@type\": \"Place\", \"address\": {\"@type\": \"PostalAddress\", \"addressLocality\": \"New York\", \"addressRegion\": \"New York\", \"addressCountry\": \"US\"}}}}]}</script></head><body>[REDACTED]</body></html>"
+  },
+  "shape": {
+    "status": 200,
+    "contentType": "text/html",
+    "body": {
+      "kind": "string"
+    }
+  }
+}

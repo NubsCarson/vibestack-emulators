@@ -1,0 +1,48 @@
+import type { ServiceContext, ServiceResult } from "../http-helpers.ts";
+import { handleDatingWeb } from "./dating.ts";
+import { handleEventsWeb } from "./events.ts";
+import { EXCHANGE_SITES, handleExchangeWeb } from "./exchange.ts";
+import { handleProfessionalWeb } from "./professional.ts";
+import { handleUtilityWeb } from "./utility.ts";
+
+export {
+  checkWebCaptcha,
+  createWebSession,
+  escapeHtml,
+  formatMoney,
+  htmlResponse,
+  readCookie,
+  readWebSession,
+  redirectResponse,
+  renderPage,
+} from "./layout.ts";
+export { handleDatingWeb } from "./dating.ts";
+export { handleEventsWeb } from "./events.ts";
+export { handleExchangeWeb } from "./exchange.ts";
+export { handleProfessionalWeb } from "./professional.ts";
+export { handleUtilityWeb } from "./utility.ts";
+
+export const websitePaths = [
+  "/web/linkedin/jobs", "/web/x/search", "/gmail", "/web/mail", "/cloud/authorize",
+  ...["hinge", "bumble", "tinder", "bumble-bff"].map(app => `/web/dating/${app}/discover`),
+  ...["luma", "meetup", "partiful", "eventbrite", "parks"].map(app => `/web/events/${app}`),
+  ...Array.from(EXCHANGE_SITES, app => `/web/exchange/${app}`),
+];
+
+export async function handleWebTwinRequest(
+  ctx: ServiceContext,
+  req: Request,
+  url: URL,
+): Promise<ServiceResult | null> {
+  if (!url.pathname.startsWith("/web/") && url.pathname !== "/cloud/authorize") {
+    return null;
+  }
+
+  return (
+    (await handleUtilityWeb(ctx, req, url)) ??
+    (await handleProfessionalWeb(ctx, req, url)) ??
+    (await handleDatingWeb(ctx, req, url)) ??
+    (await handleEventsWeb(ctx, req, url)) ??
+    (await handleExchangeWeb(ctx, req, url))
+  );
+}

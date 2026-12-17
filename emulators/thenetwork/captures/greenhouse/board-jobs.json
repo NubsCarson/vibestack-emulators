@@ -1,0 +1,268 @@
+{
+  "version": 1,
+  "capturedAt": "2026-12-06T10:17:37.425Z",
+  "request": {
+    "method": "GET",
+    "url": "https://boards-api.greenhouse.io/v1/boards/stripe/jobs",
+    "headers": {}
+  },
+  "response": {
+    "status": 200,
+    "contentType": "application/json",
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "jobs": [
+        {
+          "absolute_url": "[REDACTED]",
+          "data_compliance": [
+            {
+              "type": "gdpr",
+              "requires_consent": false,
+              "requires_processing_consent": false,
+              "requires_retention_consent": false,
+              "retention_period": null,
+              "demographic_data_consent_applies": false
+            }
+          ],
+          "education": "[REDACTED]",
+          "internal_job_id": 0,
+          "location": {
+            "name": "San Francisco, CA"
+          },
+          "metadata": null,
+          "id": 0,
+          "updated_at": "2026-11-19T12:12:23-05:00",
+          "requisition_id": "[REDACTED]",
+          "title": "Account Executive, AI Sales",
+          "company_name": "Stripe",
+          "first_published": "2026-09-18T13:27:51-04:00",
+          "language": "en",
+          "application_deadline": null
+        },
+        {
+          "absolute_url": "[REDACTED]",
+          "data_compliance": [
+            {
+              "type": "gdpr",
+              "requires_consent": false,
+              "requires_processing_consent": false,
+              "requires_retention_consent": false,
+              "retention_period": null,
+              "demographic_data_consent_applies": false
+            }
+          ],
+          "education": "[REDACTED]",
+          "internal_job_id": 0,
+          "location": {
+            "name": "San Francisco, CA"
+          },
+          "metadata": null,
+          "id": 0,
+          "updated_at": "2026-11-19T12:12:30-05:00",
+          "requisition_id": "[REDACTED]",
+          "title": "Account Executive, AI Sales",
+          "company_name": "Stripe",
+          "first_published": "2026-11-06T10:32:55-05:00",
+          "language": "en",
+          "application_deadline": null
+        },
+        {
+          "absolute_url": "[REDACTED]",
+          "data_compliance": [
+            {
+              "type": "gdpr",
+              "requires_consent": false,
+              "requires_processing_consent": false,
+              "requires_retention_consent": false,
+              "retention_period": null,
+              "demographic_data_consent_applies": false
+            }
+          ],
+          "internal_job_id": 0,
+          "location": {
+            "name": "Chicago"
+          },
+          "metadata": null,
+          "id": 0,
+          "updated_at": "2026-11-23T12:04:03-05:00",
+          "requisition_id": "[REDACTED]",
+          "title": "Account Executive, Commercial Hunter",
+          "company_name": "Stripe",
+          "first_published": "2026-11-11T12:03:29-05:00",
+          "language": "en",
+          "application_deadline": null
+        },
+        {
+          "absolute_url": "[REDACTED]",
+          "data_compliance": [
+            {
+              "type": "gdpr",
+              "requires_consent": false,
+              "requires_processing_consent": false,
+              "requires_retention_consent": false,
+              "retention_period": null,
+              "demographic_data_consent_applies": false
+            }
+          ],
+          "internal_job_id": 0,
+          "location": {
+            "name": "Dublin"
+          },
+          "metadata": null,
+          "id": 0,
+          "updated_at": "2026-11-23T09:37:30-05:00",
+          "requisition_id": "[REDACTED]",
+          "title": "Account Executive, Commercial Scaled Grower",
+          "company_name": "Stripe",
+          "first_published": "2026-11-23T05:29:30-05:00",
+          "language": "en",
+          "application_deadline": null
+        },
+        {
+          "absolute_url": "[REDACTED]",
+          "data_compliance": [
+            {
+              "type": "gdpr",
+              "requires_consent": false,
+              "requires_processing_consent": false,
+              "requires_retention_consent": false,
+              "retention_period": null,
+              "demographic_data_consent_applies": false
+            }
+          ],
+          "internal_job_id": 0,
+          "location": {
+            "name": "US-SF, US-Seattle, US-West-Remote"
+          },
+          "metadata": null,
+          "id": 0,
+          "updated_at": "2026-12-03T12:12:40-05:00",
+          "requisition_id": null,
+          "title": "Account Executive, Enterprise - Hunter",
+          "company_name": "Stripe",
+          "first_published": "2026-11-23T18:38:04-05:00",
+          "language": "en",
+          "application_deadline": null
+        }
+      ],
+      "meta": {
+        "total": 750
+      }
+    }
+  },
+  "shape": {
+    "status": 200,
+    "contentType": "application/json",
+    "body": {
+      "kind": "object",
+      "fields": {
+        "jobs": {
+          "kind": "array",
+          "item": {
+            "kind": "object",
+            "fields": {
+              "absolute_url": {
+                "kind": "string"
+              },
+              "application_deadline": {
+                "kind": "null"
+              },
+              "company_name": {
+                "kind": "string"
+              },
+              "data_compliance": {
+                "kind": "array",
+                "item": {
+                  "kind": "object",
+                  "fields": {
+                    "demographic_data_consent_applies": {
+                      "kind": "boolean"
+                    },
+                    "requires_consent": {
+                      "kind": "boolean"
+                    },
+                    "requires_processing_consent": {
+                      "kind": "boolean"
+                    },
+                    "requires_retention_consent": {
+                      "kind": "boolean"
+                    },
+                    "retention_period": {
+                      "kind": "null"
+                    },
+                    "type": {
+                      "kind": "string"
+                    }
+                  }
+                }
+              },
+              "education": {
+                "kind": "union",
+                "variants": [
+                  {
+                    "kind": "string"
+                  },
+                  {
+                    "kind": "null"
+                  }
+                ]
+              },
+              "first_published": {
+                "kind": "string",
+                "volatile": "iso-date"
+              },
+              "id": {
+                "kind": "number"
+              },
+              "internal_job_id": {
+                "kind": "number"
+              },
+              "language": {
+                "kind": "string"
+              },
+              "location": {
+                "kind": "object",
+                "fields": {
+                  "name": {
+                    "kind": "string"
+                  }
+                }
+              },
+              "metadata": {
+                "kind": "null"
+              },
+              "requisition_id": {
+                "kind": "union",
+                "variants": [
+                  {
+                    "kind": "string"
+                  },
+                  {
+                    "kind": "null"
+                  }
+                ]
+              },
+              "title": {
+                "kind": "string"
+              },
+              "updated_at": {
+                "kind": "string",
+                "volatile": "iso-date"
+              }
+            }
+          }
+        },
+        "meta": {
+          "kind": "object",
+          "fields": {
+            "total": {
+              "kind": "number"
+            }
+          }
+        }
+      }
+    }
+  }
+}

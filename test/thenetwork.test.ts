@@ -1,0 +1,107 @@
+import { createHash, createHmac } from "node:crypto"
+import { expect, test } from "vitest"
+import { buildMockServicesEnv, createMockGmailClient, startMockServices } from "../emulators/thenetwork/index.ts"
+
+// spec/index.md, "Story: Exchange messages"
+test("The Network signs delivery at the advertised Cloud origin and reads the same receipt on retry", async () => {
+  const startMs = Date.UTC(2026, 11, 17)
+  const server = await startMockServices({ port: 0, startMs, seed: 42 })
+  try {
+    const env = buildMockServicesEnv(server.url)
+    expect(env.NETWORK_CLOUD_DELIVERY_ORIGIN).toBe(server.url)
+    const path = "/api/internal/network/deliver"
+    const id = "delivery-1"
+    const body = JSON.stringify({ id, app: "ntwrk", kind: "reply", memberId: "m1", to: "+12125550171", text: "Hello" })
+    const send = (route: string, payload = body) => {
+      const ts = String(startMs / 1000)
+      const digest = createHash("sha256").update(body).digest("hex")
+      const signature = createHmac("sha256", env.SERVICE_TURN_SECRET!)
+        .update(["POST", route, ts, id, digest].join("\n")).digest("hex")
+      return fetch(env.NETWORK_CLOUD_DELIVERY_ORIGIN + route, {
+        method: "POST", body: payload, redirect: "error",
+        headers: { "content-type": "application/json", "x-ntwrk-svc-ts": ts, "x-ntwrk-svc-id": id, "x-ntwrk-svc-sig": signature },
+      })
+    }
+    expect((await send(path, body + " ")).status).toBe(401)
+    expect((await send(path + "/receipt")).status).toBe(422)
+    const first = await (await send(path)).json()
+    expect(first).toMatchObject({ ok: true, replayed: false, providerMessageIds: [expect.any(String)] })
+    for (const route of [path, path + "/receipt"]) {
+      expect(await (await send(route)).json()).toEqual({ ...first, replayed: true })
+    }
+  } finally {
+    await server.stop(true)
+  }
+})
+
+// spec/index.md, "Story: Enter a simulation / Only this machine reaches a site, by a loopback name or a hostname the catalog lists"
+test("The Network refuses external callbacks while local sign-in can return to the app", async () => {
+  const server = await startMockServices({ port: 0 })
+  try {
+    expect(() => createMockGmailClient("https://localhost@outside.invalid")).toThrow(/loopback/)
+    expect(await createMockGmailClient(server).state()).toBeDefined()
+    const authorize = (target: string) => {
+      const query = new URLSearchParams({ auto: "1", challenge: "local", state: "example", networkSite: target })
+      return fetch(server.url + "/cloud/authorize?" + query, { redirect: "manual" })
+    }
+    const accepted = await authorize(server.url)
+    expect(accepted.status).toBe(303)
+    expect(accepted.headers.get("location")).toContain(server.url + "/api/auth/cloud/callback?code=")
+    const refused = await authorize("https://localhost@outside.invalid")
+    expect(refused.status).toBe(400)
+    expect(refused.headers.has("location")).toBe(false)
+    expect(await refused.json()).toEqual({ error: "invalid_redirect_uri" })
+  } finally {
+    await server.stop(true)
+  }
+})
+
+// spec/index.md, "Story: Enter a simulation / Only this machine reaches a site, by a loopback name or a hostname the catalog lists"
+test("The Network delivers local webhooks and refuses redirects and non-HTTP targets", async () => {
+  const server = await startMockServices({ port: 0 })
+  try {
+    const webhook = (action: string, data: Record<string, unknown>) =>
+      fetch(server.url + "/_mock/webhooks/" + action, {
+        method: "POST", redirect: "error", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ service: "twilio", ...data }),
+      })
+    const sink = server.url + "/webhooks-sink/ops/heartbeat"
+    const redirect = server.url + "/cloud/authorize"
+    for (const url of [sink, redirect, "data:text/plain,ok"]) {
+      expect((await webhook("register", { url })).status).toBe(201)
+    }
+    const response = await webhook("trigger", { type: "callback", payload: { decision: "deny", redirect_uri: sink } })
+    expect(await response.json()).toMatchObject({
+      results: [
+        { url: sink, ok: true, status: 204 },
+        { url: redirect, ok: false, status: 0 },
+        { ok: false, status: 0, error: expect.stringContaining("loopback") },
+      ],
+    })
+  } finally {
+    await server.stop(true)
+  }
+})
+
+// spec/index.md, "Story: Enter a simulation"
+test("The Network agent can open every catalog site on the process that owns the API", async () => {
+  const { startEmulatorProcess } = await import("../emulators/thenetwork/process.ts")
+  const child = await startEmulatorProcess({ seed: 42 })
+  try {
+    expect(child.pid).not.toBe(process.pid)
+    const origin = child.env.MOCK_SERVICES_URL!
+    expect(origin).toBe(child.url)
+    const catalog = await (await fetch(origin + "/_mock/catalog", { redirect: "error" })).json()
+    expect(new Set(catalog.websites).size).toBe(25)
+    for (const path of catalog.websites) {
+      expect(new URL(path, origin).origin).toBe(origin)
+      const page = await fetch(origin + path, { redirect: "error" })
+      expect(page.status, path).toBe(200)
+      expect(page.headers.get("content-type"), path).toContain("text/html")
+      expect(await page.text(), path).toMatch(/<html\b/i)
+    }
+  } finally {
+    await child.stop(true)
+  }
+  await expect(fetch(child.url + "/_mock/health")).rejects.toThrow()
+}, 60_000)

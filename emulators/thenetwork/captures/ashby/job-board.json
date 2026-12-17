@@ -1,0 +1,262 @@
+{
+  "version": 1,
+  "capturedAt": "2026-12-06T10:17:40.492Z",
+  "request": {
+    "method": "GET",
+    "url": "https://api.ashbyhq.com/posting-api/job-board/linear",
+    "headers": {}
+  },
+  "response": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "headers": {
+      "content-type": "application/json; charset=utf-8"
+    },
+    "body": {
+      "jobs": [
+        {
+          "id": "00000000-0000-4000-8000-000000000000",
+          "title": "Senior / Staff Fullstack Engineer",
+          "department": "Product",
+          "team": "Engineering",
+          "employmentType": "FullTime",
+          "location": "Europe",
+          "secondaryLocations": [],
+          "publishedAt": "2021-04-27T20:13:45.158+00:00",
+          "isListed": true,
+          "isRemote": true,
+          "workplaceType": "Remote",
+          "address": {
+            "postalAddress": {
+              "addressCountry": "European Union"
+            }
+          },
+          "jobUrl": "[REDACTED]",
+          "applyUrl": "[REDACTED]",
+          "descriptionHtml": "[REDACTED]",
+          "descriptionPlain": "[REDACTED]"
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000000",
+          "title": "Senior / Staff Fullstack Engineer",
+          "department": "Product",
+          "team": "Engineering",
+          "employmentType": "FullTime",
+          "location": "North America",
+          "secondaryLocations": [],
+          "publishedAt": "2021-08-18T20:48:26.891+00:00",
+          "isListed": true,
+          "isRemote": true,
+          "workplaceType": "Remote",
+          "address": {
+            "postalAddress": {
+              "addressCountry": "United States"
+            }
+          },
+          "jobUrl": "[REDACTED]",
+          "applyUrl": "[REDACTED]",
+          "descriptionHtml": "[REDACTED]",
+          "descriptionPlain": "[REDACTED]"
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000000",
+          "title": "Creative Producer",
+          "department": "GTM",
+          "team": "Creative Studio",
+          "employmentType": "FullTime",
+          "location": "North America",
+          "secondaryLocations": [
+            {
+              "location": "Europe",
+              "address": {
+                "postalAddress": {
+                  "addressCountry": "European Union"
+                }
+              }
+            }
+          ],
+          "publishedAt": "2026-10-21T23:20:54.426+00:00",
+          "isListed": true,
+          "isRemote": true,
+          "workplaceType": "Remote",
+          "address": {
+            "postalAddress": {
+              "addressCountry": "United States"
+            }
+          },
+          "jobUrl": "[REDACTED]",
+          "applyUrl": "[REDACTED]",
+          "descriptionHtml": "[REDACTED]",
+          "descriptionPlain": "[REDACTED]"
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000000",
+          "title": "Developer Relations",
+          "department": "GTM",
+          "team": "Marketing",
+          "employmentType": "FullTime",
+          "location": "North America",
+          "secondaryLocations": [
+            {
+              "location": "Europe",
+              "address": {
+                "postalAddress": {
+                  "addressCountry": "European Union"
+                }
+              }
+            }
+          ],
+          "publishedAt": "2026-04-24T03:30:24.628+00:00",
+          "isListed": true,
+          "isRemote": true,
+          "workplaceType": "Remote",
+          "address": {
+            "postalAddress": {
+              "addressCountry": "United States"
+            }
+          },
+          "jobUrl": "[REDACTED]",
+          "applyUrl": "[REDACTED]",
+          "descriptionHtml": "[REDACTED]",
+          "descriptionPlain": "[REDACTED]"
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000000",
+          "title": "Product Marketing Manager",
+          "department": "Product",
+          "team": "Product Management",
+          "employmentType": "FullTime",
+          "location": "London",
+          "secondaryLocations": [],
+          "publishedAt": "2026-07-01T19:02:18.122+00:00",
+          "isListed": true,
+          "isRemote": true,
+          "workplaceType": "Remote",
+          "address": {
+            "postalAddress": {
+              "addressCountry": "United Kingdom",
+              "addressLocality": "London"
+            }
+          },
+          "jobUrl": "[REDACTED]",
+          "applyUrl": "[REDACTED]",
+          "descriptionHtml": "[REDACTED]",
+          "descriptionPlain": "[REDACTED]"
+        }
+      ],
+      "apiVersion": "1"
+    }
+  },
+  "shape": {
+    "status": 200,
+    "contentType": "application/json",
+    "body": {
+      "kind": "object",
+      "fields": {
+        "apiVersion": {
+          "kind": "string"
+        },
+        "jobs": {
+          "kind": "array",
+          "item": {
+            "kind": "object",
+            "fields": {
+              "address": {
+                "kind": "object",
+                "fields": {
+                  "postalAddress": {
+                    "kind": "object",
+                    "fields": {
+                      "addressCountry": {
+                        "kind": "string"
+                      },
+                      "addressLocality": {
+                        "kind": "union",
+                        "variants": [
+                          {
+                            "kind": "null"
+                          },
+                          {
+                            "kind": "string"
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              },
+              "applyUrl": {
+                "kind": "string"
+              },
+              "department": {
+                "kind": "string"
+              },
+              "descriptionHtml": {
+                "kind": "string"
+              },
+              "descriptionPlain": {
+                "kind": "string"
+              },
+              "employmentType": {
+                "kind": "string"
+              },
+              "id": {
+                "kind": "string",
+                "volatile": "uuid"
+              },
+              "isListed": {
+                "kind": "boolean"
+              },
+              "isRemote": {
+                "kind": "boolean"
+              },
+              "jobUrl": {
+                "kind": "string"
+              },
+              "location": {
+                "kind": "string"
+              },
+              "publishedAt": {
+                "kind": "string",
+                "volatile": "iso-date"
+              },
+              "secondaryLocations": {
+                "kind": "array",
+                "item": {
+                  "kind": "object",
+                  "fields": {
+                    "address": {
+                      "kind": "object",
+                      "fields": {
+                        "postalAddress": {
+                          "kind": "object",
+                          "fields": {
+                            "addressCountry": {
+                              "kind": "string"
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "location": {
+                      "kind": "string"
+                    }
+                  }
+                }
+              },
+              "team": {
+                "kind": "string"
+              },
+              "title": {
+                "kind": "string"
+              },
+              "workplaceType": {
+                "kind": "string"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

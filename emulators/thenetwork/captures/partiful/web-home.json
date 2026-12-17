@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "capturedAt": "2026-12-06T10:18:39.837Z",
+  "request": {
+    "method": "GET",
+    "url": "https://partiful.com/",
+    "headers": {}
+  },
+  "response": {
+    "status": 200,
+    "contentType": "text/html",
+    "headers": {
+      "content-type": "text/html"
+    },
+    "body": "<!DOCTYPE html><html><head><title>Partiful - Free Online Invitations with RSVP Tracking</title></head><body>[REDACTED]</body></html>"
+  },
+  "shape": {
+    "status": 200,
+    "contentType": "text/html",
+    "body": {
+      "kind": "string"
+    }
+  }
+}

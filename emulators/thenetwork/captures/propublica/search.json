@@ -1,0 +1,203 @@
+{
+  "version": 1,
+  "capturedAt": "2026-12-06T10:17:43.063Z",
+  "request": {
+    "method": "GET",
+    "url": "https://projects.propublica.org/nonprofits/api/v2/search.json?q=community",
+    "headers": {}
+  },
+  "response": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "headers": {
+      "content-type": "application/json; charset=utf-8"
+    },
+    "body": {
+      "total_results": 10000,
+      "organizations": [
+        {
+          "ein": 0,
+          "strein": "[REDACTED]",
+          "name": "[REDACTED]",
+          "sub_name": "[REDACTED]",
+          "city": "[REDACTED]",
+          "state": "IA",
+          "ntee_code": "B90",
+          "raw_ntee_code": "B90",
+          "subseccd": 3,
+          "has_subseccd": true,
+          "have_filings": null,
+          "have_extracts": null,
+          "have_pdfs": null,
+          "score": 0
+        },
+        {
+          "ein": 0,
+          "strein": "[REDACTED]",
+          "name": "[REDACTED]",
+          "sub_name": "[REDACTED]",
+          "city": "[REDACTED]",
+          "state": "MI",
+          "ntee_code": null,
+          "raw_ntee_code": null,
+          "subseccd": 4,
+          "has_subseccd": true,
+          "have_filings": null,
+          "have_extracts": null,
+          "have_pdfs": null,
+          "score": 0
+        },
+        {
+          "ein": 0,
+          "strein": "[REDACTED]",
+          "name": "[REDACTED]",
+          "sub_name": "[REDACTED]",
+          "city": "[REDACTED]",
+          "state": "NY",
+          "ntee_code": "S20",
+          "raw_ntee_code": "S20",
+          "subseccd": 3,
+          "has_subseccd": true,
+          "have_filings": null,
+          "have_extracts": null,
+          "have_pdfs": null,
+          "score": 0
+        },
+        {
+          "ein": 0,
+          "strein": "[REDACTED]",
+          "name": "[REDACTED]",
+          "sub_name": "[REDACTED]",
+          "city": "[REDACTED]",
+          "state": "DC",
+          "ntee_code": null,
+          "raw_ntee_code": null,
+          "subseccd": 3,
+          "has_subseccd": true,
+          "have_filings": null,
+          "have_extracts": null,
+          "have_pdfs": null,
+          "score": 0
+        }
+      ],
+      "num_pages": 400,
+      "cur_page": 0,
+      "page_offset": 0,
+      "per_page": 25,
+      "search_query": "community",
+      "selected_state": null,
+      "selected_ntee": null,
+      "selected_code": null,
+      "data_source": "[REDACTED]",
+      "api_version": 2
+    }
+  },
+  "shape": {
+    "status": 200,
+    "contentType": "application/json",
+    "body": {
+      "kind": "object",
+      "fields": {
+        "api_version": {
+          "kind": "number"
+        },
+        "cur_page": {
+          "kind": "number"
+        },
+        "data_source": {
+          "kind": "string"
+        },
+        "num_pages": {
+          "kind": "number"
+        },
+        "organizations": {
+          "kind": "array",
+          "item": {
+            "kind": "object",
+            "fields": {
+              "city": {
+                "kind": "string"
+              },
+              "ein": {
+                "kind": "number"
+              },
+              "has_subseccd": {
+                "kind": "boolean"
+              },
+              "have_extracts": {
+                "kind": "null"
+              },
+              "have_filings": {
+                "kind": "null"
+              },
+              "have_pdfs": {
+                "kind": "null"
+              },
+              "name": {
+                "kind": "string"
+              },
+              "ntee_code": {
+                "kind": "union",
+                "variants": [
+                  {
+                    "kind": "string"
+                  },
+                  {
+                    "kind": "null"
+                  }
+                ]
+              },
+              "raw_ntee_code": {
+                "kind": "union",
+                "variants": [
+                  {
+                    "kind": "string"
+                  },
+                  {
+                    "kind": "null"
+                  }
+                ]
+              },
+              "score": {
+                "kind": "number"
+              },
+              "state": {
+                "kind": "string"
+              },
+              "strein": {
+                "kind": "string"
+              },
+              "sub_name": {
+                "kind": "string"
+              },
+              "subseccd": {
+                "kind": "number"
+              }
+            }
+          }
+        },
+        "page_offset": {
+          "kind": "number"
+        },
+        "per_page": {
+          "kind": "number"
+        },
+        "search_query": {
+          "kind": "string"
+        },
+        "selected_code": {
+          "kind": "null"
+        },
+        "selected_ntee": {
+          "kind": "null"
+        },
+        "selected_state": {
+          "kind": "null"
+        },
+        "total_results": {
+          "kind": "number"
+        }
+      }
+    }
+  }
+}

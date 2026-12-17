@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "capturedAt": "2026-12-06T10:17:42.110Z",
+  "request": {
+    "method": "GET",
+    "url": "https://www.youtube.com/feeds/videos.xml?channel_id=UCmockSimulation00000000",
+    "headers": {}
+  },
+  "response": {
+    "status": 200,
+    "contentType": "text/xml; charset=UTF-8",
+    "headers": {
+      "content-type": "text/xml; charset=UTF-8"
+    },
+    "body": "<?xml version='1.0' encoding='UTF-8'?>\n<feed xmlns=\"http://www.w3.org/2005/Atom\" xmlns:media=\"http://search.yahoo.com/mrss/\" xmlns:yt=\"http://www.youtube.com/xml/schemas/2015\">\n <link rel=\"self\" href=\"[REDACTED]\" />\n <id>[REDACTED]</id>\n <yt:channelId>[REDACTED]</yt:channelId>\n <title>[REDACTED]</title>\n <link rel=\"alternate\" href=\"[REDACTED]\" />\n <author>\n  <name>[REDACTED]</name>\n  <uri>[REDACTED]</uri>\n </author>\n <published>2007-08-23T00:34:43+00:00</published>\n <entry>\n  <id>[REDACTED]</id>\n  <yt:videoId>[REDACTED]</yt:videoId>\n  <yt:channelId>[REDACTED]</yt:channelId>\n  <title>[REDACTED]</title>\n  <link rel=\"alternate\" href=\"[REDACTED]\" />\n  <author>\n   <name>[REDACTED]</name>\n   <uri>[REDACTED]</uri>\n  </author>\n  <published>2026-12-03T20:00:32+00:00</published>\n  <updated>2026-12-04T09:24:20+00:00</updated>\n  <media:group>\n   <media:title>[REDACTED]</media:title>\n   <media:content url=\"[REDACTED]\" type=\"application/x-shockwave-flash\" width=\"640\" height=\"390\" />\n   <media:thumbnail url=\"[REDACTED]\" width=\"480\" height=\"360\" />\n   <media:description>[REDACTED]</media:description>\n   <media:community>\n    <media:starRating count=\"121\" average=\"5.00\" min=\"1\" max=\"5\" />\n    <media:statistics views=\"11400\" />\n   </media:community>\n  </media:group>\n </entry>\n <entry>\n  <id>[REDACTED]</id>\n  <yt:videoId>[REDACTED]</yt:videoId>\n  <yt:channelId>[REDACTED]</yt:channelId>\n  <title>[REDACTED]</title>\n  <link rel=\"alternate\" href=\"[REDACTED]\" />\n  <author>\n   <name>[REDACTED]</name>\n   <uri>[REDACTED]</uri>\n  </author>\n  <published>2026-12-03T17:13:55+00:00</published>\n  <updated>2026-12-03T18:18:51+00:00</updated>\n  <media:group>\n   <media:title>[REDACTED]</media:title>\n   <media:content url=\"[REDACTED]\" type=\"application/x-shockwave-flash\" width=\"640\" height=\"390\" />\n   <media:thumbnail url=\"[REDACTED]\" width=\"480\" height=\"360\" />\n   <media:description>[REDACTED]</media:description>\n   <media:community>\n    <media:starRating count=\"1715\" average=\"5.00\" min=\"1\" max=\"5\" />\n    <media:statistics views=\"155984\" />\n   </media:community>\n  </media:group>\n </entry>\n </feed>"
+  },
+  "shape": {
+    "status": 200,
+    "contentType": "text/xml",
+    "body": {
+      "kind": "string"
+    }
+  }
+}

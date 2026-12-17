@@ -1,0 +1,177 @@
+{
+  "version": 1,
+  "capturedAt": "2026-12-06T10:17:35.431Z",
+  "request": {
+    "method": "POST",
+    "url": "https://api.surplusintelligence.ai/v1/chat/completions",
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "model": "gpt-6-luna",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Reply with OK"
+        }
+      ],
+      "max_tokens": 5
+    }
+  },
+  "response": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "headers": {
+      "content-type": "application/json; charset=utf-8"
+    },
+    "body": {
+      "service_tier": "default",
+      "system_fingerprint": null,
+      "obfuscation": "",
+      "id": "req_redacted",
+      "object": "chat.completion",
+      "created": 1796552255,
+      "model": "gpt-6-luna",
+      "choices": [
+        {
+          "index": 0,
+          "message": {
+            "role": "assistant",
+            "content": "[REDACTED]"
+          },
+          "finish_reason": "stop",
+          "logprobs": null
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 9,
+        "completion_tokens": 4,
+        "total_tokens": 13,
+        "prompt_tokens_details": {
+          "cached_tokens": 0,
+          "cache_write_tokens": 0,
+          "audio_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0,
+          "audio_tokens": 0,
+          "accepted_prediction_tokens": 0,
+          "rejected_prediction_tokens": 0
+        },
+        "buyer_cost_micro": 0,
+        "cost": 0
+      }
+    }
+  },
+  "shape": {
+    "status": 200,
+    "contentType": "application/json",
+    "body": {
+      "kind": "object",
+      "fields": {
+        "choices": {
+          "kind": "array",
+          "item": {
+            "kind": "object",
+            "fields": {
+              "finish_reason": {
+                "kind": "string"
+              },
+              "index": {
+                "kind": "number"
+              },
+              "logprobs": {
+                "kind": "null"
+              },
+              "message": {
+                "kind": "object",
+                "fields": {
+                  "content": {
+                    "kind": "string"
+                  },
+                  "role": {
+                    "kind": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "created": {
+          "kind": "number",
+          "volatile": "unix-timestamp"
+        },
+        "id": {
+          "kind": "string",
+          "volatile": "request-id"
+        },
+        "model": {
+          "kind": "string"
+        },
+        "obfuscation": {
+          "kind": "string"
+        },
+        "object": {
+          "kind": "string"
+        },
+        "service_tier": {
+          "kind": "string"
+        },
+        "system_fingerprint": {
+          "kind": "null"
+        },
+        "usage": {
+          "kind": "object",
+          "fields": {
+            "buyer_cost_micro": {
+              "kind": "number"
+            },
+            "completion_tokens": {
+              "kind": "number"
+            },
+            "completion_tokens_details": {
+              "kind": "object",
+              "fields": {
+                "accepted_prediction_tokens": {
+                  "kind": "number"
+                },
+                "audio_tokens": {
+                  "kind": "number"
+                },
+                "reasoning_tokens": {
+                  "kind": "number"
+                },
+                "rejected_prediction_tokens": {
+                  "kind": "number"
+                }
+              }
+            },
+            "cost": {
+              "kind": "number"
+            },
+            "prompt_tokens": {
+              "kind": "number"
+            },
+            "prompt_tokens_details": {
+              "kind": "object",
+              "fields": {
+                "audio_tokens": {
+                  "kind": "number"
+                },
+                "cache_write_tokens": {
+                  "kind": "number"
+                },
+                "cached_tokens": {
+                  "kind": "number"
+                }
+              }
+            },
+            "total_tokens": {
+              "kind": "number"
+            }
+          }
+        }
+      }
+    }
+  }
+}

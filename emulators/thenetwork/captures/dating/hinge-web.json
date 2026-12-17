@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "capturedAt": "2026-12-06T10:23:49.051Z",
+  "request": {
+    "method": "GET",
+    "url": "https://hinge.co/",
+    "headers": {}
+  },
+  "response": {
+    "status": 200,
+    "contentType": "text/html; charset=utf-8",
+    "headers": {
+      "content-type": "text/html; charset=utf-8"
+    },
+    "body": "<!DOCTYPE html><html><head><title>Download Hinge, the dating app designed to be deleted | Hinge</title><script type=\"application/ld+json\">{\"@context\": \"https://schema.org/\", \"@type\": \"Organization\", \"url\": \"https://hinge.co/\"}</script></head><body>[REDACTED]</body></html>"
+  },
+  "shape": {
+    "status": 200,
+    "contentType": "text/html",
+    "body": {
+      "kind": "string"
+    }
+  }
+}

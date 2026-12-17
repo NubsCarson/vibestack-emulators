@@ -1,0 +1,110 @@
+{
+  "version": 1,
+  "capturedAt": "2026-12-06T10:18:38.716Z",
+  "request": {
+    "method": "GET",
+    "url": "https://cloudflare.cloudflareaccess.com/cdn-cgi/access/certs",
+    "headers": {}
+  },
+  "response": {
+    "status": 200,
+    "contentType": "application/json; charset=utf-8",
+    "headers": {
+      "content-type": "application/json; charset=utf-8"
+    },
+    "body": {
+      "keys": [
+        {
+          "kid": "[REDACTED]",
+          "kty": "[REDACTED]",
+          "alg": "[REDACTED]",
+          "use": "[REDACTED]",
+          "e": "[REDACTED]",
+          "n": "[REDACTED]"
+        },
+        {
+          "kid": "[REDACTED]",
+          "kty": "[REDACTED]",
+          "alg": "[REDACTED]",
+          "use": "[REDACTED]",
+          "e": "[REDACTED]",
+          "n": "[REDACTED]"
+        }
+      ],
+      "public_cert": {
+        "kid": "[REDACTED]",
+        "cert": "[REDACTED]"
+      },
+      "public_certs": [
+        {
+          "kid": "[REDACTED]",
+          "cert": "[REDACTED]"
+        },
+        {
+          "kid": "[REDACTED]",
+          "cert": "[REDACTED]"
+        }
+      ]
+    }
+  },
+  "shape": {
+    "status": 200,
+    "contentType": "application/json",
+    "body": {
+      "kind": "object",
+      "fields": {
+        "keys": {
+          "kind": "array",
+          "item": {
+            "kind": "object",
+            "fields": {
+              "alg": {
+                "kind": "string"
+              },
+              "e": {
+                "kind": "string"
+              },
+              "kid": {
+                "kind": "string"
+              },
+              "kty": {
+                "kind": "string"
+              },
+              "n": {
+                "kind": "string"
+              },
+              "use": {
+                "kind": "string"
+              }
+            }
+          }
+        },
+        "public_cert": {
+          "kind": "object",
+          "fields": {
+            "cert": {
+              "kind": "string"
+            },
+            "kid": {
+              "kind": "string"
+            }
+          }
+        },
+        "public_certs": {
+          "kind": "array",
+          "item": {
+            "kind": "object",
+            "fields": {
+              "cert": {
+                "kind": "string"
+              },
+              "kid": {
+                "kind": "string"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
