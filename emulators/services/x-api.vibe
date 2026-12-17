@@ -1,6 +1,6 @@
 import { xFollows, xLikes, xMessages, xOwner, xRetweets, xTweets, xUsers } from "./x-fixtures.vibe";
 import { S, decodeShape, xFields, xMediaStore, xTooMany, type Shape, type XMedia } from "./x-media.vibe";
-import { XProblem, xFromBase64Url, xSha256, xToBase64Url } from "./x-media.host.ts";
+import { XProblem, xCallSync, xFromBase64Url, xSha256, xToBase64Url } from "./x-media.host.ts";
 
 export { XProblem, xTooMany };
 
@@ -155,7 +155,7 @@ const urls = /https?:\/\/\S+/g;
 const graphemes = new Intl.Segmenter("en", { granularity: "grapheme" });
 function weighted(value: string) {
   let length = 0;
-  for (const { segment } of graphemes.segment(value.normalize("NFC").replace(urls, "x".repeat(23)))) {
+  for (const { segment } of graphemes.segment(value.normalize("NFC").replace(urls, "xxxxxxxxxxxxxxxxxxxxxxx"))) {
     length += /\p{Extended_Pictographic}|\p{Regional_Indicator}/u.test(segment) ? 2 : Array.from(segment, char => char.codePointAt(0) ?? 0)
       .reduce((sum, code) => sum + (narrow.some(([low, high]) => code >= low && code <= high) ? 1 : 2), 0);
   }
@@ -817,13 +817,13 @@ export function xApi(base: Metrics, start = Date.now(), retainText: RetainXText 
       base, conversation_id: tweetId, reply_settings: "everyone", ...(mediaKey ? { attachments: { media_keys: [mediaKey] } } : {}) });
   }
   function route(method: string, url: URL, input: unknown, hooks: XHooks): { status?: number; body: object } | undefined {
-    return runSync(serve(method, url, input, hooks));
+    return xCallSync(runSync, serve(method, url, input, hooks));
   }
   const settled = effect (input: unknown, hooks: XHooks) => {
     return performed(input, hooks) catch (problem) => ({ status: problem.status, body: problem.body });
   };
   function act(input: unknown, hooks: XHooks): { status: number; body: object } {
-    return runSync(settled(input, hooks));
+    return xCallSync(runSync, settled(input, hooks));
   }
   return { route, adopt, limit, act, media: (mediaId: string) => store.has(mediaId) };
 }

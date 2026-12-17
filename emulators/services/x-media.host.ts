@@ -79,6 +79,9 @@ export function xMultipart(bytes: Uint8Array, type: string): Record<string, stri
 }
 
 /** @throws {never} */
+export const xCallSync = <A, B>(fn: (arg: A) => B, arg: A): B => fn(arg)
+
+/** @throws {never} */
 export const xBasicPair = (text: string): string[] => text.split(":").map(part => {
   try {
     return decodeURIComponent(part)
