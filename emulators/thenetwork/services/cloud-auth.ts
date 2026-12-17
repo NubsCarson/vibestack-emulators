@@ -229,7 +229,7 @@ export async function handleCloudAuthRequest(
     return null;
   }
 
-  const nowMs = ctx.registry.clock.now();
+  const nowMs = ctx.registry.authClock.now();
   const nowS = Math.floor(nowMs / 1000);
   const st = getCloudAuthTwinState(ctx.state);
   const identityFor = (memberId: string): CloudProfileIdentity =>

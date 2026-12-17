@@ -18,7 +18,10 @@ const port = Number.parseInt(values.port ?? "4900", 10);
 const seed = Number.parseInt(values.seed ?? "1", 10);
 const hostname = values.host ?? "127.0.0.1";
 
+const wallClock = { now: Date.now };
 const sim = await bootSimulationMode({
+  clock: wallClock,
+  authClock: wallClock,
   hostname,
   port: Number.isFinite(port) ? port : 4900,
   seed: Number.isFinite(seed) ? seed : 1,

@@ -152,7 +152,6 @@ export async function handleS3Request(
     };
   }
 
-  const nowMs = ctx.registry.clock.now();
   const nowIso = ctx.registry.clock.iso();
   const bucketAuth = getBucketAuthMap(ctx.state).get(bucket);
   const needsBody = req.method === "PUT" || req.method === "POST";
@@ -175,7 +174,7 @@ export async function handleS3Request(
         accessKeyId: bucketAuth.accessKeyId,
         secretAccessKey: bucketAuth.secretAccessKey,
       };
-      const verified = verifySigV4(req, rawBodyBytes, creds, { service: "s3", nowMs });
+      const verified = verifySigV4(req, rawBodyBytes, creds, { service: "s3", nowMs: ctx.registry.authClock.now() });
       if (!verified.ok) {
         const expired = verified.reason === "expired_presign";
         const status = expired || verified.reason === "unknown_access_key" || verified.reason === "signature_mismatch" ? 403 : 400;

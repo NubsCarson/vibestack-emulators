@@ -1646,6 +1646,8 @@ export class MockClockAdapter implements Clock {
 
 export class MockStateRegistry {
   readonly clock: MockClockAdapter;
+  readonly authClock: Clock;
+  private readonly initializeSession?: (state: MockSessionState) => void;
   readonly s3Dir?: string;
   private defaultSeed: number;
   private readonly livingWorldDefaults?: LivingWorldEngineOptions;
@@ -1656,6 +1658,8 @@ export class MockStateRegistry {
       seed?: number;
       startMs?: number;
       clock?: Clock;
+      authClock?: Clock;
+      initializeSession?: (state: MockSessionState) => void;
       s3Dir?: string;
       livingWorld?: LivingWorldEngineOptions;
     } = {},
@@ -1663,6 +1667,8 @@ export class MockStateRegistry {
     this.defaultSeed = Math.floor(opts.seed ?? 1);
     const startMs = opts.clock ? opts.clock.now() : (opts.startMs ?? DEFAULT_MOCK_EPOCH_MS);
     this.clock = new MockClockAdapter(startMs, opts.clock);
+    this.authClock = opts.authClock ?? this.clock;
+    this.initializeSession = opts.initializeSession;
     this.s3Dir = opts.s3Dir;
     this.livingWorldDefaults = opts.livingWorld;
   }
@@ -1672,6 +1678,7 @@ export class MockStateRegistry {
     let state = this.sessions.get(id);
     if (!state) {
       state = createSessionState(id, this.defaultSeed, this.clock.now(), this.livingWorldDefaults);
+      this.initializeSession?.(state);
       this.sessions.set(id, state);
     }
     return state;
@@ -1700,14 +1707,8 @@ export class MockStateRegistry {
     if (opts.startMs !== undefined && Number.isFinite(opts.startMs)) {
       this.clock.set(opts.startMs);
     }
-    if (opts.sessionId) {
-      const fresh = createSessionState(opts.sessionId, this.defaultSeed, this.clock.now(), this.livingWorldDefaults);
-      this.sessions.set(opts.sessionId, fresh);
-      return fresh;
-    }
-    this.sessions.clear();
-    const fresh = createSessionState("default", this.defaultSeed, this.clock.now(), this.livingWorldDefaults);
-    this.sessions.set("default", fresh);
-    return fresh;
+    if (opts.sessionId) this.sessions.delete(opts.sessionId.trim());
+    else this.sessions.clear();
+    return this.session(opts.sessionId);
   }
 }

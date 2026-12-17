@@ -474,6 +474,8 @@ export interface MockServicesOptions {
   seed?: number;
   startMs?: number;
   clock?: Clock;
+  authClock?: Clock;
+  initializeSession?: (state: MockSessionState) => void;
   s3Dir?: string;
   maxTrafficEntries?: number;
   maxRequestLog?: number;
@@ -851,7 +853,7 @@ function normalizeWebHeaders(headers: Headers): Record<string, string> {
   return out;
 }
 
-function resolveRequestNamespace(req: Request, url: URL): { readonly namespace: string; readonly explicit?: string } {
+export function resolveRequestNamespace(req: Request, url: URL): { readonly namespace: string; readonly explicit?: string } {
   const headers = normalizeWebHeaders(req.headers);
   const cookies = parseCookies(headers.cookie);
   const fromVibestack = resolveNamespace(headers, cookies, "default");
@@ -1193,6 +1195,8 @@ export function createMockHandler(opts: MockServicesOptions = {}): MockHandlerRu
     seed: opts.seed ?? 1,
     startMs: opts.startMs ?? DEFAULT_MOCK_EPOCH_MS,
     clock: opts.clock,
+    authClock: opts.authClock,
+    initializeSession: opts.initializeSession,
     s3Dir: opts.s3Dir,
     livingWorld: opts.livingWorld,
   });

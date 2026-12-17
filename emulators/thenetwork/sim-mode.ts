@@ -8,7 +8,7 @@
  * so any unmapped external egress immediately fails closed with `TwinExternalLeakError`.
  */
 import { serveHttp, type HttpServer } from "./runtime/http.ts";
-import { startMockServices, type MockServicesOptions, type MockServicesServer } from "./index.ts";
+import { resolveRequestNamespace, startMockServices, type MockServicesOptions, type MockServicesServer } from "./index.ts";
 import { handleCloudAuthRequest } from "./services/cloud-auth.ts";
 import { handleS3Request, registerS3Bucket } from "./services/s3.ts";
 import { buildMockServicesEnv, DEFAULT_SIM_R2_BUCKETS } from "./twin-env.ts";
@@ -37,11 +37,13 @@ export interface SimulationModeRuntime {
 }
 
 export async function bootSimulationMode(opts: SimulationModeOptions = {}): Promise<SimulationModeRuntime> {
-  const mock = await startMockServices(opts);
-  const state = mock.registry.session("default");
-  registerS3Bucket(state, DEFAULT_SIM_R2_BUCKETS.photos);
-  registerS3Bucket(state, DEFAULT_SIM_R2_BUCKETS.backups);
-  registerS3Bucket(state, DEFAULT_SIM_R2_BUCKETS.trajectories);
+  const mock = await startMockServices({
+    ...opts,
+    initializeSession(state) {
+      for (const bucket of Object.values(DEFAULT_SIM_R2_BUCKETS)) registerS3Bucket(state, bucket);
+      opts.initializeSession?.(state);
+    },
+  });
 
   let r2Server: HttpServer | undefined;
   let cloudServer: HttpServer | undefined;
@@ -49,10 +51,7 @@ export async function bootSimulationMode(opts: SimulationModeOptions = {}): Prom
   try {
     if (opts.rootListeners !== false) {
       const makeCtx = (req: Request) => {
-        const sessionId =
-          req.headers.get("x-vibestack-namespace")?.trim() ||
-          req.headers.get("x-mock-session")?.trim() ||
-          "default";
+        const { namespace: sessionId } = resolveRequestNamespace(req, new URL(req.url));
         return {
           registry: mock.registry,
           chaos: mock.chaos,

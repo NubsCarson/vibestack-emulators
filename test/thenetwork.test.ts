@@ -1,11 +1,11 @@
 import { createHash, createHmac } from "node:crypto"
 import { expect, test } from "vitest"
-import { buildMockServicesEnv, createMockGmailClient, startMockServices } from "../emulators/thenetwork/index.ts"
+import { bootSimulationMode, buildMockServicesEnv, createMockGmailClient, startMockServices } from "../emulators/thenetwork/index.ts"
 
 // spec/index.md, "Story: Exchange messages"
 test("The Network signs delivery at the advertised Cloud origin and reads the same receipt on retry", async () => {
   const startMs = Date.UTC(2026, 11, 17)
-  const server = await startMockServices({ port: 0, startMs, seed: 42 })
+  const server = await startMockServices({ port: 0, startMs, seed: 42, authClock: { now: () => startMs } })
   try {
     const env = buildMockServicesEnv(server.url)
     expect(env.NETWORK_CLOUD_DELIVERY_ORIGIN).toBe(server.url)
@@ -24,6 +24,10 @@ test("The Network signs delivery at the advertised Cloud origin and reads the sa
     }
     expect((await send(path, body + " ")).status).toBe(401)
     expect((await send(path + "/receipt")).status).toBe(422)
+    const advance = await fetch(server.url + "/_mock/clock", {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ advanceMs: 86400000 }),
+    })
+    expect(advance.ok).toBe(true)
     const first = await (await send(path)).json()
     expect(first).toMatchObject({ ok: true, replayed: false, providerMessageIds: [expect.any(String)] })
     for (const route of [path, path + "/receipt"]) {
@@ -105,3 +109,28 @@ test("The Network agent can open every catalog site on the process that owns the
   }
   await expect(fetch(child.url + "/_mock/health")).rejects.toThrow()
 }, 60_000)
+
+// spec/index.md, "Story: Enter a simulation"
+test("A browser cookie selects the same storage on both listeners, including after reset", async () => {
+  const sim = await bootSimulationMode({ seed: 42, port: 0, installGlobalFetch: false })
+  try {
+    const headers = { cookie: "vibestack-ns=alpha" }
+    const other = { "x-vibestack-namespace": "beta" }
+    const main = sim.mock.url + "/s3"
+    const file = "/example/document"
+    for (const [init, body] of [[headers, "one"], [other, "two"]] as const) {
+      const put = await fetch(sim.r2Endpoint + file, { method: "PUT", headers: init, body })
+      expect(put.ok).toBe(true)
+      expect(await (await fetch(main + file, { headers: init })).text()).toBe(body)
+    }
+    const privateFile = "/sim-photos/photo"
+    expect((await fetch(sim.r2Endpoint + privateFile, { headers })).status).toBe(400)
+    const reset = await fetch(sim.mock.url + "/__control/reset", { method: "POST", headers })
+    expect(reset.ok).toBe(true)
+    expect((await fetch(sim.r2Endpoint + file, { headers })).status).toBe(404)
+    expect(await (await fetch(sim.r2Endpoint + file, { headers: other })).text()).toBe("two")
+    expect((await fetch(main + privateFile, { headers })).status).toBe(400)
+  } finally {
+    await sim.stop(true)
+  }
+})

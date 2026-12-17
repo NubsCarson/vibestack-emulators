@@ -49,6 +49,7 @@ process.on("message", (command: HostCommand) => {
     seed,
     startMs,
     clock: realtime ? wallClock : undefined,
+    authClock: realtime ? wallClock : undefined,
     livingWorld,
     rootListeners: true,
     installGlobalFetch: false,
