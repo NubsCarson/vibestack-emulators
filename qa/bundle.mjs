@@ -16,12 +16,12 @@ const out = join(root,"dist")
 const manifest = JSON.parse(readFileSync(join(root,"emulators/manifest.json"),"utf8"))
 const publicPath = path => path.replace(/\.vibe$/,".ts")
 const isGtm = entry => archiveCommand(entry.startCommand).startsWith("node emulators/gtm/")
-const entries = manifest.entries.filter(entry => full || !isGtm(entry))
+const entries = manifest.entries.filter(entry => full || (!isGtm(entry) && entry.service !== "thenetwork"))
 const scratch = mkdtempSync(join(realpathSync(tmpdir()),name+"-"))
 const stage = join(scratch,"source")
 const extracted = join(scratch,"archive")
 const generated = ["gen/_machine.ts","gen/index.ts","gen/index.effect.vibe"]
-const runtime = ["server.js","fixtures.js","index.mjs","LICENSE"].map(f => "emulators/vibestack/"+f)
+const runtime = ["server.js","fixtures.js","index.mjs","LICENSE",...(full ? ["redact.js"] : [])].map(f => "emulators/vibestack/"+f)
 const json = (file,value) => writeFileSync(join(stage,file),JSON.stringify(value,null,2)+"\n")
 
 async function launch(cwd,entry) {
@@ -82,7 +82,8 @@ try {
   mkdirSync(dir)
   for (const js of ["server.js","fixtures.js"]) cpSync(new URL(js,lib),join(dir,js))
   cpSync(new URL("../../LICENSE",lib),join(dir,"LICENSE"))
-  writeFileSync(join(dir,"index.mjs"),'export * from "./server.js"\nexport * from "./fixtures.js"\n')
+  if (full) cpSync(new URL("../redact.js",lib),join(dir,"redact.js"))
+  writeFileSync(join(dir,"index.mjs"),'export * from "./server.js"\nexport * from "./fixtures.js"\n' + (full ? 'export * from "./redact.js"\n' : ""))
   const virtual = [...compiled.keys()].filter(path => !path.endsWith(".vibe"))
   for (const entry of entries) {
     const own = entry.service === "websites" ? [...entry.files,...generated] : entry.files
@@ -101,7 +102,7 @@ try {
       test:"node qa/portable.mjs","data:test":"node qa/data.mjs",provider:"node emulators/providers.ts",
       twins:"node qa/consumer.mjs",evidence:"node qa/evidence.mjs",fidelity:"node qa/fidelity.mjs",gallery:"node qa/gallery.mjs",upstream:"node emulators/catalog.mjs",
       "platform:provider":"node emulators/platform/serve.mjs --service","platform:test":"node qa/platform.mjs",
-      ...(full ? {"gtm:provider":"node emulators/gtm/service.ts","gtm:test":"node qa/gtm.mjs"} : {})
+      ...(full ? {"thenetwork:provider":"node emulators/thenetwork/cli.ts","gtm:provider":"node emulators/gtm/service.ts","gtm:test":"node qa/gtm.mjs"} : {})
     }
   })
   const archive = name+".tar.gz"

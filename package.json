@@ -31,6 +31,7 @@
     "platform:provider": "node --import vibelang/register emulators/platform/serve.mjs --service",
     "data:test": "node --import vibelang/register qa/data.mjs",
     "platform:test": "node --import vibelang/register qa/platform.mjs",
+    "thenetwork:provider": "node emulators/thenetwork/cli.ts",
     "gtm:provider": "node --import vibelang/register emulators/gtm/service.vibe",
     "gtm:test": "node --import vibelang/register qa/gtm.mjs",
     "gtm:export": "node --import vibelang/register qa/gtm-export.mjs"

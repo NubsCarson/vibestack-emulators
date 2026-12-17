@@ -118,7 +118,7 @@ function services() {
     const values = baseUrlNames(entry).map(name=>[name,origin])
     const paths = Object.entries(baseUrlPaths[service] ?? {}).map(([name,path])=>[name,origin+path])
     return {service,baseUrlEnv,kind,startCommand,port,healthPath,environment:Object.fromEntries([...values,...paths]),
-      full:startCommand.startsWith("node emulators/gtm/")}
+      full:startCommand.startsWith("node emulators/gtm/") || startCommand.startsWith("node emulators/thenetwork/")}
   }).sort((a,b)=>a.service.localeCompare(b.service))
 }
 

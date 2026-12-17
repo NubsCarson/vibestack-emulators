@@ -89,6 +89,7 @@ export function registry(run: string, query: string, routes = apiRoutes) {
     const platform = script.startsWith("emulators/platform/")
     const provider = /^emulators\/providers\.\w+$/.test(script)
     const command = gtm ? "pnpm gtm:provider " : platform ? "pnpm platform:provider " : "pnpm provider "
+    const launch = service.service === "thenetwork" ? "pnpm thenetwork:provider" : command + esc(service.service)
     const paths = [...Object.entries(baseUrlPaths[service.service] ?? {}).map(([name,path]) => [name,"{origin}" + path]),
       ...Object.entries(baseUrlSockets[service.service] ?? {}).map(([name,offset]) => [name,`ws://{host}:{port+${String(offset)}}`])]
     const clients = paths.length ? `<details><summary>${glyph("external","Client URLs")}<b>${paths.length}</b></summary><dl>${paths.map(([name,url]) =>
@@ -96,7 +97,7 @@ export function registry(run: string, query: string, routes = apiRoutes) {
     const markers = [...fixtures[service.service] ?? [],...platform && service.kind === "llm" ? gateways : []]
     const node = provider ? service.startCommand + " --json" : service.startCommand
     return `<tr><th scope="row">${kind(service.kind)}${esc(service.service)}</th>
-      <td><code title="${esc(node)}">${command}${esc(service.service)}</code>
+      <td><code title="${esc(node)}">${launch}</code>
         ${markers.length ? `<div class="verbs">${markers.map(m => `<code>${esc(m)}</code>`).join("")}</div>` : ""}</td>
       <td>${baseUrlNames(service).map(name => `<code>${esc(name)}</code>`).join("<br>")}${clients}</td><td><code>${esc(service.healthPath)}</code>${gtm ? glyph("server","Restart the server") : glyph("reset","POST /__control/reset")}</td></tr>`
   }
