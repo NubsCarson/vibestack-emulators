@@ -5,6 +5,6 @@ export default defineConfig({
   plugins: [vibelang()],
   test: {
     include: ["**/*.test.{vibe,ts,mjs}"],
-    exclude: [...configDefaults.exclude, ".worktrees/**", ".claude/**"],
+    exclude: [...configDefaults.exclude, ".cache/**", ".worktrees/**", ".claude/**"],
   },
 })

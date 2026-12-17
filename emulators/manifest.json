@@ -15863,10 +15863,14 @@
         "emulators/gtm/api/x-media.host.ts",
         "emulators/gtm/api/x-media.vibe",
         "emulators/gtm/fixtures/agent-fixture.mjs",
+        "emulators/gtm/fixtures/bluesky-receipt.json",
         "emulators/gtm/fixtures/board-evidence.json",
         "emulators/gtm/fixtures/captures/ashbyhq/public-jobs.json",
         "emulators/gtm/fixtures/captures/greenhouse/public-jobs.json",
         "emulators/gtm/fixtures/captures/lever/public-jobs.json",
+        "emulators/gtm/fixtures/mastodon-receipt.json",
+        "emulators/gtm/fixtures/provider-http.host.ts",
+        "emulators/gtm/fixtures/provider-http.vibe",
         "emulators/gtm/fixtures/provider-responses.vibe",
         "emulators/gtm/fixtures/reports/search-performance-after.csv",
         "emulators/gtm/fixtures/reports/search-performance-before.csv",
@@ -15901,7 +15905,7 @@
       "notes": "Go-to-market loopback simulation. Start with pnpm gtm:provider marketing. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "8ee8ab39df3c07e498a41114e5c6d10023cdf21245aa1be68bfc634850c7ddc9"
+      "contractHash": "e96c02b44252157ef28381e741bfe1551a8fbddd84eca749bbfba2f3cb943f53"
     },
     {
       "service": "apollo",
@@ -15946,10 +15950,14 @@
         "emulators/gtm/api/x-media.host.ts",
         "emulators/gtm/api/x-media.vibe",
         "emulators/gtm/fixtures/agent-fixture.mjs",
+        "emulators/gtm/fixtures/bluesky-receipt.json",
         "emulators/gtm/fixtures/board-evidence.json",
         "emulators/gtm/fixtures/captures/ashbyhq/public-jobs.json",
         "emulators/gtm/fixtures/captures/greenhouse/public-jobs.json",
         "emulators/gtm/fixtures/captures/lever/public-jobs.json",
+        "emulators/gtm/fixtures/mastodon-receipt.json",
+        "emulators/gtm/fixtures/provider-http.host.ts",
+        "emulators/gtm/fixtures/provider-http.vibe",
         "emulators/gtm/fixtures/provider-responses.vibe",
         "emulators/gtm/fixtures/reports/search-performance-after.csv",
         "emulators/gtm/fixtures/reports/search-performance-before.csv",
@@ -15984,7 +15992,7 @@
       "notes": "Go-to-market loopback simulation. Start with pnpm gtm:provider apollo. Restart to clear state. Test credential x-api-key: sim-apollo-api-key. POST /api/v1/mixed_people/search serves the legacy people search shape. people/match resolves by id, then email or hashed_email, then linkedin_url; names are hints and obfuscated last names match their initial.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "8ee8ab39df3c07e498a41114e5c6d10023cdf21245aa1be68bfc634850c7ddc9"
+      "contractHash": "e96c02b44252157ef28381e741bfe1551a8fbddd84eca749bbfba2f3cb943f53"
     },
     {
       "service": "social",
@@ -16029,10 +16037,14 @@
         "emulators/gtm/api/x-media.host.ts",
         "emulators/gtm/api/x-media.vibe",
         "emulators/gtm/fixtures/agent-fixture.mjs",
+        "emulators/gtm/fixtures/bluesky-receipt.json",
         "emulators/gtm/fixtures/board-evidence.json",
         "emulators/gtm/fixtures/captures/ashbyhq/public-jobs.json",
         "emulators/gtm/fixtures/captures/greenhouse/public-jobs.json",
         "emulators/gtm/fixtures/captures/lever/public-jobs.json",
+        "emulators/gtm/fixtures/mastodon-receipt.json",
+        "emulators/gtm/fixtures/provider-http.host.ts",
+        "emulators/gtm/fixtures/provider-http.vibe",
         "emulators/gtm/fixtures/provider-responses.vibe",
         "emulators/gtm/fixtures/reports/search-performance-after.csv",
         "emulators/gtm/fixtures/reports/search-performance-before.csv",
@@ -16067,7 +16079,7 @@
       "notes": "Go-to-market loopback simulation. Start with pnpm gtm:provider social. Restart to clear state. Test credential authorization: Bearer rehearsal-x or Bearer rehearsal-facebook or Bearer rehearsal-instagram or Bearer rehearsal-mastodon or Bearer rehearsal-bluesky or Bearer rehearsal-tiktok or Bearer rehearsal-youtube (one per network, for example Bearer rehearsal-x for every X API v2 route). Instagram and Facebook Graph routes accept any version from v2.0 to v27.0 and resolve me to the token's account; graph.instagram.com content publishing (/{ig-user-id|me}/media, /media_publish, ?fields=status_code) and messaging (/{id|me}/messages, /conversations) share this origin. Graph calls take their parameters from the query string, a form body or JSON and access_token from the Authorization header or a parameter. POST /__control/seed {channel: instagram, sender} with Bearer rehearsal-instagram opens a 24-hour messaging window for that sender.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "8ee8ab39df3c07e498a41114e5c6d10023cdf21245aa1be68bfc634850c7ddc9"
+      "contractHash": "e96c02b44252157ef28381e741bfe1551a8fbddd84eca749bbfba2f3cb943f53"
     },
     {
       "service": "boards",
@@ -16112,10 +16124,14 @@
         "emulators/gtm/api/x-media.host.ts",
         "emulators/gtm/api/x-media.vibe",
         "emulators/gtm/fixtures/agent-fixture.mjs",
+        "emulators/gtm/fixtures/bluesky-receipt.json",
         "emulators/gtm/fixtures/board-evidence.json",
         "emulators/gtm/fixtures/captures/ashbyhq/public-jobs.json",
         "emulators/gtm/fixtures/captures/greenhouse/public-jobs.json",
         "emulators/gtm/fixtures/captures/lever/public-jobs.json",
+        "emulators/gtm/fixtures/mastodon-receipt.json",
+        "emulators/gtm/fixtures/provider-http.host.ts",
+        "emulators/gtm/fixtures/provider-http.vibe",
         "emulators/gtm/fixtures/provider-responses.vibe",
         "emulators/gtm/fixtures/reports/search-performance-after.csv",
         "emulators/gtm/fixtures/reports/search-performance-before.csv",
@@ -16150,7 +16166,7 @@
       "notes": "Go-to-market loopback simulation. Start with pnpm gtm:provider boards. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "8ee8ab39df3c07e498a41114e5c6d10023cdf21245aa1be68bfc634850c7ddc9"
+      "contractHash": "e96c02b44252157ef28381e741bfe1551a8fbddd84eca749bbfba2f3cb943f53"
     },
     {
       "service": "community",
@@ -16195,10 +16211,14 @@
         "emulators/gtm/api/x-media.host.ts",
         "emulators/gtm/api/x-media.vibe",
         "emulators/gtm/fixtures/agent-fixture.mjs",
+        "emulators/gtm/fixtures/bluesky-receipt.json",
         "emulators/gtm/fixtures/board-evidence.json",
         "emulators/gtm/fixtures/captures/ashbyhq/public-jobs.json",
         "emulators/gtm/fixtures/captures/greenhouse/public-jobs.json",
         "emulators/gtm/fixtures/captures/lever/public-jobs.json",
+        "emulators/gtm/fixtures/mastodon-receipt.json",
+        "emulators/gtm/fixtures/provider-http.host.ts",
+        "emulators/gtm/fixtures/provider-http.vibe",
         "emulators/gtm/fixtures/provider-responses.vibe",
         "emulators/gtm/fixtures/reports/search-performance-after.csv",
         "emulators/gtm/fixtures/reports/search-performance-before.csv",
@@ -16233,7 +16253,7 @@
       "notes": "Go-to-market loopback simulation. Start with pnpm gtm:provider community. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "8ee8ab39df3c07e498a41114e5c6d10023cdf21245aa1be68bfc634850c7ddc9"
+      "contractHash": "e96c02b44252157ef28381e741bfe1551a8fbddd84eca749bbfba2f3cb943f53"
     },
     {
       "service": "mail",
@@ -16278,10 +16298,14 @@
         "emulators/gtm/api/x-media.host.ts",
         "emulators/gtm/api/x-media.vibe",
         "emulators/gtm/fixtures/agent-fixture.mjs",
+        "emulators/gtm/fixtures/bluesky-receipt.json",
         "emulators/gtm/fixtures/board-evidence.json",
         "emulators/gtm/fixtures/captures/ashbyhq/public-jobs.json",
         "emulators/gtm/fixtures/captures/greenhouse/public-jobs.json",
         "emulators/gtm/fixtures/captures/lever/public-jobs.json",
+        "emulators/gtm/fixtures/mastodon-receipt.json",
+        "emulators/gtm/fixtures/provider-http.host.ts",
+        "emulators/gtm/fixtures/provider-http.vibe",
         "emulators/gtm/fixtures/provider-responses.vibe",
         "emulators/gtm/fixtures/reports/search-performance-after.csv",
         "emulators/gtm/fixtures/reports/search-performance-before.csv",
@@ -16316,7 +16340,7 @@
       "notes": "Go-to-market loopback simulation. Start with pnpm gtm:provider mail. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "8ee8ab39df3c07e498a41114e5c6d10023cdf21245aa1be68bfc634850c7ddc9"
+      "contractHash": "e96c02b44252157ef28381e741bfe1551a8fbddd84eca749bbfba2f3cb943f53"
     },
     {
       "service": "page-reels",
@@ -16361,10 +16385,14 @@
         "emulators/gtm/api/x-media.host.ts",
         "emulators/gtm/api/x-media.vibe",
         "emulators/gtm/fixtures/agent-fixture.mjs",
+        "emulators/gtm/fixtures/bluesky-receipt.json",
         "emulators/gtm/fixtures/board-evidence.json",
         "emulators/gtm/fixtures/captures/ashbyhq/public-jobs.json",
         "emulators/gtm/fixtures/captures/greenhouse/public-jobs.json",
         "emulators/gtm/fixtures/captures/lever/public-jobs.json",
+        "emulators/gtm/fixtures/mastodon-receipt.json",
+        "emulators/gtm/fixtures/provider-http.host.ts",
+        "emulators/gtm/fixtures/provider-http.vibe",
         "emulators/gtm/fixtures/provider-responses.vibe",
         "emulators/gtm/fixtures/reports/search-performance-after.csv",
         "emulators/gtm/fixtures/reports/search-performance-before.csv",
@@ -16399,7 +16427,7 @@
       "notes": "Go-to-market loopback simulation. Start with pnpm gtm:provider page-reels. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "8ee8ab39df3c07e498a41114e5c6d10023cdf21245aa1be68bfc634850c7ddc9"
+      "contractHash": "e96c02b44252157ef28381e741bfe1551a8fbddd84eca749bbfba2f3cb943f53"
     },
     {
       "service": "professional",
@@ -16444,10 +16472,14 @@
         "emulators/gtm/api/x-media.host.ts",
         "emulators/gtm/api/x-media.vibe",
         "emulators/gtm/fixtures/agent-fixture.mjs",
+        "emulators/gtm/fixtures/bluesky-receipt.json",
         "emulators/gtm/fixtures/board-evidence.json",
         "emulators/gtm/fixtures/captures/ashbyhq/public-jobs.json",
         "emulators/gtm/fixtures/captures/greenhouse/public-jobs.json",
         "emulators/gtm/fixtures/captures/lever/public-jobs.json",
+        "emulators/gtm/fixtures/mastodon-receipt.json",
+        "emulators/gtm/fixtures/provider-http.host.ts",
+        "emulators/gtm/fixtures/provider-http.vibe",
         "emulators/gtm/fixtures/provider-responses.vibe",
         "emulators/gtm/fixtures/reports/search-performance-after.csv",
         "emulators/gtm/fixtures/reports/search-performance-before.csv",
@@ -16482,7 +16514,7 @@
       "notes": "Go-to-market loopback simulation. Start with pnpm gtm:provider professional. Restart to clear state. LinkedIn v2 also serves GET /v2/people/(id:{id}) and ?ids=List((id:...)), POST /v2/invitations (x-restli-id and x-linkedin-id), GET /v2/invitations?q=inviter (states or state, sources, invitees, invitations, timeFrame; every invitation sent through the API has source OTHER) and ?q=invitee (states or state, inviters, hasCustomizedMessage, timeFrame), GET /v2/invitations/{urn}, POST /v2/invitations?action=inviterClosingInvitation (WITHDRAW for a PENDING invitation; ABORT applies only to an UNSENT one, and every invitation is sent when created, so ABORT returns 422) and ?action=inviteeClosingInvitation (ACCEPT, IGNORE, REJECT or REPORT_SPAM, which leaves the invitation REJECTED, with each validationToken) and POST /v2/messages to first-degree connections. POST /__control/invitations {inviter: urn:li:person:{id}} seeds an invitation the member received; POST /__control/invitations/{urn} {status: ACCEPTED, IGNORED, REJECTED or WITHDRAWN} answers a sent one on the invitee's behalf.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "8ee8ab39df3c07e498a41114e5c6d10023cdf21245aa1be68bfc634850c7ddc9"
+      "contractHash": "e96c02b44252157ef28381e741bfe1551a8fbddd84eca749bbfba2f3cb943f53"
     },
     {
       "service": "threads",
@@ -16527,10 +16559,14 @@
         "emulators/gtm/api/x-media.host.ts",
         "emulators/gtm/api/x-media.vibe",
         "emulators/gtm/fixtures/agent-fixture.mjs",
+        "emulators/gtm/fixtures/bluesky-receipt.json",
         "emulators/gtm/fixtures/board-evidence.json",
         "emulators/gtm/fixtures/captures/ashbyhq/public-jobs.json",
         "emulators/gtm/fixtures/captures/greenhouse/public-jobs.json",
         "emulators/gtm/fixtures/captures/lever/public-jobs.json",
+        "emulators/gtm/fixtures/mastodon-receipt.json",
+        "emulators/gtm/fixtures/provider-http.host.ts",
+        "emulators/gtm/fixtures/provider-http.vibe",
         "emulators/gtm/fixtures/provider-responses.vibe",
         "emulators/gtm/fixtures/reports/search-performance-after.csv",
         "emulators/gtm/fixtures/reports/search-performance-before.csv",
@@ -16565,7 +16601,7 @@
       "notes": "Go-to-market loopback simulation. Start with pnpm gtm:provider threads. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "8ee8ab39df3c07e498a41114e5c6d10023cdf21245aa1be68bfc634850c7ddc9"
+      "contractHash": "e96c02b44252157ef28381e741bfe1551a8fbddd84eca749bbfba2f3cb943f53"
     },
     {
       "service": "pinterest",
@@ -16610,10 +16646,14 @@
         "emulators/gtm/api/x-media.host.ts",
         "emulators/gtm/api/x-media.vibe",
         "emulators/gtm/fixtures/agent-fixture.mjs",
+        "emulators/gtm/fixtures/bluesky-receipt.json",
         "emulators/gtm/fixtures/board-evidence.json",
         "emulators/gtm/fixtures/captures/ashbyhq/public-jobs.json",
         "emulators/gtm/fixtures/captures/greenhouse/public-jobs.json",
         "emulators/gtm/fixtures/captures/lever/public-jobs.json",
+        "emulators/gtm/fixtures/mastodon-receipt.json",
+        "emulators/gtm/fixtures/provider-http.host.ts",
+        "emulators/gtm/fixtures/provider-http.vibe",
         "emulators/gtm/fixtures/provider-responses.vibe",
         "emulators/gtm/fixtures/reports/search-performance-after.csv",
         "emulators/gtm/fixtures/reports/search-performance-before.csv",
@@ -16648,7 +16688,7 @@
       "notes": "Go-to-market loopback simulation. Start with pnpm gtm:provider pinterest. Restart to clear state.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "8ee8ab39df3c07e498a41114e5c6d10023cdf21245aa1be68bfc634850c7ddc9"
+      "contractHash": "e96c02b44252157ef28381e741bfe1551a8fbddd84eca749bbfba2f3cb943f53"
     },
     {
       "service": "x",
@@ -19647,5 +19687,9 @@
       "status": "unverified",
       "contractHash": "cf72ea98c77a233b998d76b1449eaf6c8e6a9724637a73bf4e9da8ebf2eddca8"
     }
+  ],
+  "ignoreHosts": [
+    "youtu.be",
+    "youtube.com"
   ]
 }

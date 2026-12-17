@@ -18,6 +18,7 @@ import { markers } from "../emulators/data/markers.vibe";
 import { decodeFeed } from "../emulators/gtm/api/boards-feed.vibe";
 import { startSocialEmulator } from "../emulators/gtm/api/social-emulator.vibe";
 import { emulatorConnection, startMailEmulator } from "../emulators/gtm/api/mail-emulator.vibe";
+import { startApolloProbe, startBlueskyReplay, startMastodonReplay } from "../emulators/gtm/fixtures/provider-http.vibe";
 
 // spec/index.md, "Story: Enter a simulation / Only this machine reaches a site, by a loopback name or a hostname the catalog lists"
 async function checkFixtureListener() {
@@ -974,6 +975,26 @@ async function clientHelpers() {
   assert.equal(reelExample.videoUrl, "https://media.example.com/" + digest + ".mp4");
   const mail = await startMailEmulator();
   try { assert.equal(emulatorConnection(mail), undefined); } finally { await mail.close(); }
+  const apolloProbe = await startApolloProbe();
+  try {
+    const res = await fetch(apolloProbe.origin + "/api/v1/mixed_people/api_search", {
+      method: "POST", headers: { "x-api-key": apolloApiKey, "content-type": "application/json" }, body: "{}",
+    });
+    assert.equal(res.status, 200);
+    assert.equal(apolloProbe.attempts, 1);
+  } finally { await apolloProbe.close(); }
+  const blueskySample = JSON.parse(readFileSync(new URL("../emulators/gtm/fixtures/bluesky-receipt.json", import.meta.url), "utf8"));
+  const bluesky = await startBlueskyReplay(blueskySample.projection);
+  try {
+    const res = await fetch(bluesky.origin + "/xrpc/com.atproto.server.getSession", { headers: { authorization: "Bearer rehearsal-bluesky" } });
+    assert.equal(res.status, 200);
+  } finally { await bluesky.close(); }
+  const mastodonSample = JSON.parse(readFileSync(new URL("../emulators/gtm/fixtures/mastodon-receipt.json", import.meta.url), "utf8"));
+  const mastodon = await startMastodonReplay(mastodonSample.projection);
+  try {
+    const res = await fetch(mastodon.origin + "/api/v1/accounts/verify_credentials", { headers: { authorization: "Bearer rehearsal-mastodon" } });
+    assert.equal(res.status, 200);
+  } finally { await mastodon.close(); }
 }
 
 function deliveryNotices() {

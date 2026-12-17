@@ -1,0 +1,368 @@
+import type { IncomingHttpHeaders, RequestListener, ServerResponse } from "node:http";
+import { Schema as S } from "effect";
+import { apolloApiKey, matchPath, searchPath } from "../api/apollo-query.vibe";
+import { startBoardsEmulator } from "../api/boards-emulator.vibe";
+import { jobFeedExamples } from "../api/boards-feed.vibe";
+import { closeServer, httpServer, listen } from "../api/shared.host.ts";
+import { parse, requireThat } from "../api/shared.vibe";
+import { threadsExample } from "../api/social-fixtures.vibe";
+import { proxyTo } from "./provider-http.host.ts";
+import {
+  apolloPerson, instagramAccount, instagramComments, instagramContainer, instagramProcessing,
+  tiktokCreator, xPost, xUser, youtubeChannels, youtubeComments,
+} from "./provider-responses.vibe";
+
+type Provider = "apollo" | "boards" | "x" | "instagram" | "threads" | "youtube" | "tiktok" | "upload";
+type Observation = { verb: string; url: string; size: number; headers: IncomingHttpHeaders };
+type ProbeRequest = { route: string; url: URL };
+
+async function listenProbe(listener: RequestListener) {
+  const server = httpServer({ requestTimeout: 10000, headersTimeout: 5000 }, listener);
+  await listen(server, 0);
+  const address = server.address();
+  if (!address || typeof address === "string") throw new Error("Missing fixture address");
+  return {
+    origin: "http://127.0.0.1:" + address.port,
+    close: () => closeServer(server),
+  };
+}
+
+function authenticated(provider: Provider, { route, url }: ProbeRequest, headers: IncomingHttpHeaders) {
+  if (headers["x-api-key"] !== (provider === "apollo" ? apolloApiKey : undefined)) return false;
+  if (provider === "apollo" || provider === "boards" || (provider === "upload" && route === "PUT /video/")) {
+    return headers.authorization === undefined;
+  }
+  const channel = provider === "upload" ? (url.pathname.startsWith("/v2/") ? "tiktok" : "youtube") : provider;
+  return headers.authorization === "Bearer rehearsal-" + channel;
+}
+
+async function probe<const Cases extends Record<string, unknown>>(
+  provider: Provider, variants: Cases, initial: keyof Cases,
+  respond: (request: ProbeRequest, response: ServerResponse, variant: Cases[keyof Cases]) => void,
+) {
+  let selected = initial;
+  let attempts = 0;
+  const requests: Observation[] = [];
+  const server = await listenProbe((req, res) => {
+    attempts++;
+    const { method: verb = "", url: path = "", headers } = req;
+    const url = URL.parse(path, server.origin);
+    if (headers.host !== url?.host || headers.origin !== undefined || headers.cookie !== undefined || !path.startsWith("/") ||
+        path.startsWith("//") || !url || url.origin !== server.origin || url.username || url.password) {
+      req.resume();
+      res.writeHead(403).end();
+      return;
+    }
+    const request = { route: verb + " " + url.pathname, url };
+    if (!authenticated(provider, request, headers)) {
+      req.resume();
+      res.writeHead(401).end();
+      return;
+    }
+    let size = 0;
+    req.on("data", (chunk: Uint8Array) => { size += chunk.length; });
+    req.on("end", () => {
+      if (size > 1024 * 1024 || attempts > 128) {
+        res.writeHead(413).end();
+        return;
+      }
+      requests.push({ verb, url: path, size, headers });
+      res.setHeader("cache-control", "no-store");
+      res.setHeader("content-type", "application/json");
+      respond(request, res, variants[selected]);
+    });
+  });
+  return {
+    ...server,
+    get attempts() { return attempts; },
+    get requests() { return requests.slice(); },
+    select(next: keyof Cases) {
+      requireThat(Object.hasOwn(variants, next), "Unknown provider fixture");
+      selected = next;
+      attempts = 0;
+      requests.length = 0;
+    },
+  };
+}
+
+async function statusReplay<const Cases extends Record<string, object>>(
+  channel: "Mastodon" | "Bluesky", identity: string, profile: object, status: string, cases: Cases, initial: keyof Cases,
+) {
+  const routes: string[] = [];
+  let selected = initial;
+  let attempts = 0;
+  const authorization = "Bearer rehearsal-" + channel.toLowerCase();
+  const server = await listenProbe((req, res) => {
+    attempts++;
+    req.resume();
+    if ("http://" + req.headers.host !== server.origin || req.headers.origin !== undefined || req.headers.cookie !== undefined ||
+        req.headers["x-api-key"] !== undefined || req.method !== "GET" || req.headers.authorization !== authorization ||
+        (req.url !== identity && req.url !== status)) {
+      res.writeHead(404).end();
+      return;
+    }
+    routes.push(req.url);
+    res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" });
+    res.end(JSON.stringify(req.url === identity ? profile : cases[selected]));
+  });
+  return {
+    ...server,
+    get routes() { return [...routes]; },
+    get attempts() { return attempts; },
+    select(next: keyof Cases) {
+      requireThat(Object.hasOwn(cases, next), "Unknown " + channel + " replay case");
+      routes.length = 0;
+      attempts = 0;
+      selected = next;
+    },
+  };
+}
+
+const json = (res: ServerResponse, body: unknown) => res.end(JSON.stringify(body));
+const notFound = (res: ServerResponse) => res.writeHead(404).end();
+
+export function startFeedProbe() {
+  const feeds = new Map(Object.entries(jobFeedExamples).map(([name, data]) => ["GET /" + name, data]));
+  return probe("boards", { exact: null }, "exact", ({ route }, res) => {
+    if (!feeds.has(route)) return notFound(res);
+    json(res, feeds.get(route));
+  });
+}
+
+export function startApolloProbe() {
+  return probe("apollo", { exact: "", malformed: "malformed", oversize: "oversize", html: "html" }, "exact",
+    ({ route }, res, mode) => {
+      if (route === "POST " + searchPath) return json(res, { people: [apolloPerson] });
+      if (route !== "POST " + matchPath) return notFound(res);
+      if (mode === "html") return res.writeHead(200, { "content-type": "text/html" }).end("private");
+      if (mode === "malformed") return res.end("{private");
+      if (mode === "oversize") return json(res, { person: apolloPerson, padding: "a".repeat(2 * 1024 * 1024) });
+      json(res, { person: apolloPerson });
+    });
+}
+
+const failures = {
+  disconnect: 0, redirect: 307, unauthorized: 401, forbidden: 403, limited: 429, timeout: 408, unavailable: 503,
+  partial: "partial",
+} as const;
+
+function acknowledge(res: ServerResponse, response: number | string | object) {
+  if (response === 0) return res.destroy();
+  if (response === 307) return res.writeHead(307, { location: "/unapproved" }).end("private");
+  if (typeof response === "number") return res.writeHead(response).end("private");
+  if (typeof response === "string") return res.writeHead(201).end(response);
+  json(res, response);
+}
+
+export function startXPostProbe() {
+  return probe("x", {
+    ...failures, invalid: 422, conflict: { data: { id: "123" }, errors: ["private"] },
+    malformedId: { data: { id: "private" } }, oversize: { data: { id: "123" }, extra: "x".repeat(262144) },
+  }, "disconnect", ({ route }, res, response) => {
+    if (route === "GET /2/users/me") return json(res, { data: xUser });
+    if (route !== "POST /2/tweets") return notFound(res);
+    if (typeof response === "object") res.statusCode = 201;
+    acknowledge(res, response);
+  });
+}
+
+export function startXMetricsProbe() {
+  const count = (like_count: number | string) => ({ ...xPost, public_metrics: { ...xPost.public_metrics, like_count } });
+  return probe("x", {
+    exact: xPost, otherPost: { ...xPost, id: "456" }, otherAuthor: { ...xPost, author_id: "102" },
+    missing: { id: "123" }, video: { ...xPost, attachments: { media_keys: ["13_123"] } },
+    nullMedia: { ...xPost, attachments: null }, negative: count(-1), fraction: count(0.5),
+    overflow: count(Number.MAX_SAFE_INTEGER + 1), text: count("sensitive"),
+  }, "exact", ({ route }, res, data) => {
+    if (route === "GET /2/users/me") return json(res, { data: xUser });
+    if (route !== "GET /2/tweets/123") return notFound(res);
+    json(res, { data });
+  });
+}
+
+export function startThreadsProbe() {
+  const { accountId } = threadsExample;
+  return probe("threads", { redirect: 307, misdirected: 421, oversize: "oversize", conflict: "conflict" }, "redirect",
+    ({ route }, res, mode) => {
+      if (route === "GET /v1.0/me") return json(res, { id: accountId });
+      if (route !== "POST /v1.0/" + accountId + "/threads") return notFound(res);
+      if (mode === 307) res.writeHead(307, { location: "/private-value" });
+      if (mode === 421) res.writeHead(421);
+      if (mode === "oversize") res.write(" ".repeat(262144));
+      json(res, mode === "conflict" ? { id: "12", error: { message: "private-value" } } : { id: "12" });
+    });
+}
+
+export function startContainerProbe() {
+  return probe("instagram", { processing: null }, "processing", ({ route }, res) => {
+    if (route === "GET /v27.0/me") return json(res, instagramAccount);
+    if (route === "POST /v27.0/103/media") return json(res, instagramContainer);
+    if (route === "GET /v27.0/100") return json(res, instagramProcessing);
+    notFound(res);
+  });
+}
+
+export function startInstagramReplyProbe() {
+  const { media, comments } = instagramComments("710");
+  return probe("instagram", {
+    ...failures, invalid: 400, parent: { id: "711" }, post: { id: "710" },
+    conflict: { id: "713", error: "private" }, oversize: { id: "714", extra: "z".repeat(262144) }, exact: { id: "715" },
+  }, "exact", ({ route }, res, reply) => {
+    if (route === "GET /v27.0/me") return json(res, instagramAccount);
+    if (route === "GET /v27.0/710") return json(res, media);
+    if (route === "GET /v27.0/710/comments") return json(res, comments);
+    if (route === "POST /v27.0/711/replies") return acknowledge(res, reply);
+    notFound(res);
+  });
+}
+
+export function startInstagramCursorProbe() {
+  const { media, comments } = instagramComments("710");
+  return probe("instagram", { missing: undefined, malformed: "bad?after=other", repeated: "25.case_1-a" }, "missing",
+    ({ route, url }, res, after) => {
+      if (route === "GET /v27.0/me") return json(res, instagramAccount);
+      if (route === "GET /v27.0/710") return json(res, media);
+      if (route !== "GET /v27.0/710/comments") return notFound(res);
+      const data = url.searchParams.has("after") ? comments.data.map(row => ({ ...row, id: "714" })) : comments.data;
+      json(res, { data, paging: { next: url.origin + "/wrong?after=forged", cursors: { after } } });
+    });
+}
+
+export function startYoutubeReplyProbe() {
+  const { author, video, thread, answer, ack } = youtubeComments("workshop123");
+  const videos = (items: object[]) => ({ items, reply: ack });
+  const reply = (value: object) => ({ items: [video], reply: value });
+  const changed = (fields: object) => reply({ ...ack, snippet: { ...answer, ...fields } });
+  return probe("youtube", {
+    exact: reply(ack), missing: videos([]), duplicate: videos([video, video]), otherPost: videos([{ ...video, id: "workshop124" }]),
+    otherOwner: videos([{ ...video, snippet: { channelId: author } }]),
+    processing: videos([{ ...video, status: { ...video.status, uploadStatus: "uploaded" } }]),
+    private: videos([{ ...video, status: { ...video.status, privacyStatus: "private" } }]),
+    empty: reply({}), parentId: reply({ ...ack, id: "UgParent" }), threadId: reply({ ...ack, id: "UgThread" }),
+    wrongParent: changed({ parentId: "UgThread" }), wrongAuthor: changed({ authorChannelId: { value: author } }),
+    wrongChannel: changed({ channelId: author }), wrongPost: changed({ videoId: "workshop124" }),
+    wrongText: changed({ textOriginal: "Changed" }), held: changed({ moderationStatus: "heldForReview" }),
+  }, "exact", ({ route }, res, value) => {
+    if (route === "GET /youtube/v3/channels") return json(res, youtubeChannels);
+    if (route === "GET /youtube/v3/videos") return json(res, { items: value.items });
+    if (route === "GET /youtube/v3/commentThreads") return json(res, { items: [thread] });
+    if (route === "POST /youtube/v3/comments") return json(res, value.reply);
+    notFound(res);
+  });
+}
+
+export async function startUploadProbe() {
+  let escaped = 0;
+  const other = await listenProbe((req, res) => {
+    escaped++;
+    req.resume();
+    res.writeHead(403).end();
+  });
+  try {
+    const server = await probe("upload", {
+      crossOrigin: "foreign", wrongPath: "path", credentials: "credentials", redirect: "local",
+    }, "crossOrigin", ({ route, url }, res, mode) => {
+      const destination = mode === "foreign" ? other.origin : mode === "path" ? url.origin + "/wrong" :
+        mode === "credentials" ? url.origin.replace("http://", "http://user@") : url.origin;
+      if (route === "PUT /video/" || route === "PUT /upload/youtube/v3/videos") {
+        return res.writeHead(307, { location: other.origin + "/redirect" }).end();
+      }
+      if (route === "GET /youtube/v3/channels") return json(res, youtubeChannels);
+      if (route === "POST /upload/youtube/v3/videos") {
+        res.setHeader("location", destination + "/upload/youtube/v3/videos?uploadType=resumable&upload_id=secret-part");
+        return res.end();
+      }
+      if (route === "GET /v2/user/info/") return json(res, { data: tiktokCreator, error: { code: "ok" } });
+      if (route !== "POST /v2/post/publish/inbox/video/init/") return notFound(res);
+      const data = { upload_url: destination + "/video/?upload_id=555&upload_token=secret-part", publish_id: "v_inbox_file~v2.555" };
+      json(res, { data, error: { code: "ok" } });
+    });
+    return {
+      origin: server.origin, select: server.select,
+      get attempts() { return server.attempts; },
+      get requests() { return server.requests; },
+      get escaped() { return escaped; },
+      async close() { await Promise.all([server.close(), other.close()]); },
+    };
+  } catch (error) {
+    await other.close();
+    throw error;
+  }
+}
+
+export async function startBoardScanProbe(beforeRead: (path: string) => boolean) {
+  const boards = await startBoardsEmulator();
+  try {
+    const upstream = new URL(boards.origin);
+    const gateway = await listenProbe((req, res) => {
+      const path = req.url ?? "/";
+      const { origin, authorization, cookie } = req.headers;
+      const read = req.method === "GET" && path !== "/health" && !origin && !authorization && !cookie && !req.headers["x-api-key"];
+      if (read && !beforeRead(path)) {
+        req.resume();
+        res.writeHead(503, { "content-type": "application/json" }).end(JSON.stringify({ error: "Scan interrupted" }));
+        return;
+      }
+      proxyTo(upstream, req, res, path);
+    });
+    return { origin: gateway.origin, async close() { await Promise.all([gateway.close(), boards.close()]); } };
+  } catch (error) {
+    await boards.close();
+    throw error;
+  }
+}
+
+const did = "did:plc:z72i7hdynmk6r22z27h6tvur";
+const uri = "at://" + did + "/app.bsky.feed.post/3n4nsllwo622v";
+const blueskyCount = S.optionalKey(S.Int.check(S.isBetween({ minimum: 0, maximum: Number.MAX_SAFE_INTEGER })));
+const blueskyPost = S.Struct({
+  posts: S.Tuple([S.Struct({
+    uri: S.Literal(uri), author: S.Struct({ did: S.Literal(did) }), likeCount: blueskyCount, replyCount: blueskyCount, repostCount: blueskyCount,
+  })]),
+});
+
+export async function startBlueskyReplay(sample: unknown) {
+  const exact = parse(blueskyPost, sample);
+  const [post] = exact.posts;
+  if (post.likeCount === undefined && post.replyCount === undefined && post.repostCount === undefined) {
+    throw new Error("Expected at least one public counter");
+  }
+  const identity = "/xrpc/com.atproto.server.getSession";
+  const status = "/xrpc/app.bsky.feed.getPosts?uris=" + encodeURIComponent(uri);
+  const binding = { uri, author: { did } };
+  const row = (entry: object) => ({ posts: [entry] });
+  return statusReplay("Bluesky", identity, { did, handle: "bsky.app" }, status, {
+    exact,
+    reply: row({ ...binding, replyCount: 0 }),
+    like: row({ ...binding, likeCount: 0 }),
+    repost: row({ ...binding, repostCount: 0 }),
+    owner: row({ ...post, author: { did: "did:plc:aaaaaaaaaaaaaaaaaaaaaaaa" } }),
+    receipt: row({ ...post, uri: uri.slice(0, -1) + "w" }),
+    count: row({ ...post, repostCount: -1 }),
+    text: row({ ...post, likeCount: "843" }),
+    missing: row(binding),
+    empty: { posts: [] },
+    ambiguous: { posts: [post, post] },
+  }, "exact");
+}
+
+const mastodonCount = S.Int.check(S.isBetween({ minimum: 0, maximum: Number.MAX_SAFE_INTEGER }));
+
+export async function startMastodonReplay(sample: unknown) {
+  const post = parse(S.Struct({
+    id: S.Literal("117762358651459689"), account: S.Struct({ id: S.Literal("13179") }),
+    favourites_count: mastodonCount, replies_count: mastodonCount, reblogs_count: mastodonCount,
+  }), sample);
+  const identity = "/api/v1/accounts/verify_credentials";
+  const status = "/api/v1/statuses/" + post.id;
+  const binding = { id: post.id, account: post.account };
+  return statusReplay("Mastodon", identity, post.account, status, {
+    exact: post,
+    zero: { ...binding, favourites_count: 0, replies_count: 0, reblogs_count: 0 },
+    owner: { ...post, account: { id: "13178" } },
+    receipt: { ...post, id: "117762358651459688" },
+    count: { ...post, replies_count: -1 },
+    missing: { ...binding, replies_count: post.replies_count, reblogs_count: post.reblogs_count },
+    text: { ...post, favourites_count: "843" },
+  }, "exact");
+}

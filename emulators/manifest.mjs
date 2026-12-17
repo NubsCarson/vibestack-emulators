@@ -357,8 +357,9 @@ const entries = [{
   return {...entry, startCommand:entry.startCommand.replace(/^node (\S+)/,(_,script) => "node --import vibelang/register " + source(script)),
     files, provider:"vibestack-custom", status:"unverified", contractHash:computeContractHash(root,files)}
 })
+const ignoreHosts = ["youtu.be", "youtube.com"]
 const file = new URL("./manifest.json", import.meta.url)
-const output = JSON.stringify({version:1,entries}, null, 2) + "\n"
+const output = JSON.stringify({version:1,entries,ignoreHosts}, null, 2) + "\n"
 if (process.argv.includes("--check")) {
   if (readFileSync(file,"utf8") !== output) throw new Error("Refresh emulator hashes with pnpm manifest.")
 } else writeFileSync(file,output)
