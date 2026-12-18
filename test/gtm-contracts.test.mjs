@@ -1,3 +1,4 @@
+import { existsSync, readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import { researchTransport } from "../emulators/gtm/fixtures/research.vibe";
 import { gtmServiceNames, startGtmService } from "../emulators/gtm/service.vibe";
@@ -23,6 +24,19 @@ test("replays three public board shapes and refuses unreviewed inputs before any
 // spec/index.md, "Story: Enter a simulation / Only this machine reaches a site, by a loopback name or a hostname the catalog lists"
 test("each GTM service satisfies its loopback contract including refused operations", async () => {
   expect(Object.keys(providerProbes).sort()).toEqual([...gtmServiceNames].sort());
+  const root = new URL("../", import.meta.url);
+  const read = path => JSON.parse(readFileSync(new URL(path, root), "utf8"));
+  const kit = read("qa/gtm-kit.json");
+  const services = new Set([...Object.keys(kit.services), "websites"]);
+  const registry = read("emulators/manifest.json").entries.filter(entry => services.has(entry.service));
+  expect(registry.map(entry => entry.service).sort()).toEqual([...gtmServiceNames, "websites"].sort());
+  const files = new Set([...kit.files, ...registry.flatMap(entry => entry.files)]);
+  for (const file of files) {
+    expect(existsSync(new URL(file, root)), file).toBe(true);
+    if (!file.endsWith(".mjs")) continue;
+    const declaration = file.slice(0, -4) + ".d.mts";
+    if (existsSync(new URL(declaration, root))) expect(files.has(declaration), declaration).toBe(true);
+  }
   for (const name of gtmServiceNames) {
     const server = await startGtmService(name);
     try {

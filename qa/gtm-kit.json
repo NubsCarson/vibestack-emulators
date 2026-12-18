@@ -6,6 +6,7 @@
     "vibestack.json",
     "tsconfig.json",
     "spec/lock.json",
+    "emulators/wikipedia/portal.d.mts",
     "qa/agent.mjs",
     "qa/consumer.mjs",
     "qa/consumer-browser.mjs",
