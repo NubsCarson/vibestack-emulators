@@ -114,7 +114,7 @@ const packages = [...new Set(shipped.filter(id => !isBuiltin(id)).map(id => id.s
 assert.deepEqual(packages.filter(name => /^vibelang/.test(name)),[])
 const archive = gzipSync(JSON.stringify(files),{level:9})
 const lock = {
-  version:1, repository:"SlopDotCash/vibestack-emulators", directory:"emulators/gtm",
+  version:1, repository:"lalalune/vibestack-emulators", directory:"emulators/gtm",
   revision:git("rev-parse","HEAD").toString().trim(), tree,
   dependencies:Object.fromEntries(packages.map(name => [name,version(name)])),
   vendored:{effect:version("effect"),"vibelang-runtime":version("vibelang-runtime")},
@@ -124,7 +124,7 @@ const out = resolve(root,"dist")
 mkdirSync(out,{recursive:true})
 const scratch = mkdtempSync(resolve(out,"gtm-smoke-"))
 const surface = {
-  "service.ts":["gtmServiceNames","startGtmService"],
+  "service.ts":["gtmServiceNames","startGtmService","startGtmSuite"],
   "api/fixture-server.ts":["listenFixture","createLocalFixtureServer"],
   "api/apollo-query.ts":["apolloApiKey","apolloFilters","searchQuery"],
   "api/boards-feed.ts":["decodeFeed","posting"],
@@ -163,7 +163,7 @@ for (const [key,value] of Object.entries({ numberId:"0", copy:"", personIdSchema
   assert.throws(() => parse(fields,{ ...valid, [key]:value }))
 }
 assert.throws(() => parse(fields,{ ...valid, unreviewed:true }))
-const {gtmServiceNames,startGtmService} = await import(new URL("service.ts",dir).href)
+const {gtmServiceNames,startGtmService,startGtmSuite} = await import(new URL("service.ts",dir).href)
 for (const name of gtmServiceNames) {
   const service = await startGtmService(name)
   try {
@@ -173,6 +173,16 @@ for (const name of gtmServiceNames) {
   } finally {
     await service.close()
   }
+}
+const suite = await startGtmSuite()
+try {
+  assert.equal(new Set(Object.values(suite.endpoints)).size,gtmServiceNames.length)
+  assert.equal(typeof suite.mail.seedSentDraft,"function")
+  assert.equal(typeof suite.mail.seedReply,"function")
+  const response = await fetch(suite.endpoints.mail + "/health",{redirect:"error"})
+  assert.equal((await response.json()).service,"mail")
+} finally {
+  await suite.close()
 }
 process.stdout.write(JSON.stringify(names))
 `
