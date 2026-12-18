@@ -43,6 +43,39 @@ export async function startGtmService(name: string, port = 0) {
   return server;
 }
 
+// spec/index.md, "Story: Enter a simulation"
+export async function startGtmSuite(startSocial: () => ReturnType<typeof startSocialEmulator> = startSocialEmulator) {
+  const cleanup: Array<() => Promise<void>> = [];
+  async function open<T extends { close: () => Promise<void> }>(pending: Promise<T>) {
+    const service = await pending;
+    cleanup.push(() => service.close());
+    return service;
+  }
+  async function close() {
+    const results = await Promise.allSettled(cleanup.splice(0).reverse().map(stop => stop()));
+    for (const result of results) if (result.status === "rejected") throw new Error("Could not stop a GTM service");
+  }
+  try {
+    const professional = await open(services.professional(0));
+    const threads = await open(services.threads(0));
+    const pins = await open(services.pinterest(0));
+    const pageReels = await open(services["page-reels"](0));
+    const boards = await open(services.boards(0));
+    const apollo = await open(services.apollo(0));
+    const mail = await open(services.mail(0));
+    const community = await open(services.community(0));
+    const social = await open(startSocial());
+    const marketing = await open(services.marketing(0));
+    return { close, professional, threads, pins, pageReels, boards, apollo, mail, community, social, marketing,
+      endpoints: { boards: boards.origin, apollo: apollo.origin, mail: mail.origin, community: community.origin,
+        professional: professional.origin, threads: threads.origin, pins: pins.origin, page_reels: pageReels.origin,
+        social: social.origin, marketing: marketing.origin } };
+  } catch (error) {
+    await close();
+    throw error;
+  }
+}
+
 if (import.meta.main) {
   const { name, port } = commandLine();
   const service = await startGtmService(name, Number(port ?? 0));

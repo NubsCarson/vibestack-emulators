@@ -1,3 +1,5 @@
+import { createTrafficRecorder } from "./gtm-traffic.mjs";
+import { readSocialReceipt, startSocialReplay } from "./gtm-social.mjs";
 import { verifyRequestLog } from "./request-log.mjs";
 import { referenceCapture } from "../emulators/gtm/web/lab-reference.vibe";
 import { icon as labIcon, labIconPaths } from "../emulators/gtm/web/lab-icons.vibe";
@@ -11,14 +13,18 @@ import { request as httpRequest } from "node:http";
 import { listenFixture } from "../emulators/data/fixture-server.vibe";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { gtmServiceNames, startGtmService } from "../emulators/gtm/service.vibe";
+import { gtmServiceNames, startGtmService, startGtmSuite } from "../emulators/gtm/service.vibe";
 import { linkedinExample, pinsExample, reelExample, socialExamples, threadsExample, xVideoExample } from "../emulators/gtm/api/social-fixtures.vibe";
 import { apolloApiKey, apolloFilters, searchQuery } from "../emulators/gtm/api/apollo-query.vibe";
 import { markers } from "../emulators/data/markers.vibe";
 import { decodeFeed } from "../emulators/gtm/api/boards-feed.vibe";
 import { startSocialEmulator } from "../emulators/gtm/api/social-emulator.vibe";
 import { emulatorConnection, startMailEmulator } from "../emulators/gtm/api/mail-emulator.vibe";
-import { startApolloProbe, startBlueskyReplay, startMastodonReplay } from "../emulators/gtm/fixtures/provider-http.vibe";
+import {
+  startApolloProbe, startBoardScanProbe, startContainerProbe, startFeedProbe, startInstagramCursorProbe,
+  startInstagramReplyProbe, startThreadsProbe, startUploadProbe, startXMetricsProbe, startXPostProbe,
+  startYoutubeReplyProbe,
+} from "../emulators/gtm/fixtures/provider-http.vibe";
 
 // spec/index.md, "Story: Enter a simulation / Only this machine reaches a site, by a loopback name or a hostname the catalog lists"
 async function checkFixtureListener() {
@@ -74,7 +80,7 @@ function client(origin) {
   async function request(path, options = {}, expected = 200) {
     const url = new URL(path, origin);
     assert.equal(url.origin, origin);
-    const response = await fetch(url, { ...options, redirect: "error", signal: AbortSignal.timeout(10000) });
+    const response = await fetch(url, { ...options, redirect: expected === 307 ? "manual" : "error", signal: AbortSignal.timeout(10000) });
     assert.equal(response.status, expected, (options.method ?? "GET") + " " + path + " returned " + response.status);
     return response;
   }
@@ -146,6 +152,146 @@ async function apollo({ api, state }) {
   await api(enrich + "?domain=orbit.example", { headers: { "x-api-key": "live-key" } }, 401);
 }
 
+async function fixture(start, exercise) {
+  const service = await start();
+  try {
+    await exercise(service, client(service.origin));
+  } finally {
+    await service.close();
+  }
+}
+
+// spec/index.md, "Story: Find and select"
+async function providerLookups() {
+  const reads = [];
+  await fixture(() => startBoardScanProbe(path => reads.push(path) !== 2), async (_, { api }) => {
+    const first = "/v0/postings/paged?mode=json&skip=0&limit=50";
+    const more = "/v0/postings/paged?mode=json&skip=50&limit=50";
+    assert.equal((await api("/health")).service, "boards");
+    const page = await api(first);
+    assert.equal(page.length, 50);
+    assert.deepEqual(await api(more, {}, 503), { error: "Scan interrupted" });
+    const resumed = await api(more);
+    assert.equal(resumed.length, 3);
+    assert.equal(new Set([...page, ...resumed].map(row => row.id)).size, 53);
+    assert.deepEqual(reads, [first, more, more]);
+  });
+  await fixture(startFeedProbe, async (_, { api, html }) => {
+    for (const board of ["lever", "ashby", "greenhouse"]) {
+      const data = await api("/" + board);
+      const rows = data.jobs ?? data;
+      assert.equal(rows.length, board === "ashby" ? 2 : 1);
+      assert.equal(rows.filter(row => row.isListed !== false).length, 1);
+      if (board === "ashby") assert.equal(rows[1].title, "Unpublished role");
+    }
+    await html("/other", {}, 404);
+  });
+  await fixture(startApolloProbe, async (service, { api, html, request }) => {
+    const path = "/api/v1/people/match?id=000000000000000000000001";
+    const post = { method: "POST", headers: { "x-api-key": apolloApiKey } };
+    await html(path, { method: "POST", headers: { "x-api-key": "not-a-fixture" } }, 401);
+    assert.equal(service.attempts, 1);
+    assert.equal(service.requests.length, 0);
+    assert.equal((await api(path, post)).person.name, "Avery Rowan");
+    assert.equal(service.requests[0].size, 0);
+    service.select("oversize");
+    assert.ok((await html(path, post)).length > 2 * 1024 * 1024);
+    service.select("malformed");
+    assert.equal(await html(path, post), "{private");
+    service.select("html");
+    const response = await request(path, post);
+    assert.equal(response.headers.get("content-type"), "text/html");
+    await response.text();
+  });
+}
+
+// spec/index.md, "Story: Participate on a site"
+async function providerResponses() {
+  await fixture(startXPostProbe, async (service, { request, html }) => {
+    const post = { method: "POST", headers: { authorization: token("x") } };
+    const path = "/2/tweets";
+    for (const headers of [{ origin: "http://127.0.0.1" }, { cookie: "fixture=1" }]) {
+      await html(path, { ...post, headers: { ...post.headers, ...headers } }, 403);
+    }
+    await html(path, { ...post, headers: { authorization: token("instagram") } }, 401);
+    assert.equal(service.attempts, 3);
+    assert.equal(service.requests.length, 0);
+    assert.throws(() => service.select("toString"), /Unknown provider fixture/);
+    for (const [mode, status] of Object.entries({
+      redirect: 307, unauthorized: 401, forbidden: 403, limited: 429, timeout: 408, unavailable: 503,
+      invalid: 422, partial: 201, conflict: 201, malformedId: 201, oversize: 201,
+    })) {
+      service.select(mode);
+      const response = await request(path, post, status);
+      const body = await response.text();
+      if (mode === "redirect") assert.equal(response.headers.get("location"), "/unapproved");
+      if (mode === "oversize") assert.ok(body.length > 262144);
+      if (mode === "partial") assert.equal(body, "partial");
+      if (mode === "conflict") assert.deepEqual(JSON.parse(body), { data: { id: "123" }, errors: ["private"] });
+      if (mode === "malformedId") assert.equal(JSON.parse(body).data.id, "private");
+      assert.equal(service.attempts, 1);
+      assert.equal(service.requests.length, 1);
+    }
+    service.select("disconnect");
+    await assert.rejects(request(path, post), TypeError);
+    assert.equal(service.requests.length, 1);
+  });
+  await fixture(startXMetricsProbe, async (service, { as }) => {
+    const x = as("x");
+    const path = "/2/tweets/123?tweet.fields=attachments,author_id,public_metrics";
+    service.select("otherAuthor");
+    assert.equal((await x(path)).data.author_id, "102");
+    service.select("video");
+    assert.deepEqual((await x(path)).data.attachments.media_keys, ["13_123"]);
+  });
+  await fixture(startThreadsProbe, async (service, { as }) => {
+    service.select("misdirected");
+    assert.deepEqual(await as("threads")("/v1.0/" + threadsExample.accountId + "/threads", { method: "POST" }, 421), { id: "12" });
+  });
+  await fixture(startInstagramCursorProbe, async (service, { as }) => {
+    service.select("repeated");
+    for (const suffix of ["", "?after=25.case_1-a"]) {
+      const page = await as("instagram")("/v27.0/710/comments" + suffix);
+      assert.equal(page.paging.cursors.after, "25.case_1-a");
+      assert.ok(page.paging.next.startsWith(service.origin + "/wrong?"));
+    }
+  });
+  await fixture(startContainerProbe, async (_, { as }) => {
+    assert.equal((await as("instagram")("/v27.0/100")).status_code, "IN_PROGRESS");
+  });
+  await fixture(startInstagramReplyProbe, async (service, { as }) => {
+    const reply = () => as("instagram")("/v27.0/711/replies", { method: "POST" });
+    assert.equal((await reply()).id, "715");
+    service.select("parent");
+    assert.equal((await reply()).id, "711");
+  });
+  await fixture(startYoutubeReplyProbe, async (service, { as }) => {
+    const youtube = as("youtube");
+    service.select("otherOwner");
+    const list = await youtube("/youtube/v3/videos");
+    assert.notEqual(list.items[0].snippet.channelId, socialExamples.youtube.accountId);
+    service.select("wrongParent");
+    const reply = await youtube("/youtube/v3/comments", { method: "POST" });
+    assert.equal(reply.snippet.parentId, "UgThread");
+  });
+  await fixture(startUploadProbe, async (service, { request }) => {
+    const path = "/upload/youtube/v3/videos";
+    const headers = { authorization: token("youtube") };
+    const session = await request(path, { method: "POST", headers });
+    const target = new URL(session.headers.get("location"));
+    await session.text();
+    assert.equal(target.hostname, "127.0.0.1");
+    assert.notEqual(target.origin, service.origin);
+    service.select("redirect");
+    const upload = await request(path, { method: "PUT", headers, body: "local" }, 307);
+    assert.equal(upload.headers.get("location"), target.origin + "/redirect");
+    await upload.text();
+    assert.equal(service.escaped, 0);
+    await client(target.origin).html(target.href, {}, 403);
+    assert.equal(service.escaped, 1);
+  });
+}
+
 async function boards({ api, state }) {
   const greenhouse = await api("/v1/boards/open/jobs?content=true");
   assert.equal(greenhouse.meta.total, 2);
@@ -158,6 +304,7 @@ async function boards({ api, state }) {
   assert.equal((await state()).reads, 0);
 }
 
+// spec/index.md, "Story: Participate on a site"
 async function community({ as }) {
   const youtube = as("youtube");
   const post = { channel: "youtube", receipt: "local_00001" };
@@ -165,6 +312,15 @@ async function community({ as }) {
   assert.equal((await youtube("/__control/seed", send(post))).seeded, false);
   const path = "/youtube/v3/commentThreads?videoId=" + post.receipt + "&part=snippet&order=time&textFormat=plainText&maxResults=10";
   const { items } = await youtube(path);
+  const single = path.replace("maxResults=10", "maxResults=1");
+  const beforeReply = await youtube(single);
+  assert.ok(beforeReply.nextPageToken);
+  const continuation = single + "&pageToken=" + encodeURIComponent(beforeReply.nextPageToken);
+  const nextThread = await youtube(continuation);
+  assert.deepEqual([...beforeReply.items, ...nextThread.items], items);
+  assert.deepEqual(await youtube(continuation), nextThread);
+  await youtube(continuation + "x", {}, 400);
+  await youtube(continuation.replace("maxResults=1", "maxResults=2"), {}, 400);
   const [question, stop] = items.map(row => row.snippet.topLevelComment);
   assert.equal(stop.snippet.textDisplay, "STOP");
   const reply = (parentId, code) => youtube("/youtube/v3/comments?part=snippet",
@@ -173,6 +329,13 @@ async function community({ as }) {
   await reply(question.id, 200);
   await reply(question.id, 400);
   assert.deepEqual((await youtube(path)).items.map(row => row.snippet.totalReplyCount), [1, 0]);
+  const afterReply = await youtube(single);
+  assert.notEqual(afterReply.etag, beforeReply.etag);
+  await youtube(continuation, {}, 400);
+  assert.ok(afterReply.nextPageToken);
+  assert.notEqual(afterReply.nextPageToken, beforeReply.nextPageToken);
+  const fresh = single + "&pageToken=" + encodeURIComponent(afterReply.nextPageToken);
+  assert.deepEqual(await youtube(fresh), nextThread);
   const instagram = as("instagram");
   const owner = socialExamples.instagram.accountId;
   assert.deepEqual(await instagram("/v22.0/me?fields=id,username"), { id: owner, username: "workshop" });
@@ -218,9 +381,15 @@ async function community({ as }) {
   assert.deepEqual(inbox.data[0].messages.data.map(row => [row.id === sent.message_id, row.message, row.from.id]),
     [[true, text.text, owner], [false, "Is the workshop still open?", sender]]);
   assert.equal((await instagram("/v22.0/me/conversations?platform=messenger", {}, 400)).error.code, 100);
+  const publicReply = await instagram("/v22.0/" + comments[0].id + "/replies", send({ message: "The demo starts at noon." }));
+  await instagram(first + "&after=" + encodeURIComponent(after), {}, 400);
+  const updated = await instagram(first);
+  assert.deepEqual(updated.data[0].replies.data, [{ id: publicReply.id }]);
+  assert.notEqual(updated.paging.cursors.after, after);
+  assert.deepEqual(await instagram(first + "&after=" + encodeURIComponent(updated.paging.cursors.after)), second);
 }
 
-async function mail({ as }) {
+async function mail({ as }, service) {
   const gmail = as("gmail");
   const base = "/gmail/v1/users/me/";
   const before = await gmail(base + "profile");
@@ -252,6 +421,30 @@ async function mail({ as }) {
   const record = await gmail(base + "messages/" + sent.id + "?format=full");
   assert.deepEqual(record.payload.headers.slice(-2).map(row => row.name + ": " + row.value), [remove, submit]);
   assert.equal((await gmail(base + "profile")).messagesTotal, 2);
+  assert.throws(() => service.seedSentDraft(draft.id, "sent1"), /headers/);
+  assert.throws(() => service.seedReply(draft.message.id, "reply1", "Hello"), /reply/);
+  const source = Buffer.from(["From: " + before.emailAddress, "To: " + to, "Subject: Workshop",
+    "Message-ID: <planned@studio.example>", "", "Draft for local review."].join("\r\n")).toString("base64url");
+  const reviewed = await gmail(base + "drafts", send({ message: { raw: source } }));
+  service.seedSentDraft(reviewed.id, "sent1");
+  assert.throws(() => service.seedSentDraft(reviewed.id, "sent2"), /draft/);
+  const next = await gmail(base + "drafts", send({ message: { raw } }));
+  assert.notEqual(next.message.threadId, reviewed.message.threadId);
+  service.seedReply("sent1", "reply1", "Yes, let's meet.");
+  assert.throws(() => service.seedReply("sent1", "reply1", "Again"), /duplicate/);
+  assert.throws(() => service.seedReply("reply1", "reply2", "Again"), /reply/);
+  const thread = await gmail(base + "threads/" + reviewed.message.threadId + "?format=metadata");
+  assert.deepEqual(thread.messages.map(row => [row.id, row.labelIds]), [["sent1", ["SENT"]], ["reply1", ["INBOX"]]]);
+  const reply = await gmail(base + "messages/reply1?format=full");
+  assert.equal(Buffer.from(reply.payload.body.data, "base64url").toString(), "Yes, let's meet.");
+  assert.deepEqual(Object.fromEntries(reply.payload.headers.map(({ name, value }) => [name, value])), {
+    From: to, To: before.emailAddress, Subject: "Re: Workshop", "In-Reply-To": "<planned@studio.example>",
+    "Message-ID": "<reply1@studio.example>",
+  });
+  service.seedReply(sent.id, "stop", "STOP");
+  const stop = await gmail(base + "messages/stop?format=full");
+  assert.equal(stop.threadId, sent.threadId);
+  assert.equal(Buffer.from(stop.payload.body.data, "base64url").toString(), "STOP");
 }
 
 async function marketing({ html, state }) {
@@ -378,6 +571,7 @@ async function professional({ request, as }) {
   assert.equal((await versionless.json()).code, "VERSION_MISSING");
 }
 
+// spec/index.md, "Story: Participate on a site"
 async function social({ as, api, request, origin }) {
   const x = as("x");
   const { accountId, text } = socialExamples.x;
@@ -389,6 +583,9 @@ async function social({ as, api, request, origin }) {
   assert.equal(post.data.text, text);
   assert.equal(post.data.author_id, accountId);
   assert.equal(post.data.public_metrics.impression_count, 83);
+  const plain = await x("/2/tweets/" + data.id + "?tweet.fields=attachments,author_id,public_metrics");
+  assert.deepEqual(plain.data, post.data);
+  assert.ok(!Object.hasOwn(plain.data, "attachments"));
   await xReads(x, accountId, data.id);
   await xWrites(x, accountId);
   await youtubeUploads(as, origin, request);
@@ -556,6 +753,9 @@ async function xMedia(x) {
   const clip = await x("/2/tweets", send({ media: { media_ids: [media] } }), 201);
   const posted = await x("/2/tweets/" + clip.data.id + "?tweet.fields=attachments");
   assert.deepEqual(posted.data.attachments.media_keys, ["13_" + media]);
+  const metrics = await x("/2/tweets/" + clip.data.id + "?tweet.fields=attachments,author_id,public_metrics");
+  assert.deepEqual(metrics.data.attachments, posted.data.attachments);
+  assert.equal(metrics.data.public_metrics.impression_count, 83);
   const spaced = await x("/2/tweets", send({ text: " Studio clip ", media: { media_ids: [await upload()] } }), 201);
   assert.equal(spaced.data.text, " Studio clip ");
   const videos = await x("/2/tweets/search/recent?query=" + encodeURIComponent("from:studio_rehearse has:videos"));
@@ -985,18 +1185,55 @@ async function clientHelpers() {
     assert.equal(res.status, 200);
     assert.equal(apolloProbe.attempts, 1);
   } finally { await apolloProbe.close(); }
-  const blueskySample = JSON.parse(readFileSync(new URL("../emulators/gtm/fixtures/bluesky-receipt.json", import.meta.url), "utf8"));
-  const bluesky = await startBlueskyReplay(blueskySample.projection);
+  for (const channel of ["bluesky", "mastodon"]) {
+    const sample = readSocialReceipt(channel);
+    await assert.rejects(startSocialReplay(channel, { ...sample, endpoint: "https://example.invalid" }));
+    const { service, identity, status, accepts, rejects } = await startSocialReplay(channel);
+    try {
+      assert.equal(accepts.exactMetrics[0], "exact");
+      const headers = { authorization: "Bearer rehearsal-" + channel };
+      for (const path of [identity, status]) {
+        const response = await fetch(service.origin + path, { headers });
+        assert.equal(response.status, 200);
+        const data = await response.json();
+        if (path === status) assert.deepEqual(data, sample.projection);
+      }
+      assert.deepEqual(service.routes, [identity, status]);
+      service.select(rejects.rejectedOtherOwner);
+      const other = await fetch(service.origin + status, { headers });
+      assert.equal(other.status, 200);
+      assert.notDeepEqual(await other.json(), sample.projection);
+    } finally { await service.close(); }
+  }
+}
+
+// spec/index.md, "Story: Enter a simulation"
+async function consumerSuite() {
+  const kit = JSON.parse(readFileSync(new URL("./gtm-kit.json", import.meta.url), "utf8"));
+  assert.deepEqual(Object.keys(kit.services).sort(), [...gtmServiceNames].sort());
+  const suite = await startGtmSuite();
+  const trace = createTrafficRecorder({ exporting: true });
   try {
-    const res = await fetch(bluesky.origin + "/xrpc/com.atproto.server.getSession", { headers: { authorization: "Bearer rehearsal-bluesky" } });
-    assert.equal(res.status, 200);
-  } finally { await bluesky.close(); }
-  const mastodonSample = JSON.parse(readFileSync(new URL("../emulators/gtm/fixtures/mastodon-receipt.json", import.meta.url), "utf8"));
-  const mastodon = await startMastodonReplay(mastodonSample.projection);
-  try {
-    const res = await fetch(mastodon.origin + "/api/v1/accounts/verify_credentials", { headers: { authorization: "Bearer rehearsal-mastodon" } });
-    assert.equal(res.status, 200);
-  } finally { await mastodon.close(); }
+    assert.equal(new Set(Object.values(suite.endpoints)).size, gtmServiceNames.length);
+    for (const origin of Object.values(suite.endpoints)) assert.equal((await fetch(origin + "/health")).status, 200);
+    const boards = await trace.observe("boards", () => startGtmService("boards"));
+    await trace.refused(boards, "ashby/missing", "/posting-api/job-board/unknown", 404);
+    assert.equal(trace.examples[0].source, "probe");
+    assert.equal(trace.records[0].status, 404);
+    const social = await trace.observe("social", () => startGtmService("social"));
+    await social.run("x/identity", async ({ origin }) => {
+      const response = await fetch(origin + "/2/users/me", { headers: { authorization: "Bearer rehearsal-x" } });
+      assert.equal(response.status, 200);
+      await response.json();
+    });
+    assert.equal(trace.records[1].auth, true);
+    assert.doesNotMatch(JSON.stringify(trace.examples), /rehearsal-x|127\.0\.0\.1:/);
+    await assert.rejects(trace.observe("external", async () => ({ origin: "https://example.invalid", close: async () => {} })));
+  } finally {
+    await Promise.all([trace.close(), suite.close()]);
+  }
+  await assert.rejects(fetch(suite.endpoints.mail + "/health"));
+  await suite.close();
 }
 
 function deliveryNotices() {
@@ -1020,6 +1257,8 @@ const scenarios = { apollo, boards, community, mail, marketing, "page-reels": pa
 
 export async function runGtmSmoke() {
   await checkFixtureListener()
+  await providerLookups();
+  await providerResponses();
   assert.deepEqual(Object.keys(scenarios).sort(), [...gtmServiceNames].sort());
   await assert.rejects(startGtmService("constructor"), /Choose a GTM service/);
   await assert.rejects(startGtmService("boards", 443), /port/);
@@ -1027,6 +1266,7 @@ export async function runGtmSmoke() {
   labPages();
   deliveryNotices();
   await clientHelpers();
+  await consumerSuite();
   const passed = [];
   for (const name of gtmServiceNames) {
     const service = await startGtmService(name);
@@ -1035,7 +1275,7 @@ export async function runGtmSmoke() {
       const health = await local.api("/health");
       const identities = { marketing: "gtm-rehearsal", pinterest: "pins" };
       assert.equal(health.service, identities[name] ?? name);
-      await scenarios[name](local);
+      await scenarios[name](local, service);
       if (["apollo","boards","marketing"].includes(name)) await verifyRequestLog(service.origin);
       passed.push(name);
     } catch (cause) {
