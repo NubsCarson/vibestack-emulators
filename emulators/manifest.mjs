@@ -299,7 +299,7 @@ const entries = [{
 })), {
   service:"thenetwork",kind:"http",baseUrlEnv:"MOCK_SERVICES_URL",port:4900,healthPath:"/_mock/health",
   startCommand:"node emulators/thenetwork/cli.ts",
-  files:files("thenetwork").filter(path => !path.includes("/node_modules/") &&
+  files:files("thenetwork").filter(path => !path.includes("/node_modules/") && !path.includes("/test/") &&
     (path.endsWith(".ts") || path.endsWith("/LICENSE") || path.endsWith("/capture-routes.json") ||
       (path.includes("/captures/") && path.endsWith(".json")))),
   notes:"The Network agent sandbox. GET /_mock/catalog lists website paths and API routes. Add --json for the local environment. Stateful APIs, browser sites under /web, Gmail at /gmail, signed Cloud callbacks and a seeded population. Use x-vibestack-namespace for isolation. POST /__control/reset resets a namespace. GET /__control/requests lists traffic."
