@@ -345,11 +345,21 @@ export const BUILTIN_TWIN_REWRITE_RULES: readonly TwinFetchRewriteRule[] = [
     rewrite: (u, base) => `${base}/social/youtube_shorts${suffix(u)}`,
   },
   {
-    id: "corp_channels_whatsapp",
+    id: "channels_whatsapp",
     match: (u) =>
       u.hostname.toLowerCase() === "graph.facebook.com" &&
       (/\/messages\/?$/i.test(u.pathname) || u.pathname.toLowerCase().startsWith("/whatsapp")),
-    rewrite: (u, base) => `${base}/mock/corp/channels/whatsapp${suffix(u)}`,
+    rewrite: (u, base) => `${base}/mock/channels/whatsapp${suffix(u)}`,
+  },
+  {
+    id: "channels_telegram",
+    match: (u) => u.hostname.toLowerCase() === "api.telegram.org",
+    rewrite: (u, base) => `${base}/mock/channels/telegram${suffix(u)}`,
+  },
+  {
+    id: "channels",
+    match: (u) => u.hostname.toLowerCase() === "channels.thenetwork.local",
+    rewrite: (u, base) => `${base}/mock/channels${suffix(u)}`,
   },
   {
     id: "ads_meta",
@@ -514,17 +524,6 @@ export const BUILTIN_TWIN_REWRITE_RULES: readonly TwinFetchRewriteRule[] = [
       const p = u.pathname === "/" ? "/api/v1/search" : u.pathname;
       return `${base}/jobs/hn${p}${u.search}`;
     },
-  },
-  {
-    id: "corp_github",
-    match: (u) => {
-      const h = u.hostname.toLowerCase();
-      return (
-        h === "github.corp.thenetwork.local" ||
-        (h === "api.github.com" && u.pathname.startsWith("/repos/"))
-      );
-    },
-    rewrite: (u, base) => `${base}/mock/corp/github${suffix(u)}`,
   },
   {
     id: "discovery_github",
@@ -714,7 +713,27 @@ export const BUILTIN_TWIN_REWRITE_RULES: readonly TwinFetchRewriteRule[] = [
     match: (u) => /^(?:www\.|api\.)?contra\.com$/i.test(u.hostname),
     rewrite: (u, base) => `${base}/exchange/upwork/jobs${u.search}${u.search ? "&" : "?"}platform=contra`,
   },
-  // ---- Autonomous Corporation Digital Twins (All 9 Corp Services & Providers) ----
+];
+
+export const CORP_TWIN_REWRITE_RULES: readonly TwinFetchRewriteRule[] = [
+  {
+    id: "corp_channels_whatsapp",
+    match: (u) =>
+      u.hostname.toLowerCase() === "graph.facebook.com" &&
+      (/\/messages\/?$/i.test(u.pathname) || u.pathname.toLowerCase().startsWith("/whatsapp")),
+    rewrite: (u, base) => `${base}/mock/corp/channels/whatsapp${suffix(u)}`,
+  },
+  {
+    id: "corp_github",
+    match: (u) => {
+      const h = u.hostname.toLowerCase();
+      return (
+        h === "github.corp.thenetwork.local" ||
+        (h === "api.github.com" && u.pathname.startsWith("/repos/"))
+      );
+    },
+    rewrite: (u, base) => `${base}/mock/corp/github${suffix(u)}`,
+  },
   {
     id: "corp_video_avatar",
     match: (u) => {

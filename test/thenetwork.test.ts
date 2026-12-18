@@ -1,6 +1,6 @@
 import { createHash, createHmac } from "node:crypto"
 import { expect, test } from "vitest"
-import { bootSimulationMode, buildMockServicesEnv, createMockGmailClient, startMockServices } from "../emulators/thenetwork/index.ts"
+import { bootSimulationMode, buildCorporationEnv, buildMockServicesEnv, createMockGmailClient, startMockServices } from "../emulators/thenetwork/index.ts"
 
 // spec/index.md, "Story: Exchange messages"
 test("The Network signs delivery at the advertised Cloud origin and reads the same receipt on retry", async () => {
@@ -132,5 +132,37 @@ test("A browser cookie selects the same storage on both listeners, including aft
     expect((await fetch(main + privateFile, { headers })).status).toBe(400)
   } finally {
     await sim.stop(true)
+  }
+})
+
+// spec/index.md, "Story: Exchange messages"
+test("Channel routes enforce the same opt-out across current and legacy clients", async () => {
+  const server = await startMockServices({ port: 0, seed: 42 })
+  try {
+    const env = buildMockServicesEnv(server.url)
+    const legacy = buildCorporationEnv(server.url + "/")
+    expect(env.CHANNELS_BASE_URL).toBe(server.url + "/mock/channels")
+    expect(env.CORP_CHANNELS_BASE_URL).toBeUndefined()
+    expect(legacy.CORP_CHANNELS_BASE_URL).toBe(server.url + "/mock/corp/channels")
+    const to = "+12125550171"
+    const send = (base: string) => fetch(base + "/sms/send", {
+      method: "POST", headers: { "content-type": "application/json", "idempotency-key": "retry" },
+      body: JSON.stringify({ to, text: "Test delivery" }),
+    })
+    const first = await send(legacy.CORP_CHANNELS_BASE_URL!)
+    expect(first.status).toBe(201)
+    const retry = await send(env.CHANNELS_BASE_URL!)
+    expect(retry.headers.get("x-idempotent-replayed")).toBe("true")
+    expect(await retry.json()).toEqual(await first.json())
+    const change = async (base: string, action: string) =>
+      (await fetch(base + "/opt-out", {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ to, action }),
+      })).json()
+    expect(await change(env.CHANNELS_BASE_URL!, "stop")).toMatchObject({ ok: true, optedOut: true })
+    expect(await (await fetch(legacy.CORP_CHANNELS_BASE_URL + "/opt-outs")).json()).toMatchObject({ optOuts: [to] })
+    expect(await change(legacy.CORP_CHANNELS_BASE_URL!, "start")).toMatchObject({ ok: true, optedOut: false })
+    expect(await (await fetch(env.CHANNELS_BASE_URL + "/opt-outs")).json()).toMatchObject({ optOuts: [] })
+  } finally {
+    await server.stop(true)
   }
 })

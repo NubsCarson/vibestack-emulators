@@ -10,6 +10,7 @@ import {
   DEFAULT_CLOUD_SERVICE_SECRET,
   DEFAULT_CLOUD_STAGING_TOKEN,
 } from "./services/cloud-auth.ts";
+import { isLoopbackUrl } from "./twin-fetch.ts";
 import { SIM_TWILIO_VERIFY } from "./services/twilio-verify.ts";
 
 export interface BuildMockServicesEnvOptions {
@@ -264,7 +265,23 @@ export function buildMockServicesEnv(
     RUNWAY_API_BASE_URL: `${base}/ops/runway`,
     HEYGEN_API_BASE_URL: `${base}/ops/heygen`,
 
-    // Autonomous Corporation Digital Twins (All 9 Corp Services + Native Provider Endpoints)
+    CHANNELS_BASE_URL: `${base}/mock/channels`,
+    WHATSAPP_API_BASE_URL: `${base}/mock/channels/whatsapp`,
+    WHATSAPP_ACCESS_TOKEN: "sim-whatsapp-access-token",
+    TELEGRAM_API_BASE_URL: `${base}/mock/channels/telegram`,
+    TELEGRAM_BOT_TOKEN: "sim-telegram-bot-token",
+    AGE_ASSURANCE_BASE_URL: `${base}/mock/age-assurance`,
+
+    ...(opts.extra ?? {}),
+  };
+}
+
+/** Include optional corporation endpoints for consumers that still use them. */
+export function buildCorporationEnv(baseUrl: string): Record<string, string> {
+  if (!isLoopbackUrl(baseUrl)) throw new Error("Corporation emulators require a loopback URL");
+  const base = baseUrl.replace(/\/+$/, "");
+  return {
+    ...buildMockServicesEnv(base),
     CORP_VIDEO_AVATAR_BASE_URL: `${base}/mock/corp/video-avatar`,
     CORP_SPONSORSHIP_BASE_URL: `${base}/mock/corp/sponsorship`,
     CORP_COMPUTE_POOL_BASE_URL: `${base}/mock/corp/compute-pool`,
@@ -295,11 +312,6 @@ export function buildMockServicesEnv(
     HETZNER_CLOUD_API_BASE_URL: `${base}/mock/corp/gpu`,
     HETZNER_CLOUD_API_TOKEN: "sim-hetzner-api-token",
     WHATSAPP_API_BASE_URL: `${base}/mock/corp/channels/whatsapp`,
-    WHATSAPP_ACCESS_TOKEN: "sim-whatsapp-access-token",
     TELEGRAM_API_BASE_URL: `${base}/mock/corp/channels/telegram`,
-    TELEGRAM_BOT_TOKEN: "sim-telegram-bot-token",
-    AGE_ASSURANCE_BASE_URL: `${base}/mock/age-assurance`,
-
-    ...(opts.extra ?? {}),
   };
 }
