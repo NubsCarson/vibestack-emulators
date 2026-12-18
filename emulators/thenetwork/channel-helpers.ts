@@ -1,10 +1,3 @@
-/**
- * Shared wire-protocol helpers for Autonomous Corporation Digital Twins (`/mock/corp/*`):
- * - `Idempotency-Key` deduplication with SHA-256 request body hash conflict detection (`409`).
- * - Deterministic `limit` / `cursor` pagination for list endpoints.
- * - Signed webhook dispatch + recording to `webhooks-sink`.
- */
-
 import {
   jsonResponse,
   sha256Hex,
@@ -14,25 +7,24 @@ import {
 } from "./http-helpers.ts";
 import { getWebhooksSinkTwinState } from "./services/webhooks-sink.ts";
 import type {
-  CorpIdempotencyEntry,
+  ChannelIdempotencyEntry,
   MockServiceName,
-  WebhookSubscription,
 } from "./state.ts";
 
-export interface CorpIdempotencyHandle {
+export interface ChannelIdempotencyHandle {
   /** If defined, immediately return this replayed or conflict `ServiceResult`. */
   readonly hit?: ServiceResult;
   /** Call before returning a mutating response to persist it under the `Idempotency-Key`. */
   readonly save: (status: number, body: Record<string, unknown>) => void;
 }
 
-export function beginCorpIdempotency(
+export function beginChannelIdempotency(
   ctx: ServiceContext,
   service: MockServiceName,
   req: Request,
   path: string,
   body: Record<string, unknown>,
-): CorpIdempotencyHandle {
+): ChannelIdempotencyHandle {
   const rawKey = (req.headers.get("idempotency-key") ?? req.headers.get("x-idempotency-key") ?? "").trim();
   if (!rawKey) {
     return {
@@ -42,7 +34,7 @@ export function beginCorpIdempotency(
 
   const compositeKey = `${service}:${req.method.toUpperCase()}:${path}:${rawKey}`;
   const bodyHash = sha256Hex(stableJsonStringify(body));
-  const existing = ctx.state.corp.idempotency.get(compositeKey);
+  const existing = ctx.state.channels.idempotency.get(compositeKey);
 
   if (existing) {
     if (existing.bodyHash !== bodyHash) {
@@ -78,13 +70,13 @@ export function beginCorpIdempotency(
 
   return {
     save: (status: number, responseBody: Record<string, unknown>) => {
-      if (ctx.state.corp.idempotency.has(compositeKey)) return;
-      const entry: CorpIdempotencyEntry = {
+      if (ctx.state.channels.idempotency.has(compositeKey)) return;
+      const entry: ChannelIdempotencyEntry = {
         bodyHash,
         status,
         body: structuredClone(responseBody),
       };
-      ctx.state.corp.idempotency.set(compositeKey, entry);
+      ctx.state.channels.idempotency.set(compositeKey, entry);
     },
   };
 }
@@ -98,7 +90,7 @@ export interface PaginatedSlice<T> {
   readonly hasMore: boolean;
 }
 
-export function paginateCorpList<T>(items: readonly T[], url: URL): PaginatedSlice<T> {
+export function paginateList<T>(items: readonly T[], url: URL): PaginatedSlice<T> {
   const rawLimit = url.searchParams.get("limit");
   const rawCursor = url.searchParams.get("cursor");
   const total = items.length;
@@ -141,23 +133,9 @@ export function paginateCorpList<T>(items: readonly T[], url: URL): PaginatedSli
   };
 }
 
-export type CorpWebhookService = Extract<
-  WebhookSubscription["service"],
-  | "corp_video_avatar"
-  | "corp_sponsorship"
-  | "corp_compute_pool"
-  | "corp_missions"
-  | "corp_evolution"
-  | "corp_treasury"
-  | "corp_demand_exchange"
-  | "channels"
-  | "corp_channels"
-  | "corp_gpu_github"
->;
-
-export async function emitCorpWebhook(
+export async function emitChannelWebhook(
   ctx: ServiceContext,
-  service: CorpWebhookService,
+  service: "channels",
   eventType: string,
   data: Record<string, unknown>,
 ): Promise<string[]> {
@@ -170,14 +148,14 @@ export async function emitCorpWebhook(
     data,
   };
 
-  // Record into the shared webhooks-sink so full-app telemetry & tests can inspect corp events
+  // Record into the shared webhooks-sink so full-app telemetry & tests can inspect channel events
   // without requiring an external listener socket.
   const sink = getWebhooksSinkTwinState(ctx.state);
   const rawBody = JSON.stringify(envelope);
   sink.events.push({
     kind: "telemetry",
     method: "POST",
-    path: service === "channels" ? `/webhooks-sink/channels/${eventType}` : `/webhooks-sink/corp/${service}/${eventType}`,
+    path: `/webhooks-sink/${service}/${eventType}`,
     receivedAtMs: nowMs,
     bodyText: rawBody.slice(0, 8192),
     bodyJson: envelope,

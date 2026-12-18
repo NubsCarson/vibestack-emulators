@@ -1,8 +1,8 @@
 import {
-  beginCorpIdempotency,
-  emitCorpWebhook,
-  paginateCorpList,
-} from "../corp-helpers.ts";
+  beginChannelIdempotency,
+  emitChannelWebhook,
+  paginateList,
+} from "../channel-helpers.ts";
 import {
   jsonResponse,
   parseJsonBody,
@@ -11,19 +11,19 @@ import {
   type ServiceResult,
 } from "../http-helpers.ts";
 import type {
-  CorpChannelMessageRecord,
-  CorpMessagingChannel,
+  ChannelMessageRecord,
+  MessagingChannel,
   MockSessionState,
 } from "../state.ts";
 
 const WHATSAPP_WINDOW_MS = 24 * 3_600_000;
-const DEFAULT_FALLBACK_ORDER: readonly CorpMessagingChannel[] = ["rcs", "whatsapp", "telegram", "sms"];
+const DEFAULT_FALLBACK_ORDER: readonly MessagingChannel[] = ["rcs", "whatsapp", "telegram", "sms"];
 
 function normalizeRecipient(raw: string): string {
   return raw.trim().toLowerCase();
 }
 
-function parseChannel(raw: string): CorpMessagingChannel | null {
+function parseChannel(raw: string): MessagingChannel | null {
   const norm = raw.trim().toLowerCase();
   if (norm === "sms" || norm === "rcs" || norm === "whatsapp" || norm === "telegram") {
     return norm;
@@ -32,7 +32,7 @@ function parseChannel(raw: string): CorpMessagingChannel | null {
 }
 
 export function summarizeChannelsState(state: MockSessionState): Record<string, unknown> {
-  const st = state.corp.channels;
+  const st = state.channels;
   return {
     messages: [...st.messages.values()],
     optedOutRecipients: [...st.optedOutRecipients.values()],
@@ -47,8 +47,8 @@ interface ChannelAttemptResult {
 }
 
 function evaluateChannelAttempt(
-  st: MockSessionState["corp"]["channels"],
-  channel: CorpMessagingChannel,
+  st: MockSessionState["channels"],
+  channel: MessagingChannel,
   recipientKey: string,
   body: Record<string, unknown>,
   nowMs: number,
@@ -122,19 +122,18 @@ export async function handleChannelsRequest(
   req: Request,
   url: URL,
 ): Promise<ServiceResult | null> {
-  // A retry through the old URL must replay the first receipt and webhook.
-  const path = url.pathname.replace(/^\/mock\/corp\/channels\//, "/mock/channels/").replace(/\/+$/, "");
+  const path = url.pathname.replace(/\/+$/, "");
   const prefix = "/mock/channels";
   if (!path.startsWith(prefix + "/")) return null;
   const service = "channels";
   const sub = path.slice(prefix.length);
   const method = req.method.toUpperCase();
   const nowMs = ctx.registry.clock.now();
-  const st = ctx.state.corp.channels;
+  const st = ctx.state.channels;
 
   // ---- List messages ----
   if (sub === "/messages" && method === "GET") {
-    const page = paginateCorpList([...st.messages.values()], url);
+    const page = paginateList([...st.messages.values()], url);
     return {
       service,
       response: jsonResponse({
@@ -149,7 +148,7 @@ export async function handleChannelsRequest(
 
   // ---- Opt-outs ----
   if (sub === "/opt-outs" && method === "GET") {
-    const page = paginateCorpList([...st.optedOutRecipients.values()], url);
+    const page = paginateList([...st.optedOutRecipients.values()], url);
     return {
       service,
       response: jsonResponse({
@@ -164,7 +163,7 @@ export async function handleChannelsRequest(
 
   if (sub === "/opt-out" && method === "POST") {
     const body = await parseJsonBody(req);
-    const idem = beginCorpIdempotency(ctx, service, req, path, body);
+    const idem = beginChannelIdempotency(ctx, service, req, path, body);
     if (idem.hit) return idem.hit;
 
     const to = strField(body, "to", strField(body, "recipient")).trim();
@@ -181,7 +180,7 @@ export async function handleChannelsRequest(
       st.optedOutRecipients.add(key);
     }
     const optedOut = st.optedOutRecipients.has(key);
-    const webhookTriggered = await emitCorpWebhook(ctx, service, "channel.opt_out.propagated", {
+    const webhookTriggered = await emitChannelWebhook(ctx, service, "channel.opt_out.propagated", {
       recipient: key,
       optedOut,
       channels: [...DEFAULT_FALLBACK_ORDER],
@@ -199,7 +198,7 @@ export async function handleChannelsRequest(
   // ---- Seed WhatsApp 24h inbound window ----
   if (sub === "/whatsapp/window" && method === "POST") {
     const body = await parseJsonBody(req);
-    const idem = beginCorpIdempotency(ctx, service, req, path, body);
+    const idem = beginChannelIdempotency(ctx, service, req, path, body);
     if (idem.hit) return idem.hit;
 
     const to = strField(body, "to", strField(body, "recipient")).trim();
@@ -227,17 +226,17 @@ export async function handleChannelsRequest(
       };
     }
     const body = await parseJsonBody(req);
-    const idem = beginCorpIdempotency(ctx, service, req, path, body);
+    const idem = beginChannelIdempotency(ctx, service, req, path, body);
     if (idem.hit) return idem.hit;
 
     const rawStatus = strField(body, "status", "delivered").trim().toLowerCase();
-    const status: CorpChannelMessageRecord["status"] =
+    const status: ChannelMessageRecord["status"] =
       rawStatus === "sent" || rawStatus === "delivered" || rawStatus === "read" || rawStatus === "failed"
         ? rawStatus
         : "delivered";
     msg.status = status;
     msg.updatedAtMs = nowMs;
-    const webhookTriggered = await emitCorpWebhook(ctx, service, `channel.message.${status}`, {
+    const webhookTriggered = await emitChannelWebhook(ctx, service, `channel.message.${status}`, {
       messageId: id,
       channel: msg.deliveredChannel,
       to: msg.to,
@@ -263,7 +262,7 @@ export async function handleChannelsRequest(
 
   if ((isUnifiedSend || isDirectSms || isDirectRcs || isWhatsappGraphRoute || isDirectTelegram) && method === "POST") {
     const body = await parseJsonBody(req);
-    const idem = beginCorpIdempotency(ctx, service, req, path, body);
+    const idem = beginChannelIdempotency(ctx, service, req, path, body);
     if (idem.hit) return idem.hit;
 
     const to = (
@@ -289,7 +288,7 @@ export async function handleChannelsRequest(
     }
 
     const recipientKey = normalizeRecipient(to);
-    const primaryChannel: CorpMessagingChannel = isDirectSms
+    const primaryChannel: MessagingChannel = isDirectSms
       ? "sms"
       : isDirectRcs
         ? "rcs"
@@ -299,12 +298,12 @@ export async function handleChannelsRequest(
             ? "telegram"
             : (parseChannel(strField(body, "channel", "rcs")) ?? "rcs");
 
-    let chain: CorpMessagingChannel[];
+    let chain: MessagingChannel[];
     if (isUnifiedSend) {
       if (Array.isArray(body.fallbackOrder) && body.fallbackOrder.length > 0) {
         const parsed = body.fallbackOrder
           .map((c) => parseChannel(String(c)))
-          .filter((c): c is CorpMessagingChannel => c !== null);
+          .filter((c): c is MessagingChannel => c !== null);
         chain = parsed.length > 0 ? parsed : [primaryChannel];
       } else {
         const rest = DEFAULT_FALLBACK_ORDER.filter((c) => c !== primaryChannel);
@@ -316,8 +315,8 @@ export async function handleChannelsRequest(
       chain = [primaryChannel];
     }
 
-    const attemptedChannels: CorpChannelMessageRecord["attemptedChannels"] = [];
-    let deliveredChannel: CorpMessagingChannel | null = null;
+    const attemptedChannels: ChannelMessageRecord["attemptedChannels"] = [];
+    let deliveredChannel: MessagingChannel | null = null;
     let lastError: ChannelAttemptResult = { ok: false, errorCode: "DELIVERY_FAILED", errorMessage: "No channel succeeded." };
 
     for (const ch of chain) {
@@ -365,7 +364,7 @@ export async function handleChannelsRequest(
       body.richCard && typeof body.richCard === "object" && !Array.isArray(body.richCard)
         ? (body.richCard as Record<string, unknown>)
         : undefined;
-    const msg: CorpChannelMessageRecord = {
+    const msg: ChannelMessageRecord = {
       id,
       to: recipientKey,
       requestedChannel: primaryChannel,
@@ -382,7 +381,7 @@ export async function handleChannelsRequest(
     st.messages.set(id, msg);
 
     const fallbackUsed = deliveredChannel !== primaryChannel;
-    const webhookTriggered = await emitCorpWebhook(
+    const webhookTriggered = await emitChannelWebhook(
       ctx,
       service,
       fallbackUsed ? "channel.fallback.triggered" : "channel.message.sent",
