@@ -1,3 +1,5 @@
+import { isAppId, publicAppId, toAppId } from "../primitives.ts";
+
 export const NETWORK_APP_IDS = ["ntwrk", "slop", "peon", "friends"] as const;
 export type NetworkAppId = (typeof NETWORK_APP_IDS)[number];
 export type NetworkTransport = "imessage" | "sms" | "rcs" | "unknown";
@@ -114,3 +116,13 @@ export const calendarSchedulingPurpose = "network-scheduling-free-busy-v1";
 export const calendarSource = "google_calendar";
 export const calendarPreloadPath = "/api/internal/network/calendar-scheduling";
 export const calendarAuthorityLifetimeMs = 30_000;
+
+/** Encode before signing. Consent, calendar and profile proofs also have nested app fields. */
+export function cloudJson(payload: object): string {
+  return JSON.stringify(payload, (key, value) => key === "app" && isAppId(value) ? publicAppId(value) : value);
+}
+
+/** Verify and hash the original bytes. Leave unknown app values for the endpoint validator to reject. */
+export function parseCloudJson(raw: string): unknown {
+  return JSON.parse(raw, (key, value) => key === "app" ? toAppId(value) ?? value : value);
+}

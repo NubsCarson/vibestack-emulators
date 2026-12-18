@@ -6,7 +6,9 @@ import {
   calendarPreloadPath,
   calendarSchedulingPurpose,
   calendarSource,
+  cloudJson,
   DELIVER_PATH,
+  parseCloudJson,
   TURN_PATH,
   type DeliverRequest,
   type TurnRequest,
@@ -229,7 +231,7 @@ export async function createElizaCloudTwin(opts: ElizaCloudTwinOptions = {}): Pr
       }
       let parsed: unknown;
       try {
-        parsed = JSON.parse(bodyText);
+        parsed = parseCloudJson(bodyText);
       } catch {
         return jsonResponse({ error: "invalid_json" }, 400);
       }
@@ -303,7 +305,8 @@ export async function createElizaCloudTwin(opts: ElizaCloudTwinOptions = {}): Pr
         };
       }
 
-      const replyBody = JSON.stringify(proofObj);
+      if (!proofObj) return jsonResponse({ error: "unknown_proof" }, 404);
+      const replyBody = cloudJson(proofObj);
       const replyHeaders = await svcSign(serviceSecret, {
         method: "POST",
         path: p,

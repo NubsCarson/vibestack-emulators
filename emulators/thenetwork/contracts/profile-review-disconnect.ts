@@ -1,7 +1,9 @@
+import { isAppId, type AppId } from "../primitives.ts";
+
 export const PROFILE_REVIEW_DISCONNECT_PROOF_PATH = "/api/internal/network/profile-review-disconnect";
 export interface ProfileReviewDisconnectRequest {
   version: 1; operation: "disconnect" | "delete" | "readback";
-  app: "ntwrk" | "slop" | "friends" | "peon";
+  app: AppId;
   personId: string; memberId: string; connectionId: string;
   revokedEventId: string; requestNonce: string;
 }
@@ -14,7 +16,7 @@ export function parseProfileReviewDisconnectRequest(value: unknown): ProfileRevi
   const v = value as Record<string, unknown>;
   if (Object.keys(v).length !== keys.length || Object.keys(v).some(k => !keys.includes(k))
     || v.version !== 1 || !["disconnect", "delete", "readback"].includes(String(v.operation))
-    || !["ntwrk", "slop", "friends", "peon"].includes(String(v.app))
+    || !isAppId(v.app)
     || !uuid(v.personId) || !bounded(v.memberId) || !uuid(v.connectionId)
     || !bounded(v.revokedEventId) || !uuid(v.requestNonce)) return;
   return value as ProfileReviewDisconnectRequest;
