@@ -1,4 +1,5 @@
 import { expect, test } from "vitest";
+import { researchTransport } from "../emulators/gtm/fixtures/research.vibe";
 import { gtmServiceNames, startGtmService } from "../emulators/gtm/service.vibe";
 import { boardParity, replayBoard, validateBoardReplay } from "../qa/board-parity.mjs";
 import { checkContract, providerProbes } from "../qa/gtm-contracts.mjs";
@@ -34,3 +35,27 @@ test("each GTM service satisfies its loopback contract including refused operati
     }
   }
 }, 30000);
+
+// spec/index.md, "Story: Find and select"
+test("research responses complete only after the entire body arrives", async () => {
+  const transport = researchTransport();
+  function page() {
+    transport.reply(200, [Buffer.from("first"), Buffer.from("last")]);
+    let stream;
+    transport.get({}, response => { stream = response; });
+    return stream;
+  }
+  const body = page();
+  expect(body.complete).toBe(false);
+  let text = "";
+  for await (const chunk of body) text += chunk;
+  expect(text).toBe("firstlast");
+  expect(body.complete).toBe(true);
+
+  const interrupted = page();
+  for await (const chunk of interrupted) {
+    expect(chunk.toString()).toBe("first");
+    break;
+  }
+  expect(interrupted.complete).toBe(false);
+});
