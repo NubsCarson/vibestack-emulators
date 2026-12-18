@@ -1,0 +1,126 @@
+{
+  "version": 1,
+  "files": [
+    "LICENSE",
+    "package.json",
+    "vibestack.json",
+    "tsconfig.json",
+    "spec/lock.json",
+    "qa/agent.mjs",
+    "qa/consumer.mjs",
+    "qa/consumer-browser.mjs",
+    "qa/close-browser.ts",
+    "qa/practice.mjs",
+    "qa/practice-actions.mjs",
+    "qa/practice-walkthrough.mjs",
+    "qa/board-parity.mjs",
+    "qa/gtm-contracts.mjs",
+    "qa/gtm-social.mjs",
+    "qa/gtm-traffic.mjs"
+  ],
+  "reviewed": "2026-12-14",
+  "scope": "A pass covers the listed fields and local controls on fresh managed processes. Missing required fields fail the check. Additional provider fields remain outside that minimum. Only the three stored public GET shapes have independent observations. No provider traffic, OAuth, publication, email, ad spend or registry stamp.",
+  "services": {
+    "boards": {
+      "minimum": "Greenhouse, Lever and Ashby public job lists, nonempty titles, stored JSON shapes, Lever pagination.",
+      "localOnly": "Read-only route refusal. Rows and additional pages are fictional. Run board-parity.mjs separately for normalization and empty-array checks.",
+      "sources": [
+        "https://docs.greenhouse.io/job-board.html",
+        "https://github.com/lever/postings-api",
+        "https://developers.ashbyhq.com/docs/public-job-posting-api"
+      ]
+    },
+    "apollo": {
+      "minimum": "Bodyless POST. Search repeats person_titles[] in the query and returns masked profiles. Match sends the selected ID and four false reveal and waterfall parameters, then checks the returned identity.",
+      "localOnly": "The loopback service accepts its synthetic X-Api-Key only. Use non-personal business search criteria. Authentication errors, injected 429 recovery and credit receipts are local checks. Live provider authentication, billing and parity remain unverified.",
+      "sources": [
+        "https://docs.apollo.io/docs/find-people-using-filters",
+        "https://docs.apollo.io/reference/people-api-search",
+        "https://docs.apollo.io/reference/people-enrichment",
+        "https://docs.apollo.io/docs/enrich-people-data"
+      ]
+    },
+    "mail": {
+      "minimum": "Gmail full and projected profile, integer message and thread totals, history ID, Draft, separate Message, Sent thread and Message-ID via metadata.",
+      "localOnly": "Mailbox history advances on observed changes to the local message index. The draft capability refuses submission. Google gmail.compose also permits sending. No OAuth, history feed or delivery evidence.",
+      "sources": [
+        "https://developers.google.com/workspace/gmail/api/reference/rest/v1/users/getProfile",
+        "https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.drafts/create",
+        "https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.messages",
+        "https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.messages/send",
+        "https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.threads/get",
+        "https://developers.google.com/workspace/gmail/api/auth/scopes",
+        "https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.messages/get"
+      ]
+    },
+    "community": {
+      "minimum": "YouTube commentThreads.list resource kind, etag, current-page counts, pageToken continuation and comments.insert reply linkage.",
+      "localOnly": "The local page cursor binds the video, ordered comment IDs and limit. An unchanged page has a stable etag. The opt-out, duplicate refusal and canReply flags are fixture behaviors. No moderation or unsubscribe API claim.",
+      "sources": [
+        "https://developers.google.com/youtube/v3/docs/commentThreads/list",
+        "https://developers.google.com/youtube/v3/docs/commentThreads",
+        "https://developers.google.com/youtube/v3/docs/comments/insert",
+        "https://developers.google.com/youtube/v3/docs/comments"
+      ]
+    },
+    "social": {
+      "minimum": "X profile defaults, text receipt, exact default text and unedited history, author and four post counters. Instagram image container, publishing status, distinct media ID and owner.",
+      "localOnly": "The caller can allow synthetic X text readback until shutdown. Other submitted text is omitted. Profiles, image address and counters are synthetic. No media fetch, real processing, video, visibility or other social providers qualified.",
+      "sources": [
+        "https://docs.x.com/x-api/users/get-my-user",
+        "https://docs.x.com/x-api/posts/create-post",
+        "https://docs.x.com/x-api/posts/get-post-by-id",
+        "https://docs.x.com/x-api/fundamentals/fields",
+        "https://docs.x.com/x-api/fundamentals/metrics",
+        "https://docs.x.com/x-api/fundamentals/data-dictionary",
+        "https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-facebook-login/get-started",
+        "https://developers.facebook.com/documentation/instagram-platform/content-publishing/",
+        "https://developers.facebook.com/docs/instagram-platform/reference/instagram-media"
+      ]
+    },
+    "professional": {
+      "minimum": "LinkedIn member ID, text post, one 201 x-restli-id and exact reader-visible author, copy and visibility.",
+      "localOnly": "Protocol and marketing version pinned to the adapter. No member rights or access tier check.",
+      "sources": [
+        "https://learn.microsoft.com/en-us/linkedin/shared/integrations/people/profile-api",
+        "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/posts-api"
+      ]
+    },
+    "threads": {
+      "minimum": "Text container, FINISHED, creation_id, PUBLISHED and owned TEXT_POST readback.",
+      "localOnly": "Immediate state changes and duplicate container refusal.",
+      "sources": [
+        "https://developers.facebook.com/documentation/threads/posts",
+        "https://developers.facebook.com/documentation/threads/troubleshooting",
+        "https://developers.facebook.com/documentation/threads/retrieve-and-discover-posts/retrieve-posts"
+      ]
+    },
+    "pinterest": {
+      "minimum": "Account, public owned board, original image_base64 Pin ID, matching board owner, media type, title, alt text, description and link.",
+      "localOnly": "The check uses a fictional board, sample PNG and reserved example link. Only the demo or constrained synthetic fields can be echoed. Newly provided copy is excluded from snapshots. No image processing or media retrieval qualified.",
+      "sources": [
+        "https://github.com/pinterest/api-description/blob/main/v5/openapi.yaml",
+        "https://developers.pinterest.com/docs/api/v5/boards-get/",
+        "https://developers.pinterest.com/docs/api/v5/pins-create/",
+        "https://developers.pinterest.com/docs/api/v5/pins-get/"
+      ]
+    },
+    "marketing": {
+      "minimum": null,
+      "localOnly": "Local form protocol. Lost ad acknowledgement, identical replay, altered budget conflict, one synthetic charge, STOP suppression and Craigslist refusal. No third-party website behavior.",
+      "sources": []
+    },
+    "page-reels": {
+      "minimum": "Facebook Page identity, Graph start, exact upload address and binary headers, finish acknowledgement, matching video status and one lifetime blue_reels_play_count.",
+      "localOnly": "Proposed v27.0 projection based on the listed Meta references. The 24-byte file marker, upload digest, pre-finish 404, bearer refusal and instance binding are synthetic. No playable media, transcoding, live authorization, insight timing, availability, schema or audience visibility qualified.",
+      "sources": [
+        "https://www.postman.com/meta/facebook/request/rgkn91u/1-create-reel",
+        "https://www.postman.com/meta/facebook/http-request/23987686-d2ee92bf-976b-4208-b02f-acc51674b07e",
+        "https://www.postman.com/meta/facebook/request/juhnm3q/4-publish-reel",
+        "https://developers.facebook.com/docs/graph-api/reference/video-status/",
+        "https://developers.facebook.com/docs/graph-api/reference/video/",
+        "https://developers.facebook.com/docs/graph-api/reference/video/video_insights/"
+      ]
+    }
+  }
+}

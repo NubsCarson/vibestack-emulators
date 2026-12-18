@@ -1,7 +1,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Duplex } from "node:stream";
 import { Schema as S } from "effect";
-import { decode, fingerprint, parseJson, readBody } from "./shared.vibe";
+import { decode, fingerprint, parseJson, readBody, requireThat } from "./shared.vibe";
 import { closeServer, decodeBase64, encodeBase64, httpServer, jsonText } from "./shared.host.ts";
 import { connection, listening, pairConnections } from "./mail-emulator.host.ts";
 import { mailbox, messageId } from "./mail-address.vibe";
@@ -17,17 +17,20 @@ type Message = {
     parts?: unknown[];
   };
 };
-type MailEmulator = {
+export type MailEmulator = {
   origin: string;
   close: () => Promise<void>;
   calls: string[];
   drafts: { id: string; message: { id: string; threadId: string; raw: string } }[];
   messages: Message[];
+  seedSentDraft: (draftId: string, id: string) => void;
+  seedReply: (sentId: string, id: string, text: string) => void;
   readbackFault?: 401 | 403;
   fault?: "refused" | "auth" | "redirect" | "lost" | "malformed" | "rewrite" | "changed" | "stripped" | "duplicate";
 };
 
 const base = "/gmail/v1/users/me/";
+const messageLimit = 100;
 export const demoSender = "studio@field-notes.example";
 
 export function emulatorConnection(transport: object): (() => Duplex) | undefined {
@@ -81,7 +84,7 @@ effect function readDraft(req: IncomingMessage) {
   return message;
 }
 
-effect function createDraft(state: MailEmulator, req: IncomingMessage) {
+effect function createDraft(state: MailEmulator, clock: MailClock, req: IncomingMessage) {
   const { raw, threadId } = try readDraft(req);
   if (state.drafts.length >= 100) return reply({}, 429);
   const { fault } = state;
@@ -89,7 +92,7 @@ effect function createDraft(state: MailEmulator, req: IncomingMessage) {
   if (fault === "refused") return reply({}, 400);
   if (fault === "auth") return reply({}, 403);
   if (fault === "redirect") return { location: state.origin + "/redirect" };
-  const sequence = 100001 + state.drafts.length;
+  const sequence = clock.nextDraft++;
   const id = "r-" + sequence;
   const messageId = sequence.toString(16).padStart(16, "0");
   const message = { id: messageId, threadId: threadId ?? messageId };
@@ -98,15 +101,19 @@ effect function createDraft(state: MailEmulator, req: IncomingMessage) {
   return reply(fault === "malformed" ? {} : { id, message: { ...message, labelIds: ["DRAFT"] } });
 }
 
+function mimeHeaders(head: string) {
+  return head.replaceAll(/\r\n[ \t]+/gu, " ").split("\r\n").map(line => {
+    const separator = line.indexOf(": ");
+    return { name: line.slice(0, separator), value: line.slice(separator + 2) };
+  });
+}
+
 effect function submitMessage(state: MailEmulator, sender: string, req: IncomingMessage) {
   const { raw } = try decode(S.Struct({ raw: S.NonEmptyString }), try readMime(req));
   const bytes = decodeBase64(raw, "base64url");
   const text = try Effect.try(() => new TextDecoder("utf-8", { fatal: true }).decode(bytes));
   const [head, body, extra] = text.split("\r\n\r\n");
-  const headers = head.replaceAll(/\r\n[ \t]+/gu, " ").split("\r\n").map(line => {
-    const separator = line.indexOf(": ");
-    return { name: line.slice(0, separator), value: line.slice(separator + 2) };
-  });
+  const headers = mimeHeaders(head);
   const values = new Map(headers.map(item => [item.name.toLowerCase(), item.value] as const));
   const content = body?.replaceAll("\r\n", "");
   const recipient = values.get("to");
@@ -120,7 +127,7 @@ effect function submitMessage(state: MailEmulator, sender: string, req: Incoming
     !S.is(messageId)(values.get("message-id")) || values.get("mime-version") !== "1.0" ||
     values.get("content-type") !== "text/plain; charset=UTF-8" || values.get("content-transfer-encoding") !== "base64" ||
     encodeBase64(decodeBase64(content, "base64"), "base64") !== content) return reply({}, 400);
-  if (state.messages.length >= 100) return reply({}, 429);
+  if (state.messages.length >= messageLimit) return reply({}, 429);
   const { fault } = state;
   delete state.fault;
   if (fault === "refused") return reply({}, 400);
@@ -139,9 +146,9 @@ effect function submitMessage(state: MailEmulator, sender: string, req: Incoming
   return reply(fault === "malformed" ? {} : response);
 }
 
-type ProfileClock = { revision: number; previous: string };
+type MailClock = { revision: number; previous: string; nextDraft: number };
 
-function readProfile(state: MailEmulator, sender: string, clock: ProfileClock, query: URLSearchParams) {
+function readProfile(state: MailEmulator, sender: string, clock: MailClock, query: URLSearchParams) {
   const messages = [...state.messages, ...state.drafts.map(draft => ({
     id: draft.message.id, threadId: draft.message.threadId, labelIds: ["DRAFT"],
   }))];
@@ -161,7 +168,7 @@ function readProfile(state: MailEmulator, sender: string, clock: ProfileClock, q
   return reply(Object.fromEntries(Object.entries(profile).filter(([key]) => fields.includes(key))));
 }
 
-effect function handle(state: MailEmulator, sender: string, clock: ProfileClock, req: IncomingMessage) {
+effect function handle(state: MailEmulator, sender: string, clock: MailClock, req: IncomingMessage) {
   if (req.headersDistinct.host?.length !== 1 || "http://" + req.headers.host !== state.origin ||
     "origin" in req.headers || req.headers.cookie || req.headers["transfer-encoding"] || !req.url?.startsWith("/")) {
     return reply({}, 400);
@@ -177,7 +184,7 @@ effect function handle(state: MailEmulator, sender: string, clock: ProfileClock,
   if (req.headersDistinct.authorization?.length !== 1 || req.headers.authorization !== authorization) return reply({}, 401);
   if (state.calls.length >= 1024) state.calls.shift();
   state.calls.push(req.method + " " + pathname);
-  if (req.method === "POST" && req.url === base + "drafts") return try createDraft(state, req);
+  if (req.method === "POST" && req.url === base + "drafts") return try createDraft(state, clock, req);
   if (send) return try submitMessage(state, sender, req);
   if (req.method !== "GET") return reply({}, 404);
   if (pathname === base + "profile") return readProfile(state, sender, clock, searchParams);
@@ -203,12 +210,48 @@ effect function handle(state: MailEmulator, sender: string, clock: ProfileClock,
 
 export async function startMailEmulator(sender = demoSender, port = 0): Promise<MailEmulator> {
   if (port !== 0 && (!Number.isSafeInteger(port) || port < 1024 || port > 65535)) throw new Error("Invalid mail emulator port");
-  const clock = { revision: 0, previous: "" };
+  const clock = { revision: 0, previous: "", nextDraft: 100001 };
   const server = httpServer({ requestTimeout: 10000, headersTimeout: 5000 }, (req, res) => {
     void runPromise(handle(state, sender, clock, req)).then(answer => respond(res, answer)).catch(() => json(res, {}, 400));
   });
   const close = () => closeServer(server);
-  const state: MailEmulator = { origin: "", close, calls: [], drafts: [], messages: [] };
+  function checkId(id: string) {
+    requireThat(typeof id === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(id) && state.messages.length < messageLimit &&
+      !state.messages.some(row => row.id === id) && !state.drafts.some(row => row.message.id === id), "Invalid or duplicate fixture message");
+  }
+  function sentFields(headers: Message["payload"]["headers"]) {
+    const fields = new Map(headers.map(row => [row.name.toLowerCase(), row.value] as const));
+    const to = fields.get("to"), subject = fields.get("subject"), mid = fields.get("message-id");
+    requireThat(fields.size === headers.length && fields.get("from") === sender && to && mailbox(to) && subject &&
+      mid && S.is(messageId)(mid), "Invalid fixture message headers");
+    return { to, subject, mid };
+  }
+  function seedSentDraft(draftId: string, id: string) {
+    checkId(id);
+    const index = state.drafts.findIndex(row => row.id === draftId);
+    requireThat(index >= 0, "Unknown fixture draft");
+    const { raw, threadId } = state.drafts[index].message;
+    const head = new TextDecoder().decode(decodeBase64(raw, "base64url")).split("\r\n\r\n", 1)[0];
+    const { to, subject, mid } = sentFields(mimeHeaders(head));
+    state.drafts.splice(index, 1);
+    state.messages.push({ id, threadId, labelIds: ["SENT"], payload: { mimeType: "text/plain", headers: [
+      { name: "From", value: sender }, { name: "To", value: to },
+      { name: "Subject", value: subject }, { name: "Message-ID", value: mid },
+    ] } });
+  }
+  function seedReply(sentId: string, id: string, text: string) {
+    checkId(id);
+    const sent = state.messages.find(row => row.id === sentId && row.labelIds.includes("SENT"));
+    requireThat(sent && typeof text === "string" && text.length > 0 && text.length <= 65536, "Invalid fixture reply");
+    const { to, subject, mid } = sentFields(sent.payload.headers);
+    state.messages.push({ id, threadId: sent.threadId, labelIds: ["INBOX"], payload: {
+      mimeType: "text/plain", body: { data: encodeBase64(text, "base64url") }, headers: [
+        { name: "From", value: to }, { name: "To", value: sender }, { name: "Subject", value: "Re: " + subject },
+        { name: "In-Reply-To", value: mid }, { name: "Message-ID", value: "<" + id + "@" + to.split("@")[1] + ">" },
+      ],
+    } });
+  }
+  const state: MailEmulator = { origin: "", close, calls: [], drafts: [], messages: [], seedSentDraft, seedReply };
   try {
     await listening(server, port);
   } catch (error) {
