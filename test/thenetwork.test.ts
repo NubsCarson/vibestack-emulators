@@ -48,6 +48,10 @@ test("The Network refuses external callbacks while local sign-in can return to t
       const query = new URLSearchParams({ auto: "1", challenge: "local", state: "example", networkSite: target })
       return fetch(server.url + "/cloud/authorize?" + query, { redirect: "manual" })
     }
+    for (const [domain, publicId] of [["love", "slop"], ["friendship", "friends"], ["career", "peon"]] as const) {
+      const form = await fetch(server.url + "/cloud/authorize?app=" + domain + "&realm=canonical", { redirect: "error" })
+      expect(await form.text()).toContain('name="app" value="' + publicId + '"')
+    }
     const accepted = await authorize(server.url)
     expect(accepted.status).toBe(303)
     expect(accepted.headers.get("location")).toContain(server.url + "/api/auth/cloud/callback?code=")
@@ -97,6 +101,7 @@ test("The Network agent can open every catalog site on the process that owns the
     expect(origin).toBe(child.url)
     const catalog = await (await fetch(origin + "/_mock/catalog", { redirect: "error" })).json()
     expect(new Set(catalog.websites).size).toBe(25)
+    expect(catalog.websites).toContain("/web/love/hinge/discover")
     for (const path of catalog.websites) {
       expect(new URL(path, origin).origin).toBe(origin)
       const page = await fetch(origin + path, { redirect: "error" })

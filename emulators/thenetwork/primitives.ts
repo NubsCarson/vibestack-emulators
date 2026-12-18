@@ -1,5 +1,24 @@
 export type City = "sf" | "nyc" | "la" | "chicago" | "miami";
-export type AppId = "ntwrk" | "slop" | "peon" | "friends";
+export const APP_IDS = ["ntwrk", "love", "career", "friendship"] as const;
+export type AppId = (typeof APP_IDS)[number];
+export const isAppId = (v: unknown): v is AppId => typeof v === "string" && (APP_IDS as readonly string[]).includes(v);
+
+/** Stable names for public sites, Eliza, signed records and reproducible simulation seeds. */
+const PUBLIC_APP_IDS = {
+  ntwrk: "ntwrk",
+  love: "slop",
+  career: "peon",
+  friendship: "friends",
+} as const satisfies Record<AppId, string>;
+export type PublicAppId = (typeof PUBLIC_APP_IDS)[AppId];
+export function publicAppId<A extends AppId>(app: A): (typeof PUBLIC_APP_IDS)[A] {
+  return PUBLIC_APP_IDS[app];
+}
+
+/** Accept an existing public identifier only at an input boundary. */
+export function toAppId(value: unknown): AppId | undefined {
+  return isAppId(value) ? value : APP_IDS.find(app => publicAppId(app) === value);
+}
 
 export const ADULT_AGE = 18;
 export const MAX_AGE = 120;

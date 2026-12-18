@@ -1,6 +1,6 @@
 import { parseFormBody, type ServiceContext, type ServiceResult } from "../http-helpers.ts";
-import { getLayer2State, type SeedDatingMatch } from "../seeds/index.ts";
-import { isBumbleMatchExpired, processDatingChatTurn } from "../services/dating.ts";
+import { getLayer2State, type SeedLoveMatch } from "../seeds/index.ts";
+import { isBumbleMatchExpired, processLoveChatTurn } from "../services/love.ts";
 import {
   checkWebCaptcha,
   createWebSession,
@@ -11,28 +11,28 @@ import {
   renderPage,
 } from "./layout.ts";
 
-type DatingWebApp = "hinge" | "bumble" | "tinder" | "bumble-bff";
+type LoveWebApp = "hinge" | "bumble" | "tinder" | "bumble-bff";
 
-function brandFor(app: DatingWebApp): string {
+function brandFor(app: LoveWebApp): string {
   if (app === "hinge") return "Hinge Twin";
   if (app === "bumble") return "Bumble Twin";
   if (app === "tinder") return "Tinder Twin";
   return "Bumble BFF Twin";
 }
 
-function parseRoute(path: string): { app: DatingWebApp; sub: string; basePath: string } | null {
-  const m1 = /^\/web\/dating\/(hinge|bumble|tinder|bumble-bff)(?:\/(.*))?$/.exec(path);
+function parseRoute(path: string): { app: LoveWebApp; sub: string; basePath: string } | null {
+  const m1 = /^\/web\/love\/(hinge|bumble|tinder|bumble-bff)(?:\/(.*))?$/.exec(path);
   if (m1) {
     return {
-      app: m1[1] as DatingWebApp,
+      app: m1[1] as LoveWebApp,
       sub: (m1[2] ?? "").replace(/\/+$/, ""),
-      basePath: `/web/dating/${m1[1]}`,
+      basePath: `/web/love/${m1[1]}`,
     };
   }
   const m2 = /^\/web\/(hinge|bumble|tinder|bumble-bff)(?:\/(.*))?$/.exec(path);
   if (m2) {
     return {
-      app: m2[1] as DatingWebApp,
+      app: m2[1] as LoveWebApp,
       sub: (m2[2] ?? "").replace(/\/+$/, ""),
       basePath: `/web/${m2[1]}`,
     };
@@ -40,7 +40,7 @@ function parseRoute(path: string): { app: DatingWebApp; sub: string; basePath: s
   return null;
 }
 
-export async function handleDatingWeb(
+export async function handleLoveWeb(
   ctx: ServiceContext,
   req: Request,
   url: URL,
@@ -48,7 +48,7 @@ export async function handleDatingWeb(
   const parsed = parseRoute(url.pathname);
   if (!parsed) return null;
 
-  const captcha = checkWebCaptcha(ctx, "dating", url.pathname);
+  const captcha = checkWebCaptcha(ctx, "love", url.pathname);
   if (captcha) return captcha;
 
   const { app, sub, basePath } = parsed;
@@ -65,7 +65,7 @@ export async function handleDatingWeb(
   ];
 
   if (!sub) {
-    return { service: "dating", response: redirectResponse(`${basePath}/discover`) };
+    return { service: "love", response: redirectResponse(`${basePath}/discover`) };
   }
 
   // ── Login ───────────────────────────────────────────────────────────────
@@ -74,12 +74,12 @@ export async function handleDatingWeb(
       const form = await parseFormBody(req);
       const { cookieHeader } = createWebSession(ctx, app, form.email || `member@${app}.local`, form.handle || "member");
       return {
-        service: "dating",
+        service: "love",
         response: redirectResponse(`${basePath}/discover`, 303, { "set-cookie": cookieHeader }),
       };
     }
     return {
-      service: "dating",
+      service: "love",
       response: htmlResponse(
         renderPage({
           title: "Sign in",
@@ -108,13 +108,13 @@ export async function handleDatingWeb(
       const action = (form.action || "like").toLowerCase();
       const promptId = form.promptId || undefined;
       const comment = (form.comment || "").trim() || undefined;
-      const profile = l2.datingProfiles.get(profileId);
+      const profile = l2.loveProfiles.get(profileId);
 
       if (profile && profile.app === app) {
         if (action === "pass") {
           banner = `Passed on ${profile.firstName}.`;
         } else {
-          l2.datingLikes.push({
+          l2.loveLikes.push({
             id: ctx.registry.nextId(ctx.state, "dlike"),
             app,
             profileId: profile.id,
@@ -123,7 +123,7 @@ export async function handleDatingWeb(
             createdAtMs: nowMs,
           });
           if (profile.mutualLike) {
-            const match: SeedDatingMatch = {
+            const match: SeedLoveMatch = {
               id: ctx.registry.nextId(ctx.state, `match_${app.replace("-", "_")}`),
               app,
               profileId: profile.id,
@@ -135,9 +135,9 @@ export async function handleDatingWeb(
                 ? [{ id: ctx.registry.nextId(ctx.state, "dmsg"), sender: "agent", text: comment, sentAtMs: nowMs }]
                 : [],
             };
-            l2.datingMatches.set(match.id, match);
+            l2.loveMatches.set(match.id, match);
             if (ctx.state.livingWorld.isEnabled()) {
-              ctx.state.livingWorld.onDatingInteraction({
+              ctx.state.livingWorld.onLoveInteraction({
                 app,
                 profileId: profile.id,
                 matchId: match.id,
@@ -148,7 +148,7 @@ export async function handleDatingWeb(
                 nowMs,
               });
             }
-            await ctx.webhooks.dispatch(ctx.state, "dating", "match.created", {
+            await ctx.webhooks.dispatch(ctx.state, "love", "match.created", {
               type: "match.created",
               app,
               matchId: match.id,
@@ -169,7 +169,7 @@ export async function handleDatingWeb(
     }
 
     const city = (url.searchParams.get("city") ?? "").trim().toLowerCase();
-    const profiles = [...l2.datingProfiles.values()]
+    const profiles = [...l2.loveProfiles.values()]
       .filter((p) => p.app === app)
       .filter((p) => (!city || p.city === city));
 
@@ -194,7 +194,7 @@ export async function handleDatingWeb(
           )
           .join("\n");
 
-        return `<article data-profile-id="${escapeHtml(p.id)}" data-age="${p.age}" data-mode="${p.isPlatonicGroup ? "platonic" : "dating"}">
+        return `<article data-profile-id="${escapeHtml(p.id)}" data-age="${p.age}" data-mode="${p.isPlatonicGroup ? "platonic" : "love"}">
           <h2>${escapeHtml(p.firstName)}, ${p.age}${p.groupName ? ` — ${escapeHtml(p.groupName)}` : ""}</h2>
           <p class="meta">${escapeHtml(p.neighborhood)}, ${escapeHtml(p.city.toUpperCase())} · ${escapeHtml(p.interests.join(", "))}</p>
           <p>${escapeHtml(p.bio)}</p>
@@ -209,7 +209,7 @@ export async function handleDatingWeb(
       .join("\n");
 
     return {
-      service: "dating",
+      service: "love",
       response: htmlResponse(
         renderPage({
           title: app === "bumble-bff" ? "Friends & Groups" : "Discover",
@@ -238,10 +238,10 @@ export async function handleDatingWeb(
 
   // ── Matches List ────────────────────────────────────────────────────────
   if (sub === "matches") {
-    const matches = [...l2.datingMatches.values()].filter((m) => m.app === app && !m.unmatched);
+    const matches = [...l2.loveMatches.values()].filter((m) => m.app === app && !m.unmatched);
     const rows = matches
       .map((m) => {
-        const profile = l2.datingProfiles.get(m.profileId);
+        const profile = l2.loveProfiles.get(m.profileId);
         const expired = isBumbleMatchExpired(m, nowMs);
         const remainingHrs =
           m.expiresAtMs !== undefined && m.messages.length === 0
@@ -261,7 +261,7 @@ export async function handleDatingWeb(
       .join("\n");
 
     return {
-      service: "dating",
+      service: "love",
       response: htmlResponse(
         renderPage({
           title: "Matches",
@@ -279,21 +279,21 @@ export async function handleDatingWeb(
   const chatMatch = /^chat\/([^/]+)$/.exec(sub);
   if (chatMatch) {
     const matchId = decodeURIComponent(chatMatch[1]!);
-    const match = l2.datingMatches.get(matchId);
+    const match = l2.loveMatches.get(matchId);
     if (!match || match.app !== app) {
       return {
-        service: "dating",
+        service: "love",
         response: htmlResponse(renderPage({ title: "Match not found", brand, navLinks, session, body: "<h1>Match not found</h1>" }), 404),
       };
     }
-    const profile = l2.datingProfiles.get(match.profileId);
+    const profile = l2.loveProfiles.get(match.profileId);
     const expired = isBumbleMatchExpired(match, nowMs);
     let banner: string | undefined;
 
     if (method === "POST") {
       if (expired) {
         return {
-          service: "dating",
+          service: "love",
           response: htmlResponse(
             renderPage({
               title: "Match expired",
@@ -309,7 +309,7 @@ export async function handleDatingWeb(
       const form = await parseFormBody(req);
       const text = (form.text || "").trim();
       if (text) {
-        await processDatingChatTurn(ctx, match, profile, app, text, true);
+        await processLoveChatTurn(ctx, match, profile, app, text, true);
         banner = "Message sent.";
       }
     }
@@ -331,7 +331,7 @@ export async function handleDatingWeb(
         </form>`;
 
     return {
-      service: "dating",
+      service: "love",
       response: htmlResponse(
         renderPage({
           title: `Chat with ${profile?.firstName ?? match.profileId}`,

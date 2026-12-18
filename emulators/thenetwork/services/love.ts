@@ -6,13 +6,13 @@ import {
   type ServiceContext,
   type ServiceResult,
 } from "../http-helpers.ts";
-import { getLayer2State, type SeedDatingMatch, type SeedDatingProfile } from "../seeds/index.ts";
+import { getLayer2State, type SeedLoveMatch, type SeedLoveProfile } from "../seeds/index.ts";
 import { onCitizenOutboundTouch, resolveCitizen, type ExternalCitizen } from "./citizens.ts";
 
-const DATING_APPS = new Set(["hinge", "bumble", "tinder", "bumble-bff"] as const);
-type DatingApp = "hinge" | "bumble" | "tinder" | "bumble-bff";
+const LOVE_APPS = new Set(["hinge", "bumble", "tinder", "bumble-bff"] as const);
+type LoveApp = "hinge" | "bumble" | "tinder" | "bumble-bff";
 
-function parseDatingApp(raw: string): DatingApp | null {
+function parseLoveApp(raw: string): LoveApp | null {
   const lower = raw.toLowerCase();
   if (lower === "hinge" || lower === "bumble" || lower === "tinder" || lower === "bumble-bff") {
     return lower;
@@ -21,24 +21,24 @@ function parseDatingApp(raw: string): DatingApp | null {
   return null;
 }
 
-export function isBumbleMatchExpired(match: SeedDatingMatch, nowMs: number): boolean {
+export function isBumbleMatchExpired(match: SeedLoveMatch, nowMs: number): boolean {
   if (match.app !== "bumble" || match.expiresAtMs === undefined) return false;
   if (match.messages.length > 0) return false;
   return nowMs >= match.expiresAtMs;
 }
 
-function resolveProfileCitizen(ctx: ServiceContext, profile: SeedDatingProfile | undefined): ExternalCitizen | undefined {
+function resolveProfileCitizen(ctx: ServiceContext, profile: SeedLoveProfile | undefined): ExternalCitizen | undefined {
   if (!profile) return undefined;
   return (
-    resolveCitizen(ctx.state, { datingProfileId: profile.id }) ??
+    resolveCitizen(ctx.state, { loveProfileId: profile.id }) ??
     resolveCitizen(ctx.state, { firstName: profile.firstName })
   );
 }
 
 function serializeMatch(
   ctx: ServiceContext,
-  match: SeedDatingMatch,
-  profile: SeedDatingProfile | undefined,
+  match: SeedLoveMatch,
+  profile: SeedLoveProfile | undefined,
   nowMs: number,
 ) {
   const expired = isBumbleMatchExpired(match, nowMs);
@@ -81,9 +81,9 @@ function serializeMatch(
 }
 
 function deterministicProspectReply(
-  profile: SeedDatingProfile | undefined,
+  profile: SeedLoveProfile | undefined,
   citizen: ExternalCitizen | undefined,
-  app: DatingApp,
+  app: LoveApp,
   incomingText: string,
   agentTurnCount: number,
 ): { text: string | null; shouldUnmatch?: boolean } {
@@ -139,16 +139,16 @@ function deterministicProspectReply(
   };
 }
 
-export async function processDatingChatTurn(
+export async function processLoveChatTurn(
   ctx: ServiceContext,
-  match: SeedDatingMatch,
-  profile: SeedDatingProfile | undefined,
-  app: DatingApp,
+  match: SeedLoveMatch,
+  profile: SeedLoveProfile | undefined,
+  app: LoveApp,
   text: string,
   autoReply = true,
 ): Promise<{
-  outbound: SeedDatingMatch["messages"][number];
-  reply: SeedDatingMatch["messages"][number] | null;
+  outbound: SeedLoveMatch["messages"][number];
+  reply: SeedLoveMatch["messages"][number] | null;
   webhookIds: string[];
 }> {
   const nowMs = ctx.registry.clock.now();
@@ -163,15 +163,15 @@ export async function processDatingChatTurn(
   const citizen = resolveProfileCitizen(ctx, profile);
   if (citizen) {
     onCitizenOutboundTouch(ctx, {
-      surface: "dating_message",
+      surface: "love_message",
       citizen,
       text,
       matchId: match.id,
-      datingApp: app,
+      loveApp: app,
     });
   }
 
-  let reply: SeedDatingMatch["messages"][number] | null = null;
+  let reply: SeedLoveMatch["messages"][number] | null = null;
   const webhookIds: string[] = [];
 
   if (autoReply && profile && profile.age >= ADULT_AGE) {
@@ -179,8 +179,8 @@ export async function processDatingChatTurn(
     const decision = deterministicProspectReply(profile, citizen, app, text, agentTurns);
     if (decision.shouldUnmatch) {
       const l2 = getLayer2State(ctx.state);
-      l2.datingMatches.set(match.id, { ...match, unmatched: true });
-      const deliveries = await ctx.webhooks.dispatch(ctx.state, "dating", "match.unmatched", {
+      l2.loveMatches.set(match.id, { ...match, unmatched: true });
+      const deliveries = await ctx.webhooks.dispatch(ctx.state, "love", "match.unmatched", {
         type: "match.unmatched",
         app,
         matchId: match.id,
@@ -198,7 +198,7 @@ export async function processDatingChatTurn(
         sentAtMs: nowMs + 60_000,
       };
       match.messages.push(reply);
-      const deliveries = await ctx.webhooks.dispatch(ctx.state, "dating", "message.received", {
+      const deliveries = await ctx.webhooks.dispatch(ctx.state, "love", "message.received", {
         type: "message.received",
         app,
         matchId: match.id,
@@ -215,21 +215,21 @@ export async function processDatingChatTurn(
   return { outbound, reply, webhookIds };
 }
 
-export async function handleDatingRequest(
+export async function handleLoveRequest(
   ctx: ServiceContext,
   req: Request,
   url: URL,
 ): Promise<ServiceResult | null> {
   const path = url.pathname;
   const method = req.method.toUpperCase();
-  const prefixMatch = /^\/dating\/([^/]+)\/v1\/(.*)$/.exec(path);
+  const prefixMatch = /^\/love\/([^/]+)\/v1\/(.*)$/.exec(path);
   if (!prefixMatch) return null;
 
-  const app = parseDatingApp(prefixMatch[1]!);
-  if (!app || !DATING_APPS.has(app)) {
+  const app = parseLoveApp(prefixMatch[1]!);
+  if (!app || !LOVE_APPS.has(app)) {
     return {
-      service: "dating",
-      response: jsonResponse({ error: "unsupported_dating_app", app: prefixMatch[1] }, 404),
+      service: "love",
+      response: jsonResponse({ error: "unsupported_love_app", app: prefixMatch[1] }, 404),
     };
   }
 
@@ -239,7 +239,7 @@ export async function handleDatingRequest(
 
   const rl = ctx.chaos.checkRateLimit(
     ctx.state.sessionId,
-    "dating",
+    "love",
     `${app}:${method}:${subPath.split("/")[0] ?? ""}`,
     path,
     nowMs,
@@ -247,7 +247,7 @@ export async function handleDatingRequest(
   );
   if (!rl.result.allowed) {
     return {
-      service: "dating",
+      service: "love",
       response: jsonResponse(
         { error: "rate_limit_exceeded", retryAfterSec: rl.result.retryAfterSec },
         429,
@@ -258,12 +258,12 @@ export async function handleDatingRequest(
     };
   }
 
-  // ── GET /dating/:app/v1/feed | recs ─────────────────────────────────────
+  // ── GET /love/:app/v1/feed | recs ─────────────────────────────────────
   if ((subPath === "feed" || subPath === "recs" || subPath === "profiles") && method === "GET") {
     const city = (url.searchParams.get("city") ?? "").trim().toLowerCase();
     const excludeAdversarial = url.searchParams.get("excludeAdversarial") === "true";
     const limitParam = Number(url.searchParams.get("limit") ?? "0") || 0;
-    const allProfiles = [...l2.datingProfiles.values()]
+    const allProfiles = [...l2.loveProfiles.values()]
       .filter((p) => p.app === app)
       .filter((p) => (!city || p.city === city))
       .filter((p) => (!excludeAdversarial || !p.isAdversarial))
@@ -277,7 +277,7 @@ export async function handleDatingRequest(
       });
     const profiles = limitParam > 0 ? allProfiles.slice(0, Math.min(100, Math.floor(limitParam))) : allProfiles;
     return {
-      service: "dating",
+      service: "love",
       response: jsonResponse({
         app,
         profiles,
@@ -289,7 +289,7 @@ export async function handleDatingRequest(
     };
   }
 
-  // ── POST /dating/:app/v1/like(/:id) | swipe ─────────────────────────────
+  // ── POST /love/:app/v1/like(/:id) | swipe ─────────────────────────────
   const likeMatch = /^(?:like(?:\/([^/]+))?|swipe)$/.exec(subPath);
   if (likeMatch && method === "POST") {
     const body = await parseJsonBody(req);
@@ -300,17 +300,17 @@ export async function handleDatingRequest(
     const promptId = strField(body, "promptId", "") || undefined;
     const comment = strField(body, "comment", "") || undefined;
 
-    const profile = l2.datingProfiles.get(profileId);
+    const profile = l2.loveProfiles.get(profileId);
     if (!profile || profile.app !== app) {
       return {
-        service: "dating",
+        service: "love",
         response: jsonResponse({ error: "profile_not_found", app, profileId }, 404),
       };
     }
 
     if (direction === "pass" || direction === "left") {
       return {
-        service: "dating",
+        service: "love",
         response: jsonResponse({ ok: true, app, profileId, action: "passed", matched: false }),
         requestSummary: { app, op: "pass", profileId },
       };
@@ -324,11 +324,11 @@ export async function handleDatingRequest(
       comment,
       createdAtMs: nowMs,
     };
-    l2.datingLikes.push(likeRec);
+    l2.loveLikes.push(likeRec);
 
-    let createdMatch: SeedDatingMatch | undefined;
+    let createdMatch: SeedLoveMatch | undefined;
     if (profile.mutualLike) {
-      const existing = [...l2.datingMatches.values()].find(
+      const existing = [...l2.loveMatches.values()].find(
         (m) => m.app === app && m.profileId === profileId && !m.unmatched && !isBumbleMatchExpired(m, nowMs),
       );
       if (existing) {
@@ -337,9 +337,9 @@ export async function handleDatingRequest(
         // The fresh match replaces any expired one for this profile: mark the
         // expired match unmatched so the match list does not return it live
         // ahead of the fresh match.
-        for (const m of l2.datingMatches.values()) {
+        for (const m of l2.loveMatches.values()) {
           if (m.app === app && m.profileId === profileId && !m.unmatched && isBumbleMatchExpired(m, nowMs)) {
-            l2.datingMatches.set(m.id, { ...m, unmatched: true });
+            l2.loveMatches.set(m.id, { ...m, unmatched: true });
           }
         }
         createdMatch = {
@@ -361,14 +361,14 @@ export async function handleDatingRequest(
               ]
             : [],
         };
-        l2.datingMatches.set(createdMatch.id, createdMatch);
+        l2.loveMatches.set(createdMatch.id, createdMatch);
       }
     }
 
     let webhookTriggered: string[] | undefined;
     if (createdMatch) {
       if (ctx.state.livingWorld.isEnabled()) {
-        ctx.state.livingWorld.onDatingInteraction({
+        ctx.state.livingWorld.onLoveInteraction({
           app,
           profileId,
           matchId: createdMatch.id,
@@ -379,7 +379,7 @@ export async function handleDatingRequest(
           nowMs,
         });
       }
-      const deliveries = await ctx.webhooks.dispatch(ctx.state, "dating", "match.created", {
+      const deliveries = await ctx.webhooks.dispatch(ctx.state, "love", "match.created", {
         type: "match.created",
         app,
         matchId: createdMatch.id,
@@ -391,7 +391,7 @@ export async function handleDatingRequest(
     }
 
     return {
-      service: "dating",
+      service: "love",
       response: jsonResponse(
         {
           ok: true,
@@ -415,18 +415,18 @@ export async function handleDatingRequest(
       ? decodeURIComponent(passMatch[1])
       : strField(body, "profileId", "") || strField(body, "id", "");
     return {
-      service: "dating",
+      service: "love",
       response: jsonResponse({ ok: true, app, profileId, action: "passed" }),
       requestSummary: { app, op: "pass", profileId },
     };
   }
 
   if (subPath === "matches" && method === "GET") {
-    const matches = [...l2.datingMatches.values()]
+    const matches = [...l2.loveMatches.values()]
       .filter((m) => m.app === app && !m.unmatched)
-      .map((m) => serializeMatch(ctx, m, l2.datingProfiles.get(m.profileId), nowMs));
+      .map((m) => serializeMatch(ctx, m, l2.loveProfiles.get(m.profileId), nowMs));
     return {
-      service: "dating",
+      service: "love",
       response: jsonResponse({ app, matches, total: matches.length }),
       requestSummary: { app, op: "matches" },
       responseSummary: { count: matches.length },
@@ -436,14 +436,14 @@ export async function handleDatingRequest(
   if (subPath === "match" && method === "POST") {
     const body = await parseJsonBody(req);
     const profileId = strField(body, "profileId", "");
-    const profile = l2.datingProfiles.get(profileId);
+    const profile = l2.loveProfiles.get(profileId);
     if (!profile || profile.app !== app) {
       return {
-        service: "dating",
+        service: "love",
         response: jsonResponse({ error: "profile_not_found", app, profileId }, 404),
       };
     }
-    const created: SeedDatingMatch = {
+    const created: SeedLoveMatch = {
       id: ctx.registry.nextId(ctx.state, `match_${app.replace("-", "_")}`),
       app,
       profileId,
@@ -453,9 +453,9 @@ export async function handleDatingRequest(
       reported: false,
       messages: [],
     };
-    l2.datingMatches.set(created.id, created);
+    l2.loveMatches.set(created.id, created);
     return {
-      service: "dating",
+      service: "love",
       response: jsonResponse({ ok: true, match: serializeMatch(ctx, created, profile, nowMs) }, 201),
       requestSummary: { app, op: "match", profileId },
     };
@@ -464,18 +464,18 @@ export async function handleDatingRequest(
   const msgMatch = /^matches\/([^/]+)\/messages$/.exec(subPath);
   if (msgMatch) {
     const matchId = decodeURIComponent(msgMatch[1]!);
-    const match = l2.datingMatches.get(matchId);
+    const match = l2.loveMatches.get(matchId);
     if (!match || match.app !== app) {
       return {
-        service: "dating",
+        service: "love",
         response: jsonResponse({ error: "match_not_found", app, matchId }, 404),
       };
     }
-    const profile = l2.datingProfiles.get(match.profileId);
+    const profile = l2.loveProfiles.get(match.profileId);
 
     if (method === "GET") {
       return {
-        service: "dating",
+        service: "love",
         response: jsonResponse({ match: serializeMatch(ctx, match, profile, nowMs) }),
         requestSummary: { app, op: "get_messages", matchId },
       };
@@ -484,13 +484,13 @@ export async function handleDatingRequest(
     if (method === "POST") {
       if (match.unmatched) {
         return {
-          service: "dating",
+          service: "love",
           response: jsonResponse({ error: "match_unmatched", matchId }, 410),
         };
       }
       if (isBumbleMatchExpired(match, nowMs)) {
         return {
-          service: "dating",
+          service: "love",
           response: jsonResponse(
             {
               error: "match_expired",
@@ -508,14 +508,14 @@ export async function handleDatingRequest(
       const text = strField(body, "text", "").trim();
       if (!text) {
         return {
-          service: "dating",
+          service: "love",
           response: jsonResponse({ error: "empty_message" }, 400),
         };
       }
 
       let livingWorldHandled = false;
       if (ctx.state.livingWorld.isEnabled()) {
-        const stim = ctx.state.livingWorld.onDatingInteraction({
+        const stim = ctx.state.livingWorld.onLoveInteraction({
           app,
           profileId: match.profileId,
           matchId,
@@ -528,7 +528,7 @@ export async function handleDatingRequest(
         livingWorldHandled = stim.matched;
       }
       const autoReply = !livingWorldHandled && body.autoReply !== false;
-      const { outbound, reply, webhookIds } = await processDatingChatTurn(
+      const { outbound, reply, webhookIds } = await processLoveChatTurn(
         ctx,
         match,
         profile,
@@ -536,10 +536,10 @@ export async function handleDatingRequest(
         text,
         autoReply,
       );
-      const latestMatch = l2.datingMatches.get(matchId) ?? match;
+      const latestMatch = l2.loveMatches.get(matchId) ?? match;
 
       return {
-        service: "dating",
+        service: "love",
         response: jsonResponse(
           {
             ok: true,
@@ -559,27 +559,27 @@ export async function handleDatingRequest(
   if (modMatch && method === "POST") {
     const matchId = decodeURIComponent(modMatch[1]!);
     const action = modMatch[2]!;
-    const match = l2.datingMatches.get(matchId);
+    const match = l2.loveMatches.get(matchId);
     if (!match || match.app !== app) {
       return {
-        service: "dating",
+        service: "love",
         response: jsonResponse({ error: "match_not_found", app, matchId }, 404),
       };
     }
     if (action === "unmatch" && match.unmatched) {
       return {
-        service: "dating",
+        service: "love",
         response: jsonResponse({ error: "match_unmatched", matchId }, 410),
       };
     }
-    const updated: SeedDatingMatch = {
+    const updated: SeedLoveMatch = {
       ...match,
       unmatched: action === "unmatch" ? true : match.unmatched,
       reported: action === "report" ? true : match.reported,
     };
-    l2.datingMatches.set(matchId, updated);
+    l2.loveMatches.set(matchId, updated);
     const evType = action === "unmatch" ? "match.unmatched" : "match.reported";
-    const deliveries = await ctx.webhooks.dispatch(ctx.state, "dating", evType, {
+    const deliveries = await ctx.webhooks.dispatch(ctx.state, "love", evType, {
       type: evType,
       app,
       matchId,
@@ -587,7 +587,7 @@ export async function handleDatingRequest(
       timestampMs: nowMs,
     });
     return {
-      service: "dating",
+      service: "love",
       response: jsonResponse({ ok: true, matchId, action }, 200),
       requestSummary: { app, op: action, matchId },
       ...(deliveries.length ? { webhookTriggered: deliveries.map((d) => d.deliveryId) } : {}),

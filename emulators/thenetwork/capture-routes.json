@@ -11,8 +11,8 @@
   "clinicaltrials": [
     "GET /discovery/clinicaltrials"
   ],
-  "dating": [
-    "GET /web/dating/hinge"
+  "love": [
+    "GET /web/love/hinge"
   ],
   "eventbrite": [
     "GET /web/eventbrite",

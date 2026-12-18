@@ -1,10 +1,10 @@
-import type { SeedCity, SeedDatingMatch, SeedDatingProfile } from "./types.ts";
+import type { SeedCity, SeedLoveMatch, SeedLoveProfile } from "./types.ts";
 
 const HOUR_MS = 3_600_000;
 
-export function buildSeedDatingProfiles(cities: readonly SeedCity[]): SeedDatingProfile[] {
+export function buildSeedLoveProfiles(cities: readonly SeedCity[]): SeedLoveProfile[] {
   const allowed = new Set(cities);
-  const all: SeedDatingProfile[] = [
+  const all: SeedLoveProfile[] = [
     // NYC (10: Hinge 4, Bumble 2, Tinder 2, BFF 2)
     {
       id: "date_nyc_hinge_01", app: "hinge", city: "nyc", neighborhood: "West Village",
@@ -258,9 +258,9 @@ export function buildSeedDatingProfiles(cities: readonly SeedCity[]): SeedDating
   return all.filter((p) => allowed.has(p.city));
 }
 
-export function buildSeedDatingMatches(startMs: number, cities: readonly SeedCity[]): SeedDatingMatch[] {
+export function buildSeedLoveMatches(startMs: number, cities: readonly SeedCity[]): SeedLoveMatch[] {
   const allowed = new Set(cities);
-  const all: Array<{ city: SeedCity; match: SeedDatingMatch }> = [
+  const all: Array<{ city: SeedCity; match: SeedLoveMatch }> = [
     {
       city: "nyc",
       match: {
