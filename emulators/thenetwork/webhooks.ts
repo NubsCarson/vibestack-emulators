@@ -1,7 +1,7 @@
 import { createHmac, createSign, generateKeyPairSync, type KeyObject } from "node:crypto";
 import { DELIVERY_HEADER, SIGNATURE_HEADER, signBlooioPayload } from "./contracts/blooio.ts";
 import { isLoopbackUrl } from "./twin-fetch.ts";
-import type { MockClockAdapter, MockSessionState, WebhookSubscription } from "./state.ts";
+import { normalizeMockServiceTag, type MockClockAdapter, type MockSessionState, type WebhookSubscription } from "./state.ts";
 
 let cachedSendGridKeys: { privateKey: KeyObject; publicKeyPem: string } | undefined;
 
@@ -137,7 +137,7 @@ export class WebhookDispatcher {
     const subs = [...state.webhooks.values()].filter(
       (sub) =>
         sub.active &&
-        sub.service === service &&
+        normalizeMockServiceTag(sub.service) === normalizeMockServiceTag(service) &&
         (sub.events.length === 0 || sub.events.includes("*") || sub.events.includes(eventType)),
     );
     if (subs.length === 0) return [];
@@ -161,7 +161,7 @@ export class WebhookDispatcher {
     const subs = [...state.webhooks.values()].filter(
       (sub) =>
         sub.active &&
-        sub.service === service &&
+        normalizeMockServiceTag(sub.service) === normalizeMockServiceTag(service) &&
         (sub.events.length === 0 || sub.events.includes("*") || sub.events.includes(eventType)),
     );
     const targets: Array<{ id: string; url: string; secret: string }> = overrideUrl

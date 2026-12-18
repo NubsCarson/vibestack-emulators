@@ -1,20 +1,3 @@
-/**
- * Corp Multi-Channel Fallback Messaging Digital Twin
- * (10DLC SMS, RCS, WhatsApp Cloud API, Telegram Bot API).
- *
- * Routes under /mock/corp/channels/*:
- * - POST /mock/corp/channels/send                         Unified multi-channel fallback send (RCS -> WhatsApp -> Telegram -> 10DLC SMS)
- * - POST /mock/corp/channels/sms/send                     Direct 10DLC SMS send (enforces 30953 unverified campaign & 21610 STOP opt-out)
- * - POST /mock/corp/channels/rcs/send                     Direct RCS send (rich card + optional SMS fallback)
- * - POST /mock/corp/channels/whatsapp/messages            WhatsApp Cloud API send (enforces 24h window vs template & opt-out)
- * - POST /mock/corp/channels/whatsapp/window              Seed inbound WhatsApp customer-service 24h window timestamp
- * - POST /mock/corp/channels/telegram/send                Telegram Bot API send (also accepts /telegram/bot<token>/sendMessage)
- * - POST /mock/corp/channels/opt-out                      Record STOP (propagates across ALL channels) or START opt-in
- * - GET  /mock/corp/channels/opt-outs                     List opted-out recipients (paginated)
- * - POST /mock/corp/channels/messages/:id/receipt         Update delivery receipt (sent -> delivered -> read | failed)
- * - GET  /mock/corp/channels/messages                     List sent messages (paginated)
- */
-
 import {
   beginCorpIdempotency,
   emitCorpWebhook,
@@ -48,7 +31,7 @@ function parseChannel(raw: string): CorpMessagingChannel | null {
   return null;
 }
 
-export function summarizeCorpChannelsState(state: MockSessionState): Record<string, unknown> {
+export function summarizeChannelsState(state: MockSessionState): Record<string, unknown> {
   const st = state.corp.channels;
   return {
     messages: [...st.messages.values()],
@@ -134,15 +117,17 @@ function evaluateChannelAttempt(
   return { ok: false, errorCode: "UNSUPPORTED_CHANNEL", errorMessage: `Unknown channel ${channel}` };
 }
 
-export async function handleCorpChannelsRequest(
+export async function handleChannelsRequest(
   ctx: ServiceContext,
   req: Request,
   url: URL,
 ): Promise<ServiceResult | null> {
-  const path = url.pathname.replace(/\/+$/, "") || "/";
-  if (!path.startsWith("/mock/corp/channels")) return null;
-
-  const sub = path.slice("/mock/corp/channels".length) || "/";
+  // A retry through the old URL must replay the first receipt and webhook.
+  const path = url.pathname.replace(/^\/mock\/corp\/channels\//, "/mock/channels/").replace(/\/+$/, "");
+  const prefix = "/mock/channels";
+  if (!path.startsWith(prefix + "/")) return null;
+  const service = "channels";
+  const sub = path.slice(prefix.length);
   const method = req.method.toUpperCase();
   const nowMs = ctx.registry.clock.now();
   const st = ctx.state.corp.channels;
@@ -151,7 +136,7 @@ export async function handleCorpChannelsRequest(
   if (sub === "/messages" && method === "GET") {
     const page = paginateCorpList([...st.messages.values()], url);
     return {
-      service: "corp_channels",
+      service,
       response: jsonResponse({
         ok: true,
         messages: page.items,
@@ -166,7 +151,7 @@ export async function handleCorpChannelsRequest(
   if (sub === "/opt-outs" && method === "GET") {
     const page = paginateCorpList([...st.optedOutRecipients.values()], url);
     return {
-      service: "corp_channels",
+      service,
       response: jsonResponse({
         ok: true,
         optOuts: page.items,
@@ -179,14 +164,14 @@ export async function handleCorpChannelsRequest(
 
   if (sub === "/opt-out" && method === "POST") {
     const body = await parseJsonBody(req);
-    const idem = beginCorpIdempotency(ctx, "corp_channels", req, path, body);
+    const idem = beginCorpIdempotency(ctx, service, req, path, body);
     if (idem.hit) return idem.hit;
 
     const to = strField(body, "to", strField(body, "recipient")).trim();
     if (!to) {
       const errBody = { ok: false, code: "RECIPIENT_REQUIRED", error: "to is required." };
       idem.save(400, errBody);
-      return { service: "corp_channels", response: jsonResponse(errBody, 400) };
+      return { service, response: jsonResponse(errBody, 400) };
     }
     const key = normalizeRecipient(to);
     const action = strField(body, "action", "stop").trim().toLowerCase();
@@ -196,7 +181,7 @@ export async function handleCorpChannelsRequest(
       st.optedOutRecipients.add(key);
     }
     const optedOut = st.optedOutRecipients.has(key);
-    const webhookTriggered = await emitCorpWebhook(ctx, "corp_channels", "channel.opt_out.propagated", {
+    const webhookTriggered = await emitCorpWebhook(ctx, service, "channel.opt_out.propagated", {
       recipient: key,
       optedOut,
       channels: [...DEFAULT_FALLBACK_ORDER],
@@ -204,7 +189,7 @@ export async function handleCorpChannelsRequest(
     const okBody = { ok: true, recipient: key, optedOut, propagatedChannels: [...DEFAULT_FALLBACK_ORDER] };
     idem.save(200, okBody);
     return {
-      service: "corp_channels",
+      service,
       response: jsonResponse(okBody),
       responseSummary: { recipient: key, optedOut },
       ...(webhookTriggered.length ? { webhookTriggered } : {}),
@@ -214,20 +199,20 @@ export async function handleCorpChannelsRequest(
   // ---- Seed WhatsApp 24h inbound window ----
   if (sub === "/whatsapp/window" && method === "POST") {
     const body = await parseJsonBody(req);
-    const idem = beginCorpIdempotency(ctx, "corp_channels", req, path, body);
+    const idem = beginCorpIdempotency(ctx, service, req, path, body);
     if (idem.hit) return idem.hit;
 
     const to = strField(body, "to", strField(body, "recipient")).trim();
     if (!to) {
       const errBody = { ok: false, code: "RECIPIENT_REQUIRED", error: "to is required." };
       idem.save(400, errBody);
-      return { service: "corp_channels", response: jsonResponse(errBody, 400) };
+      return { service, response: jsonResponse(errBody, 400) };
     }
     const key = normalizeRecipient(to);
     st.whatsappWindowByRecipient.set(key, nowMs);
     const okBody = { ok: true, recipient: key, windowOpenedAtMs: nowMs, expiresAtMs: nowMs + WHATSAPP_WINDOW_MS };
     idem.save(200, okBody);
-    return { service: "corp_channels", response: jsonResponse(okBody) };
+    return { service, response: jsonResponse(okBody) };
   }
 
   // ---- Delivery receipt update ----
@@ -237,12 +222,12 @@ export async function handleCorpChannelsRequest(
     const msg = st.messages.get(id);
     if (!msg) {
       return {
-        service: "corp_channels",
+        service,
         response: jsonResponse({ ok: false, code: "MESSAGE_NOT_FOUND", error: `Unknown message ${id}` }, 404),
       };
     }
     const body = await parseJsonBody(req);
-    const idem = beginCorpIdempotency(ctx, "corp_channels", req, path, body);
+    const idem = beginCorpIdempotency(ctx, service, req, path, body);
     if (idem.hit) return idem.hit;
 
     const rawStatus = strField(body, "status", "delivered").trim().toLowerCase();
@@ -252,7 +237,7 @@ export async function handleCorpChannelsRequest(
         : "delivered";
     msg.status = status;
     msg.updatedAtMs = nowMs;
-    const webhookTriggered = await emitCorpWebhook(ctx, "corp_channels", `channel.message.${status}`, {
+    const webhookTriggered = await emitCorpWebhook(ctx, service, `channel.message.${status}`, {
       messageId: id,
       channel: msg.deliveredChannel,
       to: msg.to,
@@ -261,7 +246,7 @@ export async function handleCorpChannelsRequest(
     const okBody = { ok: true, message: msg };
     idem.save(200, okBody);
     return {
-      service: "corp_channels",
+      service,
       response: jsonResponse(okBody),
       responseSummary: { id, status },
       ...(webhookTriggered.length ? { webhookTriggered } : {}),
@@ -278,7 +263,7 @@ export async function handleCorpChannelsRequest(
 
   if ((isUnifiedSend || isDirectSms || isDirectRcs || isWhatsappGraphRoute || isDirectTelegram) && method === "POST") {
     const body = await parseJsonBody(req);
-    const idem = beginCorpIdempotency(ctx, "corp_channels", req, path, body);
+    const idem = beginCorpIdempotency(ctx, service, req, path, body);
     if (idem.hit) return idem.hit;
 
     const to = (
@@ -295,12 +280,12 @@ export async function handleCorpChannelsRequest(
     if (!to) {
       const errBody = { ok: false, code: "RECIPIENT_REQUIRED", error: "to (or chat_id) is required." };
       idem.save(400, errBody);
-      return { service: "corp_channels", response: jsonResponse(errBody, 400) };
+      return { service, response: jsonResponse(errBody, 400) };
     }
     if (!text && !strField(body, "templateName") && !body.template) {
       const errBody = { ok: false, code: "BODY_REQUIRED", error: "Message text or template is required." };
       idem.save(400, errBody);
-      return { service: "corp_channels", response: jsonResponse(errBody, 400) };
+      return { service, response: jsonResponse(errBody, 400) };
     }
 
     const recipientKey = normalizeRecipient(to);
@@ -368,7 +353,7 @@ export async function handleCorpChannelsRequest(
       };
       idem.save(400, errBody);
       return {
-        service: "corp_channels",
+        service,
         response: jsonResponse(errBody, 400),
         responseSummary: { code: codeStr, attempted: attemptedChannels.length },
       };
@@ -399,7 +384,7 @@ export async function handleCorpChannelsRequest(
     const fallbackUsed = deliveredChannel !== primaryChannel;
     const webhookTriggered = await emitCorpWebhook(
       ctx,
-      "corp_channels",
+      service,
       fallbackUsed ? "channel.fallback.triggered" : "channel.message.sent",
       {
         messageId: id,
@@ -418,7 +403,7 @@ export async function handleCorpChannelsRequest(
     };
     idem.save(201, okBody);
     return {
-      service: "corp_channels",
+      service,
       response: jsonResponse(okBody, 201),
       responseSummary: { id, deliveredChannel, fallbackUsed },
       ...(webhookTriggered.length ? { webhookTriggered } : {}),
@@ -426,7 +411,7 @@ export async function handleCorpChannelsRequest(
   }
 
   return {
-    service: "corp_channels",
-    response: jsonResponse({ ok: false, error: `Unhandled corp_channels route ${method} ${path}` }, 404),
+    service,
+    response: jsonResponse({ ok: false, error: `Unhandled ${service} route ${method} ${path}` }, 404),
   };
 }

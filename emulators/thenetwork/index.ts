@@ -87,9 +87,9 @@ import {
   summarizeCloudAuthState,
 } from "./services/cloud-auth.ts";
 import {
-  handleCorpChannelsRequest,
-  summarizeCorpChannelsState,
-} from "./services/corp-channels.ts";
+  handleChannelsRequest,
+  summarizeChannelsState,
+} from "./services/channels.ts";
 import {
   handleCorpComputePoolRequest,
   summarizeCorpComputePoolState,
@@ -248,7 +248,8 @@ export { getStripeTwinState, registerStripeWebhook, summarizeStripeState } from 
 export { getVenuesTwinState, setTwinVenueStatus, summarizeVenuesState } from "./services/venues.ts";
 export { getWorkersAiTwinState, summarizeWorkersAiState } from "./services/workers-ai.ts";
 export {
-  summarizeCorpChannelsState,
+  summarizeChannelsState,
+  summarizeChannelsState as summarizeCorpChannelsState,
   summarizeAgeAssuranceState,
   AGE_ASSURANCE_TWIN_SECRET,
   summarizeCorpComputePoolState,
@@ -616,7 +617,8 @@ function detectServiceFromPath(pathname: string): MockServiceName | null {
   if (pathname.startsWith("/mock/corp/evolution")) return "corp_evolution";
   if (pathname.startsWith("/mock/corp/treasury")) return "corp_treasury";
   if (pathname.startsWith("/mock/corp/demand-exchange")) return "corp_demand_exchange";
-  if (pathname.startsWith("/mock/corp/channels")) return "corp_channels";
+  if (pathname.startsWith("/mock/channels/")) return "channels";
+  if (pathname.startsWith("/mock/corp/channels/")) return "channels";
   if (pathname.startsWith("/mock/corp/gpu") || pathname.startsWith("/mock/corp/github")) return "corp_gpu_github";
   return null;
 }
@@ -670,6 +672,7 @@ function summarizeServiceState(state: MockSessionState, service: string): Record
       workComms: summarizeWorkCommsState(state),
       citizens: summarizeCitizensState(state),
       layer2: summarizeLayer2State(state),
+      channels: summarizeChannelsState(state),
       corp: {
         videoAvatar: summarizeCorpVideoAvatarState(state),
         sponsorship: summarizeCorpSponsorshipState(state),
@@ -678,7 +681,7 @@ function summarizeServiceState(state: MockSessionState, service: string): Record
         evolution: summarizeCorpEvolutionState(state),
         treasury: summarizeCorpTreasuryState(state),
         demandExchange: summarizeCorpDemandExchangeState(state),
-        channels: summarizeCorpChannelsState(state),
+        channels: summarizeChannelsState(state),
         gpuGithub: summarizeCorpGpuGithubState(state),
       },
     };
@@ -692,7 +695,7 @@ function summarizeServiceState(state: MockSessionState, service: string): Record
       evolution: summarizeCorpEvolutionState(state),
       treasury: summarizeCorpTreasuryState(state),
       demandExchange: summarizeCorpDemandExchangeState(state),
-      channels: summarizeCorpChannelsState(state),
+      channels: summarizeChannelsState(state),
       gpuGithub: summarizeCorpGpuGithubState(state),
     };
   }
@@ -703,7 +706,7 @@ function summarizeServiceState(state: MockSessionState, service: string): Record
   if (service === "corp_evolution" || service === "corp-evolution") return summarizeCorpEvolutionState(state);
   if (service === "corp_treasury" || service === "corp-treasury") return summarizeCorpTreasuryState(state);
   if (service === "corp_demand_exchange" || service === "corp-demand-exchange") return summarizeCorpDemandExchangeState(state);
-  if (service === "corp_channels" || service === "corp-channels") return summarizeCorpChannelsState(state);
+  if (service === "channels" || service === "corp_channels" || service === "corp-channels") return summarizeChannelsState(state);
   if (service === "corp_gpu_github" || service === "corp-gpu-github") return summarizeCorpGpuGithubState(state);
   if (service === "age_assurance" || service === "age-assurance") return summarizeAgeAssuranceState(state);
   if (service === "citizens") return summarizeCitizensState(state);
@@ -981,6 +984,7 @@ export const SERVICE_FAULT_PATHS: Readonly<Record<string, readonly string[]>> = 
   corp_evolution: ["/mock/corp/evolution/*"],
   corp_treasury: ["/mock/corp/treasury/*"],
   corp_demand_exchange: ["/mock/corp/demand-exchange/*"],
+  channels: ["/mock/channels/*", "/mock/corp/channels/*"],
   corp_channels: ["/mock/corp/channels/*"],
   corp_gpu_github: ["/mock/corp/gpu/*", "/mock/corp/github/*"],
   age_assurance: ["/mock/age-assurance/*"],
@@ -2436,8 +2440,8 @@ export function createMockHandler(opts: MockServicesOptions = {}): MockHandlerRu
       result = await handleCorpTreasuryRequest(ctx, req, url);
     } else if (p.startsWith("/mock/corp/demand-exchange")) {
       result = await handleCorpDemandExchangeRequest(ctx, req, url);
-    } else if (p.startsWith("/mock/corp/channels")) {
-      result = await handleCorpChannelsRequest(ctx, req, url);
+    } else if (p.startsWith("/mock/channels/") || p.startsWith("/mock/corp/channels/")) {
+      result = await handleChannelsRequest(ctx, req, url);
     } else if (p.startsWith("/mock/corp/gpu") || p.startsWith("/mock/corp/github")) {
       result = await handleCorpGpuGithubRequest(ctx, req, url);
     } else if (p.startsWith("/mock/age-assurance")) {

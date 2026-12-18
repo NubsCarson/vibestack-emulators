@@ -150,6 +150,7 @@ export type CorpWebhookService = Extract<
   | "corp_evolution"
   | "corp_treasury"
   | "corp_demand_exchange"
+  | "channels"
   | "corp_channels"
   | "corp_gpu_github"
 >;
@@ -176,7 +177,7 @@ export async function emitCorpWebhook(
   sink.events.push({
     kind: "telemetry",
     method: "POST",
-    path: `/webhooks-sink/corp/${service}/${eventType}`,
+    path: service === "channels" ? `/webhooks-sink/channels/${eventType}` : `/webhooks-sink/corp/${service}/${eventType}`,
     receivedAtMs: nowMs,
     bodyText: rawBody.slice(0, 8192),
     bodyJson: envelope,

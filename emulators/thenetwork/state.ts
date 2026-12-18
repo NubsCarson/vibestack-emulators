@@ -73,6 +73,7 @@ export type MockServiceName =
   | "corp_evolution"
   | "corp_treasury"
   | "corp_demand_exchange"
+  | "channels"
   | "corp_channels"
   | "corp_gpu_github"
   | "age_assurance";
@@ -91,13 +92,14 @@ export const MOCK_SERVICE_GROUPS: Readonly<Record<MockServiceGroupName, readonly
     "corp_evolution",
     "corp_treasury",
     "corp_demand_exchange",
-    "corp_channels",
+    "channels",
     "corp_gpu_github",
   ],
 };
 
 export function normalizeMockServiceTag(raw: string): string {
-  return raw.trim().toLowerCase().replaceAll("-", "_");
+  const tag = raw.trim().toLowerCase().replaceAll("-", "_");
+  return tag === "corp_channels" ? "channels" : tag;
 }
 
 const OPS_SUBSERVICE_NAMES: readonly MockServiceName[] = [
@@ -408,6 +410,7 @@ export interface WebhookSubscription {
     | "corp_evolution"
     | "corp_treasury"
     | "corp_demand_exchange"
+    | "channels"
     | "corp_channels"
     | "corp_gpu_github";
   url: string;
