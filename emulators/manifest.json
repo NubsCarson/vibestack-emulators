@@ -16835,7 +16835,7 @@
       "notes": "The Network agent sandbox. GET /_mock/catalog lists website paths and API routes. Add --json for the local environment. Stateful APIs, browser sites under /web, Gmail at /gmail, signed Cloud callbacks and a seeded population. Use x-vibestack-namespace for isolation. POST /__control/reset resets a namespace. GET /__control/requests lists traffic.",
       "provider": "vibestack-custom",
       "status": "unverified",
-      "contractHash": "e1a0d65da9cafe2e1f5a77e67bb1edce3d35ddc5438cd5475be599fbbaa84c78"
+      "contractHash": "bae01b12b47919652032768744eca21a012be820784887a330bf83b7f4d72cec"
     },
     {
       "service": "x",
