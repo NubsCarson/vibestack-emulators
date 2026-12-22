@@ -456,6 +456,16 @@ export interface GmailWebSentRecord {
   sentAtMs: number;
 }
 
+export interface GmailWebDraftRecord {
+  id: string;
+  slot: string;
+  account: string;
+  to: string[];
+  subject: string;
+  bodyText: string;
+  savedAtMs: number;
+}
+
 export interface GmailWebRowRecord {
   id: string;
   bucket: "inbox" | "bounce" | "sent";
@@ -477,6 +487,7 @@ export interface GmailWebState {
   showPreexistingDraft: boolean;
   fault: GmailWebFaultKind;
   sent: GmailWebSentRecord[];
+  drafts: GmailWebDraftRecord[];
   rows: GmailWebRowRecord[];
 }
 
@@ -865,6 +876,7 @@ function createDefaultGmailWebState(): GmailWebState {
     showPreexistingDraft: true,
     fault: "none",
     sent: [],
+    drafts: [],
     rows: [],
   };
 }

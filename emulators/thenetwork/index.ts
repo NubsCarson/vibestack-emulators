@@ -704,6 +704,7 @@ function summarizeServiceState(state: MockSessionState, service: string): Record
       showPreexistingDraft: state.gmailWeb.showPreexistingDraft,
       fault: state.gmailWeb.fault,
       sent: state.gmailWeb.sent,
+      drafts: state.gmailWeb.drafts,
       rows: state.gmailWeb.rows,
     };
   }
