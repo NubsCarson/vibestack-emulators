@@ -702,8 +702,10 @@ function summarizeServiceState(state: MockSessionState, service: string): Record
       googleOneSlots: state.gmailWeb.googleOneSlots,
       collapseRecipients: state.gmailWeb.collapseRecipients,
       showPreexistingDraft: state.gmailWeb.showPreexistingDraft,
+      sendAsBySlot: state.gmailWeb.sendAsBySlot,
       fault: state.gmailWeb.fault,
       sent: state.gmailWeb.sent,
+      drafts: state.gmailWeb.drafts,
       rows: state.gmailWeb.rows,
     };
   }

@@ -1,6 +1,6 @@
 import { isLoopbackUrl } from "../twin-fetch.ts";
 import { jsonResponse, parseJsonBody, strField, type ServiceContext, type ServiceResult } from "../http-helpers.ts";
-import type { GmailWebFaultKind, GmailWebRowRecord, GmailWebSentRecord } from "../state.ts";
+import type { GmailWebDraftRecord, GmailWebFaultKind, GmailWebRowRecord, GmailWebSentRecord } from "../state.ts";
 import { onCitizenOutboundTouch, resolveCitizen } from "./citizens.ts";
 
 function escapeHtml(raw: string): string {
@@ -119,7 +119,7 @@ export function setGmailWebFault(
   ctx: ServiceContext,
   faultRaw: string,
 ): GmailWebFaultKind {
-  const allowed: GmailWebFaultKind[] = ["none", "captcha", "session_expired", "account_mismatch"];
+  const allowed: GmailWebFaultKind[] = ["none", "captcha", "session_expired", "account_mismatch", "lost_receipt"];
   const fault: GmailWebFaultKind = allowed.includes(faultRaw as GmailWebFaultKind)
     ? (faultRaw as GmailWebFaultKind)
     : "none";
@@ -148,11 +148,18 @@ export function configureGmailWeb(
   if (typeof body.showPreexistingDraft === "boolean") {
     gm.showPreexistingDraft = body.showPreexistingDraft;
   }
+  if (body.sendAsBySlot && typeof body.sendAsBySlot === "object" && !Array.isArray(body.sendAsBySlot)) {
+    gm.sendAsBySlot = Object.fromEntries(Object.entries(body.sendAsBySlot as Record<string, unknown>)
+      .flatMap(([k, v]) => typeof v === "string" && v.trim() ? [[k, v.trim()]] : []));
+  }
   if (typeof body.fault === "string") {
     setGmailWebFault(ctx, body.fault);
   }
   if (body.clearSent === true) {
     gm.sent.length = 0;
+  }
+  if (body.clearDrafts === true) {
+    gm.drafts.length = 0;
   }
   if (body.clearRows === true) {
     gm.rows.length = 0;
@@ -162,8 +169,10 @@ export function configureGmailWeb(
     googleOneSlots: gm.googleOneSlots,
     collapseRecipients: gm.collapseRecipients,
     showPreexistingDraft: gm.showPreexistingDraft,
+    sendAsBySlot: gm.sendAsBySlot,
     fault: gm.fault,
     sentCount: gm.sent.length,
+    draftCount: gm.drafts.length,
     rowCount: gm.rows.length,
   };
 }
@@ -203,7 +212,10 @@ function renderGmailSlotHtml(ctx: ServiceContext, slot: string, activeFault: Gma
 </html>`;
   }
 
-  const rowsJson = JSON.stringify(gm.rows).replace(/</g, "\\u003c");
+  const embed = (value: unknown) => JSON.stringify(value).replace(/</g, "\\u003c");
+  const rowsJson = embed(gm.rows);
+  const draftsJson = embed(gm.drafts.filter((d) => d.slot === slot));
+  const sentJson = embed(gm.sent.filter((s) => s.slot === slot));
   const initialSeq = ctx.state.seq + 1;
   const sessionIdJson = JSON.stringify(ctx.state.sessionId);
   const preexistingOpenHtml = gm.showPreexistingDraft
@@ -441,6 +453,7 @@ function renderGmailSlotHtml(ctx: ServiceContext, slot: string, activeFault: Gma
         <nav class="nav-pills">
           <a href="#inbox">Inbox</a>
           <a href="#sent">Sent</a>
+          <a href="#drafts">Drafts</a>
         </nav>
       </div>
       <div id="stale-minimized" role="dialog" style="display:none" aria-label="Minimized Draft">
@@ -450,6 +463,7 @@ function renderGmailSlotHtml(ctx: ServiceContext, slot: string, activeFault: Gma
 ${preexistingOpenHtml}
       <div id="compose-host"></div>
       <div id="toast-host"></div>
+      <div id="thread-host"></div>
       <div class="mail-card">
         <table id="mail-rows"><tbody></tbody></table>
       </div>
@@ -457,17 +471,25 @@ ${preexistingOpenHtml}
     <script>
       const SLOT = ${JSON.stringify(slot)};
       const ACCOUNT = ${JSON.stringify(displayedAccount)};
+      const SEND_AS = ${embed(gm.sendAsBySlot[slot] ?? "")};
       const SESSION_ID = ${sessionIdJson};
       const COLLAPSE_RECIPIENTS = ${JSON.stringify(gm.collapseRecipients)};
       let threadSeq = ${initialSeq};
       window.__MOCK_GMAIL_ROWS__ = ${rowsJson};
+      window.__MOCK_GMAIL_DRAFTS__ = ${draftsJson};
+      window.__MOCK_GMAIL_SENT__ = ${sentJson};
 
       function renderRows() {
         const hash = window.location.hash || "#inbox";
         const tbody = document.querySelector("#mail-rows tbody");
         tbody.innerHTML = "";
         let filtered = [];
-        if (hash.startsWith("#sent")) {
+        if (hash.startsWith("#drafts")) {
+          filtered = window.__MOCK_GMAIL_DRAFTS__.map((d) => ({
+            fromEmail: d.to[0] || "", fromName: "Draft", subject: d.subject, snippet: d.bodyText.slice(0, 120),
+            threadId: d.id, receivedLabel: "Draft",
+          }));
+        } else if (hash.startsWith("#sent")) {
           filtered = window.__MOCK_GMAIL_ROWS__.filter((r) => r.bucket === "sent");
         } else if (hash.startsWith("#search/")) {
           const decoded = decodeURIComponent(hash.slice("#search/".length)).toLowerCase();
@@ -524,6 +546,9 @@ ${preexistingOpenHtml}
           tr.appendChild(tdFrom);
           tr.appendChild(tdSubj);
           tr.appendChild(tdDate);
+          if (r.bucket === "sent") {
+            tr.addEventListener("click", () => { window.location.hash = "#sent/" + r.threadId; });
+          }
           tbody.appendChild(tr);
         }
       }
@@ -531,7 +556,39 @@ ${preexistingOpenHtml}
       window.addEventListener("hashchange", renderRows);
       renderRows();
 
-      function openComposeDialog() {
+      function renderThread() {
+        const host = document.getElementById("thread-host");
+        host.replaceChildren();
+        const id = /^#sent\\/([^/?]+)$/.exec(window.location.hash)?.[1];
+        const mail = id && window.__MOCK_GMAIL_SENT__.find((s) => s.threadId === id);
+        if (!mail) return;
+        const title = document.createElement("h2");
+        title.className = "hP";
+        title.textContent = mail.subject;
+        host.appendChild(title);
+        const author = document.createElement("span");
+        author.className = "gD";
+        author.setAttribute("email", mail.from);
+        author.textContent = mail.from;
+        host.appendChild(author);
+        for (const to of mail.to) {
+          const recipient = document.createElement("span");
+          recipient.className = "g2";
+          recipient.setAttribute("email", to);
+          recipient.textContent = to;
+          host.appendChild(recipient);
+        }
+        const text = document.createElement("div");
+        text.className = "a3s";
+        text.innerText = mail.bodyText;
+        host.appendChild(text);
+      }
+      window.addEventListener("hashchange", renderThread);
+      renderThread();
+
+      function openComposeDialog(draft) {
+        let draftId = draft?.id;
+        let saving = Promise.resolve();
         const host = document.getElementById("compose-host");
         const dlg = document.createElement("div");
         dlg.setAttribute("role", "dialog");
@@ -558,9 +615,7 @@ ${preexistingOpenHtml}
           dlg.appendChild(expander);
         }
 
-        function commitChip() {
-          const val = toInput.value.trim();
-          if (!val) return;
+        function addChip(val) {
           const outer = document.createElement("span");
           outer.className = "chip";
           outer.setAttribute("data-hovercard-id", val);
@@ -569,7 +624,39 @@ ${preexistingOpenHtml}
           inner.textContent = val;
           outer.appendChild(inner);
           chips.appendChild(outer);
+        }
+
+        function recipients() {
+          return Array.from(chips.querySelectorAll(":scope > [data-hovercard-id]"))
+            .map((el) => el.getAttribute("data-hovercard-id"))
+            .filter(Boolean);
+        }
+
+        function commitChip() {
+          const val = toInput.value.trim();
+          if (!val) return;
+          addChip(val);
           toInput.value = "";
+          saveDraft();
+        }
+
+        function saveDraft() {
+          saving = saving.then(async () => {
+            const resp = await fetch("/gmail/api/mock-draft", {
+              method: "POST",
+              headers: { "content-type": "application/json", "x-mock-session": SESSION_ID },
+              body: JSON.stringify({
+                slot: SLOT, account: ACCOUNT, draftId, to: recipients(), subject: subj.value, bodyText: body.innerText,
+              }),
+            }).catch(() => null);
+            const data = await resp?.json().catch(() => null);
+            if (!resp?.ok || !data?.draft) return;
+            draftId = data.draft.id;
+            window.__MOCK_GMAIL_DRAFTS__ = window.__MOCK_GMAIL_DRAFTS__.filter((d) => d.id !== draftId).concat(data.draft);
+            const view = window.location.hash.split("?")[0] || "#inbox";
+            if (dlg.isConnected) history.replaceState(null, "", window.location.pathname + view + "?compose=" + draftId);
+          });
+          return saving;
         }
 
         toInput.addEventListener("keydown", (ev) => {
@@ -585,6 +672,13 @@ ${preexistingOpenHtml}
         toWrap.appendChild(chips);
         toWrap.appendChild(toInput);
         dlg.appendChild(toWrap);
+        if (SEND_AS) {
+          const from = document.createElement("input");
+          from.type = "hidden";
+          from.name = "from";
+          from.value = SEND_AS;
+          dlg.appendChild(from);
+        }
 
         const subj = document.createElement("input");
         subj.name = "subjectbox";
@@ -596,7 +690,25 @@ ${preexistingOpenHtml}
         body.setAttribute("role", "textbox");
         body.setAttribute("contenteditable", "true");
         body.innerHTML = '<div class="gmail_signature">-- <br/>Sent from Operator Chrome</div>';
+        if (draft) {
+          draft.to.forEach(addChip);
+          subj.value = draft.subject;
+          body.innerText = draft.bodyText;
+        }
+        subj.addEventListener("input", saveDraft);
+        body.addEventListener("input", saveDraft);
         dlg.appendChild(body);
+
+        const closeBtn = document.createElement("img");
+        closeBtn.setAttribute("role", "button");
+        closeBtn.setAttribute("aria-label", "Save & close");
+        closeBtn.alt = "Save & close";
+        closeBtn.addEventListener("click", async () => {
+          await saveDraft();
+          dlg.remove();
+          window.location.hash = window.location.hash.split("?")[0] || "#inbox";
+        });
+        dlg.appendChild(closeBtn);
 
         const fileInput = document.createElement("input");
         fileInput.type = "file";
@@ -629,9 +741,8 @@ ${preexistingOpenHtml}
           delete dlg.dataset.ntwrkTakeover;
           delete dlg.dataset.ntwrkReason;
           commitChip();
-          const toList = Array.from(chips.querySelectorAll(":scope > [data-hovercard-id]"))
-            .map((el) => el.getAttribute("data-hovercard-id"))
-            .filter(Boolean);
+          await saving;
+          const toList = recipients();
           threadSeq += 1;
           const clientThreadId = "thr_sent_" + threadSeq;
           const resp = await fetch("/gmail/api/mock-sent", {
@@ -644,6 +755,7 @@ ${preexistingOpenHtml}
               slot: SLOT,
               account: ACCOUNT,
               threadId: clientThreadId,
+              draftId,
               to: toList,
               subject: subj.value,
               bodyText: body.innerText,
@@ -664,13 +776,15 @@ ${preexistingOpenHtml}
           window.__MOCK_GMAIL_ROWS__.push({
             id: "sent_" + finalThreadId,
             bucket: "sent",
-            fromEmail: ACCOUNT,
-            fromName: ACCOUNT,
+            fromEmail: SEND_AS || ACCOUNT,
+            fromName: SEND_AS || ACCOUNT,
             subject: subj.value,
             snippet: (body.innerText || "").slice(0, 120),
             threadId: finalThreadId,
             receivedLabel: "Just now",
           });
+          window.__MOCK_GMAIL_SENT__.push(data.record);
+          window.__MOCK_GMAIL_DRAFTS__ = window.__MOCK_GMAIL_DRAFTS__.filter((d) => d.id !== draftId);
           dlg.remove();
           toastHost.innerHTML =
             '<div class="toast" role="alert" data-ntwrk-sent-toast="1" data-ntwrk-thread-id="' +
@@ -686,7 +800,7 @@ ${preexistingOpenHtml}
         host.appendChild(dlg);
       }
 
-      document.getElementById("compose-btn").addEventListener("click", openComposeDialog);
+      document.getElementById("compose-btn").addEventListener("click", () => openComposeDialog());
 
       function maybeOpenComposeFromHash() {
         const hash = window.location.hash || "";
@@ -695,6 +809,13 @@ ${preexistingOpenHtml}
           if (host && !host.querySelector('[role="dialog"]')) {
             openComposeDialog();
           }
+          return;
+        }
+        const id = /[?&]compose=([^&]+)/.exec(hash)?.[1];
+        const draft = id && window.__MOCK_GMAIL_DRAFTS__.find((d) => d.id === id);
+        if (draft) {
+          document.getElementById("compose-host").replaceChildren();
+          openComposeDialog(draft);
         }
       }
       window.addEventListener("hashchange", maybeOpenComposeFromHash);
@@ -714,7 +835,7 @@ export async function handleGmailWebRequest(
 
   const nowMs = ctx.registry.clock.now();
 
-  if (path === "/gmail/api/mock-sent" && req.method === "POST") {
+  if ((path === "/gmail/api/mock-sent" || path === "/gmail/api/mock-draft") && req.method === "POST") {
     const fault = ctx.state.gmailWeb.fault;
     if (fault === "captcha") {
       return {
@@ -735,8 +856,37 @@ export async function handleGmailWebRequest(
     const body = await parseJsonBody(req);
     const slot = strField(body, "slot", "0");
     const account = strField(body, "account") || ctx.state.gmailWeb.accountsBySlot[slot] || "personal@example.test";
-    const threadId = strField(body, "threadId") || ctx.registry.nextId(ctx.state, "thr");
     const to = Array.isArray(body.to) ? body.to.map(String).map((t) => t.trim()).filter(Boolean) : [];
+    const draftId = strField(body, "draftId");
+    const draftIndex = ctx.state.gmailWeb.drafts.findIndex((d) => d.id === draftId && d.slot === slot);
+    if (path === "/gmail/api/mock-draft") {
+      if (draftId && draftIndex < 0) {
+        return {
+          service: "gmail_web",
+          response: jsonResponse({ ok: false, error: "draft_not_found" }, 404),
+          requestSummary: { slot, draftId },
+          responseSummary: { error: "draft_not_found" },
+        };
+      }
+      const draft: GmailWebDraftRecord = {
+        id: draftId || ctx.registry.nextId(ctx.state, "gmd").replace(/[^A-Za-z0-9]/g, ""),
+        slot,
+        account,
+        to,
+        subject: strField(body, "subject"),
+        bodyText: strField(body, "bodyText"),
+        savedAtMs: nowMs,
+      };
+      if (draftIndex < 0) ctx.state.gmailWeb.drafts.push(draft);
+      else ctx.state.gmailWeb.drafts[draftIndex] = draft;
+      return {
+        service: "gmail_web",
+        response: jsonResponse({ ok: true, draft }),
+        requestSummary: { slot, toCount: to.length, subjectLen: draft.subject.length },
+        responseSummary: { draftId: draft.id, draftCount: ctx.state.gmailWeb.drafts.length },
+      };
+    }
+    const threadId = strField(body, "threadId") || ctx.registry.nextId(ctx.state, "thr");
     if (to.length === 0) {
       return {
         service: "gmail_web",
@@ -752,6 +902,7 @@ export async function handleGmailWebRequest(
     const rec: GmailWebSentRecord = {
       slot,
       account,
+      from: ctx.state.gmailWeb.sendAsBySlot[slot] ?? account,
       threadId,
       to,
       subject,
@@ -761,17 +912,26 @@ export async function handleGmailWebRequest(
       sentAtMs: nowMs,
     };
     ctx.state.gmailWeb.sent.push(rec);
+    if (draftIndex >= 0) ctx.state.gmailWeb.drafts.splice(draftIndex, 1);
     ctx.state.gmailWeb.rows.push({
       id: ctx.registry.nextId(ctx.state, "gmr"),
       bucket: "sent",
-      fromEmail: account,
-      fromName: account,
+      fromEmail: rec.from,
+      fromName: rec.from,
       subject,
       snippet: bodyText.slice(0, 140),
       threadId,
       receivedLabel: new Date(nowMs).toUTCString(),
       createdAtMs: nowMs,
     });
+    if (ctx.state.gmailWeb.fault === "lost_receipt") {
+      return {
+        service: "gmail_web",
+        response: jsonResponse({ ok: false, error: "lost_receipt" }, 502),
+        requestSummary: { slot, toCount: to.length },
+        responseSummary: { threadId, fault: "lost_receipt" },
+      };
+    }
     if (ctx.state.livingWorld.isEnabled()) {
       for (const recipient of to) {
         ctx.state.livingWorld.onEmailSent({
@@ -928,8 +1088,10 @@ export interface MockGmailClient {
     googleOneSlots?: string[];
     collapseRecipients?: boolean;
     showPreexistingDraft?: boolean;
+    sendAsBySlot?: Record<string, string>;
     fault?: GmailWebFaultKind;
     clearSent?: boolean;
+    clearDrafts?: boolean;
     clearRows?: boolean;
   }): Promise<Record<string, unknown>>;
   setFault(fault: GmailWebFaultKind): Promise<Record<string, unknown>>;
