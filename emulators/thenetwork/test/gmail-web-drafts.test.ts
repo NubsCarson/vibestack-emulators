@@ -50,4 +50,22 @@ describe("Gmail twin drafts", () => {
     expect((await post("mock-draft")).status).toBe(403);
     expect((await gm.state()).drafts).toEqual([]);
   });
+
+  it("sends from the default send-as address while the mailbox stays signed in to its account", async () => {
+    await gm.configure({ sendAsBySlot: { "1": "other@example.test" } });
+    expect(await (await fetch(gm.slotUrl("1"))).text()).toContain('const SEND_AS = "other@example.test"');
+    expect(await (await fetch(gm.slotUrl("2"))).text()).toContain('const SEND_AS = ""');
+    await post("mock-sent");
+    expect((await gm.state()).sent).toMatchObject([{ account: mail.account, from: "other@example.test" }]);
+    await gm.configure({ sendAsBySlot: {} });
+    await post("mock-sent");
+    expect((await gm.state()).sent).toMatchObject([{ from: "other@example.test" }, { from: mail.account }]);
+  });
+
+  it("keeps the Sent copy when the acknowledgement is lost", async () => {
+    await gm.setFault("lost_receipt");
+    const draftId = (await post("mock-draft")).json.draft?.id;
+    expect((await post("mock-sent", { draftId })).status).toBe(502);
+    expect(await gm.state()).toMatchObject({ drafts: [], sent: [{ subject: mail.subject, to: mail.to }] });
+  });
 });
