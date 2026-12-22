@@ -119,7 +119,7 @@ export function setGmailWebFault(
   ctx: ServiceContext,
   faultRaw: string,
 ): GmailWebFaultKind {
-  const allowed: GmailWebFaultKind[] = ["none", "captcha", "session_expired", "account_mismatch"];
+  const allowed: GmailWebFaultKind[] = ["none", "captcha", "session_expired", "account_mismatch", "lost_receipt"];
   const fault: GmailWebFaultKind = allowed.includes(faultRaw as GmailWebFaultKind)
     ? (faultRaw as GmailWebFaultKind)
     : "none";
@@ -148,6 +148,10 @@ export function configureGmailWeb(
   if (typeof body.showPreexistingDraft === "boolean") {
     gm.showPreexistingDraft = body.showPreexistingDraft;
   }
+  if (body.sendAsBySlot && typeof body.sendAsBySlot === "object" && !Array.isArray(body.sendAsBySlot)) {
+    gm.sendAsBySlot = Object.fromEntries(Object.entries(body.sendAsBySlot as Record<string, unknown>)
+      .flatMap(([k, v]) => typeof v === "string" && v.trim() ? [[k, v.trim()]] : []));
+  }
   if (typeof body.fault === "string") {
     setGmailWebFault(ctx, body.fault);
   }
@@ -165,6 +169,7 @@ export function configureGmailWeb(
     googleOneSlots: gm.googleOneSlots,
     collapseRecipients: gm.collapseRecipients,
     showPreexistingDraft: gm.showPreexistingDraft,
+    sendAsBySlot: gm.sendAsBySlot,
     fault: gm.fault,
     sentCount: gm.sent.length,
     draftCount: gm.drafts.length,
@@ -466,6 +471,7 @@ ${preexistingOpenHtml}
     <script>
       const SLOT = ${JSON.stringify(slot)};
       const ACCOUNT = ${JSON.stringify(displayedAccount)};
+      const SEND_AS = ${embed(gm.sendAsBySlot[slot] ?? "")};
       const SESSION_ID = ${sessionIdJson};
       const COLLAPSE_RECIPIENTS = ${JSON.stringify(gm.collapseRecipients)};
       let threadSeq = ${initialSeq};
@@ -540,6 +546,9 @@ ${preexistingOpenHtml}
           tr.appendChild(tdFrom);
           tr.appendChild(tdSubj);
           tr.appendChild(tdDate);
+          if (r.bucket === "sent") {
+            tr.addEventListener("click", () => { window.location.hash = "#sent/" + r.threadId; });
+          }
           tbody.appendChild(tr);
         }
       }
@@ -557,6 +566,11 @@ ${preexistingOpenHtml}
         title.className = "hP";
         title.textContent = mail.subject;
         host.appendChild(title);
+        const author = document.createElement("span");
+        author.className = "gD";
+        author.setAttribute("email", mail.from);
+        author.textContent = mail.from;
+        host.appendChild(author);
         for (const to of mail.to) {
           const recipient = document.createElement("span");
           recipient.className = "g2";
@@ -658,6 +672,13 @@ ${preexistingOpenHtml}
         toWrap.appendChild(chips);
         toWrap.appendChild(toInput);
         dlg.appendChild(toWrap);
+        if (SEND_AS) {
+          const from = document.createElement("input");
+          from.type = "hidden";
+          from.name = "from";
+          from.value = SEND_AS;
+          dlg.appendChild(from);
+        }
 
         const subj = document.createElement("input");
         subj.name = "subjectbox";
@@ -755,8 +776,8 @@ ${preexistingOpenHtml}
           window.__MOCK_GMAIL_ROWS__.push({
             id: "sent_" + finalThreadId,
             bucket: "sent",
-            fromEmail: ACCOUNT,
-            fromName: ACCOUNT,
+            fromEmail: SEND_AS || ACCOUNT,
+            fromName: SEND_AS || ACCOUNT,
             subject: subj.value,
             snippet: (body.innerText || "").slice(0, 120),
             threadId: finalThreadId,
@@ -881,6 +902,7 @@ export async function handleGmailWebRequest(
     const rec: GmailWebSentRecord = {
       slot,
       account,
+      from: ctx.state.gmailWeb.sendAsBySlot[slot] ?? account,
       threadId,
       to,
       subject,
@@ -894,14 +916,22 @@ export async function handleGmailWebRequest(
     ctx.state.gmailWeb.rows.push({
       id: ctx.registry.nextId(ctx.state, "gmr"),
       bucket: "sent",
-      fromEmail: account,
-      fromName: account,
+      fromEmail: rec.from,
+      fromName: rec.from,
       subject,
       snippet: bodyText.slice(0, 140),
       threadId,
       receivedLabel: new Date(nowMs).toUTCString(),
       createdAtMs: nowMs,
     });
+    if (ctx.state.gmailWeb.fault === "lost_receipt") {
+      return {
+        service: "gmail_web",
+        response: jsonResponse({ ok: false, error: "lost_receipt" }, 502),
+        requestSummary: { slot, toCount: to.length },
+        responseSummary: { threadId, fault: "lost_receipt" },
+      };
+    }
     if (ctx.state.livingWorld.isEnabled()) {
       for (const recipient of to) {
         ctx.state.livingWorld.onEmailSent({
@@ -1058,6 +1088,7 @@ export interface MockGmailClient {
     googleOneSlots?: string[];
     collapseRecipients?: boolean;
     showPreexistingDraft?: boolean;
+    sendAsBySlot?: Record<string, string>;
     fault?: GmailWebFaultKind;
     clearSent?: boolean;
     clearDrafts?: boolean;

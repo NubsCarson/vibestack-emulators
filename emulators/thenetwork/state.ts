@@ -442,11 +442,12 @@ export interface RentAHumanBountyRecord {
   updatedAtMs: number;
 }
 
-export type GmailWebFaultKind = "none" | "captcha" | "session_expired" | "account_mismatch";
+export type GmailWebFaultKind = "none" | "captcha" | "session_expired" | "account_mismatch" | "lost_receipt";
 
 export interface GmailWebSentRecord {
   slot: string;
   account: string;
+  from: string;
   threadId: string;
   to: string[];
   subject: string;
@@ -485,6 +486,7 @@ export interface GmailWebState {
   googleOneSlots: string[];
   collapseRecipients: boolean;
   showPreexistingDraft: boolean;
+  sendAsBySlot: Record<string, string>;
   fault: GmailWebFaultKind;
   sent: GmailWebSentRecord[];
   drafts: GmailWebDraftRecord[];
@@ -874,6 +876,7 @@ function createDefaultGmailWebState(): GmailWebState {
     googleOneSlots: ["1"],
     collapseRecipients: false,
     showPreexistingDraft: true,
+    sendAsBySlot: {},
     fault: "none",
     sent: [],
     drafts: [],
