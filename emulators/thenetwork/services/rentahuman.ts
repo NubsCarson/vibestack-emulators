@@ -16,12 +16,13 @@ function bountyCity(value: string): string {
 }
 
 export function rentAHumanListPage<T extends ListedBounty>(rows: Iterable<T>, query: Record<string, unknown>) {
-  const city = bountyCity(strField(query, "city") || strField(query, "location"));
+  const place = strField(query, "city") || strField(query, "location");
+  const cities = place.trim() ? [bountyCity(place), bountyCity(place.split(",")[0]!)] : [];
   const keywords = (strField(query, "keywords") || strField(query, "query") || strField(query, "q")).trim().toLowerCase();
   const limit = Math.max(1, Math.min(100, Math.floor(numField(query, "limit", 50))));
   const page = Math.max(1, Math.floor(numField(query, "page", 1)));
   const filtered = [...rows].filter((row) => {
-    if (city && bountyCity(row.city) !== city) return false;
+    if (cities.length && !cities.includes(bountyCity(row.city))) return false;
     if (!keywords) return true;
     const details = "brief" in row
       ? `${row.brief} ${row.neighborhood}`

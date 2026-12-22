@@ -151,6 +151,18 @@ describe("Reddit discovery listing paging", () => {
     expect(submitRes.status).toBe(200);
   });
 
+  test("a locked account is refused on /new like the other oauth.reddit.com listings", async () => {
+    const twinFetch = createTwinFetch({ mockBaseUrl: server.url, strict: true, env: { NODE_ENV: "test" } });
+    const read = (session: string, list: string) => twinFetch(`https://oauth.reddit.com/r/nyc/${list}`, {
+      headers: { authorization: "Bearer twin-reddit", "x-mock-session": session },
+    });
+    const session = "reddit-locked";
+    expect((await read(session, "new")).status).toBe(200);
+    for (const account of server.registry.session(session).socialAccounts.values()) account.locked = true;
+    expect((await read(session, "hot")).status).toBe(403);
+    expect((await read(session, "new")).status).toBe(403);
+  });
+
   test("excludes shadowbanned stateful Reddit posts and includes score and num_comments", async () => {
     const session = "reddit-stateful-posts";
     const state = server.registry.session(session);

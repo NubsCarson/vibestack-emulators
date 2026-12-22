@@ -110,6 +110,9 @@ describe("RentAHuman listing parity (401 auth, resolveCity, empty keyword misses
           expect(hit.bounties[0]!.city, cityId).toBe(cityId);
           seenIds.add(hit.bounties[0]!.bountyId ?? hit.bounties[0]!.id!);
 
+          const qualified = await callMcp({ city: `${cityId}, US`, limit: 1 });
+          expect(qualified.bounties[0]?.city, cityId).toBe(cityId);
+
           const miss = await callMcp({ city: cityAlias, keywords: "absentgigtag" });
           expect(miss, cityId).toMatchObject({ bounties: [], total: 0 });
         }
